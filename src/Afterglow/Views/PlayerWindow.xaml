@@ -1,0 +1,83 @@
+<Window x:Class="Afterglow.Views.PlayerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Afterglow" Width="420" Height="640" MinWidth="340" MinHeight="520"
+        WindowStyle="None" ResizeMode="CanResize" Background="#0D0C12" WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" Icon="pack://application:,,,/Afterglow;component/Assets/afterglow.ico">
+    <Window.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Theme.xaml" />
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </Window.Resources>
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="Root" Background="#0D0C12" ClipToBounds="True" MouseLeftButtonDown="OnDrag">
+        <!-- soft glow behind the art: an already blurred 64 px copy, stretched -->
+        <Rectangle x:Name="Halo" Opacity="0.75" IsHitTestVisible="False">
+            <Rectangle.OpacityMask>
+                <RadialGradientBrush>
+                    <GradientStop Color="#FF000000" Offset="0.35" />
+                    <GradientStop Color="#70000000" Offset="0.68" />
+                    <GradientStop Color="#00000000" Offset="1" />
+                </RadialGradientBrush>
+            </Rectangle.OpacityMask>
+        </Rectangle>
+
+        <Canvas x:Name="Stage">
+            <Border x:Name="Art" Cursor="Hand" Background="#1B1A24"
+                    Focusable="True" KeyDown="OnArtKey" FocusVisualStyle="{x:Null}" AutomationProperties.Name="Album art">
+                <TextBlock x:Name="NoArt" Text="&#xEC4F;" FontFamily="{StaticResource IconFont}" FontSize="72" Foreground="#40FFFFFF"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+        </Canvas>
+
+        <!-- expanded state: blurred copy over the edges, clear in the middle -->
+        <Rectangle x:Name="EdgeBlur" Opacity="0" IsHitTestVisible="False">
+            <Rectangle.OpacityMask>
+                <RadialGradientBrush Center="0.5,0.42" GradientOrigin="0.5,0.42" RadiusX="0.62" RadiusY="0.58">
+                    <GradientStop Color="#00000000" Offset="0.55" />
+                    <GradientStop Color="#FF000000" Offset="1" />
+                </RadialGradientBrush>
+            </Rectangle.OpacityMask>
+        </Rectangle>
+        <Rectangle x:Name="Shade" Opacity="0" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#66000000" Offset="0" />
+                    <GradientStop Color="#00000000" Offset="0.16" />
+                    <GradientStop Color="#00000000" Offset="0.45" />
+                    <GradientStop Color="#D8000000" Offset="0.78" />
+                    <GradientStop Color="#F0000000" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <StackPanel x:Name="Panel" VerticalAlignment="Bottom" Margin="28,0,28,28">
+            <TextBlock x:Name="SongTitle" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="Bold" Foreground="White"
+                       TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="SongArtist" FontFamily="{StaticResource TextFont}" FontSize="15" Foreground="#B8FFFFFF" Margin="0,4,0,0"
+                       TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,0">
+                <Button x:Name="PrevButton" Style="{StaticResource IconButton}" Width="52" Height="52" FontSize="17" Content="&#xE892;"
+                        ToolTip="Previous" AutomationProperties.Name="Previous" Click="OnPrevious" />
+                <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Width="68" Height="68" FontSize="24" Margin="18,0"
+                        AutomationProperties.Name="Play or pause" Click="OnPlayPause" />
+                <Button x:Name="NextButton" Style="{StaticResource IconButton}" Width="52" Height="52" FontSize="17" Content="&#xE893;"
+                        ToolTip="Next" AutomationProperties.Name="Next" Click="OnNext" />
+            </StackPanel>
+            <Button x:Name="LyricsButton" Style="{StaticResource GlassButton}" Content="Lyrics" Height="38" Padding="24,0" Margin="0,20,0,0"
+                    HorizontalAlignment="Center" Click="OnLyrics" />
+        </StackPanel>
+
+        <StackPanel x:Name="Corner" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0" Opacity="0">
+            <Button Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="11" Content="&#xE713;" ToolTip="Settings"
+                    AutomationProperties.Name="Settings" Click="OnSettings" />
+            <Button Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="9" Margin="6,0,0,0" Content="&#xE921;" ToolTip="Minimise"
+                    AutomationProperties.Name="Minimise" Click="OnMinimise" />
+            <Button Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="9" Margin="6,0,0,0" Content="&#xE8BB;"
+                    ToolTip="Close (Afterglow stays in the tray)" AutomationProperties.Name="Close" Click="OnClose" />
+        </StackPanel>
+    </Grid>
+</Window>

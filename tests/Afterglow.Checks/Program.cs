@@ -1,0 +1,280 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Afterglow.Core;
+using Afterglow.Services;
+using NAudio.Wave;
+
+// Usage:
+//   dotnet run --project tests/Afterglow.Checks              logic checks (fast, offline)
+//   dotnet run --project tests/Afterglow.Checks -- media     plays a quiet test song and reads it back through Windows
+//   dotnet run --project tests/Afterglow.Checks -- lyrics    one live LRCLIB lookup (prints counts only)
+//   dotnet run --project tests/Afterglow.Checks -- views DIR draws every view to PNG files, off screen
+//   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
+
+static class Program
+{
+    static int _failed, _passed;
+
+    static void Check(string name, bool ok, string detail = "")
+    {
+        if (ok) _passed++; else _failed++;
+        Console.WriteLine($"{(ok ? "  ok  " : " FAIL ")} {name}{(detail.Length > 0 ? "  [" + detail + "]" : "")}");
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        switch (args.FirstOrDefault())
+        {
+            case "media": Run(MediaRoundTrip); break;
+            case "player": Run(() => FakePlayer.RunAsync(args.Length > 1 ? int.Parse(args[1]) : 30)); break;
+            case "lyrics": Run(LiveLyrics); break;
+            case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".")); break;
+            case "bench": Bench.Run(); break;
+            case "speed": Run(() => Views.SpeedAsync(Check)); break;
+            default: Logic(); break;
+        }
+        Console.WriteLine($"{_passed} passed, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    static void Run(Func<Task> work)
+    {
+        var d = Dispatcher.CurrentDispatcher;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(d));
+        Exception? error = null;
+        async void Go() { try { await work(); } catch (Exception ex) { error = ex; } finally { d.InvokeShutdown(); } }
+        d.BeginInvoke(Go);
+        Dispatcher.Run();
+        if (error is not null) Check("no exception", false, error.ToString());
+    }
+
+    static void Logic()
+    {
+        // --- song clock
+        double now = 0;
+        var clock = new PlaybackClock(() => now) { Duration = 200 };
+        clock.Report(10); clock.SetPlaying(true);
+        now = 2; Check("clock runs", Math.Abs(clock.Position - 12) < 1e-6);
+        clock.Report(12.3);
+        Check("small correction is not a jump", Math.Abs(clock.Position - 12) < 1e-6);
+        double last = clock.Position; bool mono = true;
+        for (int i = 0; i < 300; i++) { now += 0.0167; mono &= clock.Position >= last; last = clock.Position; }
+        Check("clock converges", Math.Abs(clock.Position - (12.3 + now - 2)) < 0.01);
+        clock.Report(clock.Position - 0.45); last = clock.Position;
+        for (int i = 0; i < 300; i++) { now += 0.0167; mono &= clock.Position >= last; last = clock.Position; }
+        Check("clock never runs backwards when corrected", mono);
+        clock.Report(90); Check("seek jumps", Math.Abs(clock.Position - 90) < 1e-6);
+        clock.SetPlaying(false); now += 50; Check("pause holds", Math.Abs(clock.Position - 90) < 1e-6);
+        clock.SetPlaying(true); now += 1; Check("resume continues", Math.Abs(clock.Position - 91) < 1e-6);
+        now += 500; Check("clock stops at the end", clock.Position == 200);
+
+        // --- lyrics
+        var lines = LrcParser.Parse("[ti:x]\n[00:10.50]one two three\n[00:12.00]\n[00:20.00][00:30.00]again now\n", 40);
+        Check("lrc lines", lines.Count == 3 && lines[0].Start == 10.5 && lines[2].Start == 30, $"{lines.Count}");
+        Check("blank line ends the previous one", lines[0].End == 12);
+        Check("estimated words fit the line", lines[0].Words[0].Start == 10.5 && lines[0].Words[^1].End <= 12);
+        Check("longer words last longer", Dur(lines[0].Words[2]) > Dur(lines[0].Words[1]));
+        var tagged = LrcParser.Parse("[00:05.00]<00:05.00>slow <00:06.50>fast <00:07.00>end");
+        Check("word tags are used", tagged[0].Words.Count == 3 && tagged[0].Words[1].Start == 6.5 && tagged[0].Words[1].End == 7);
+        Check("offset tag", Math.Abs(LrcParser.Parse("[offset:500]\n[00:10.00]hi")[0].Start - 9.5) < 1e-9);
+        var slow = LrcParser.Estimate("just a few", 0, 60);
+        Check("words don't stretch over a long pause", slow[^1].End < 4, $"{slow[^1].End:0.0}s");
+        Check("text without spaces is split", LrcParser.Estimate("\u4F60\u597D\u4E16\u754C\u4F60\u597D\u4E16", 0, 4).Count == 3);
+
+        var tl = LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48)!;
+        Check("only a few words at a time", tl.Phrases.All(p => p.Words.Count is >= 1 and <= 4), $"{tl.Phrases.Count} phrases");
+        Check("phrases in order, no overlap", tl.Phrases.Zip(tl.Phrases.Skip(1)).All(z => z.First.End <= z.Second.Start + 1e-9));
+        Check("find: before, during, gap", tl.Find(0) == -1 && tl.Find(3.01) == 0 && tl.Find(26) == -1);
+        var icons = tl.Phrases.SelectMany(p => p.Words).Where(w => w.Icon is not null).ToList();
+        Check("icons are occasional", icons.Count is >= 2 and <= 6 && icons.Zip(icons.Skip(1)).All(z => z.Second.Start - z.First.Start >= 7), string.Join(",", icons.Select(i => i.Text)));
+        Check("icon matching", WordIcons.For("Heart,") == "\uEB52" && WordIcons.For("table") is null && WordIcons.For("You're") == "\uE77B");
+        Check("empty lyrics", LyricsTimeline.FromLrc("") is null && LyricsTimeline.FromLrc("no tags here") is null);
+
+        // --- icon fonts
+        foreach (var name in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
+        {
+            var face = new Typeface(name);
+            if (!face.TryGetGlyphTypeface(out var g) || !g.FamilyNames.Values.Contains(name)) { Console.WriteLine($"       ({name} is not installed here)"); continue; }
+            var missing = WordIcons.AllGlyphs.Concat(["\uE892", "\uE893", "\uE768", "\uE769", "\uE8BB", "\uE713"]).Where(s => !g.CharacterToGlyphMap.ContainsKey(s[0])).Select(s => $"{(int)s[0]:X}").ToList();
+            Check($"all icons exist in {name}", missing.Count == 0, string.Join(",", missing));
+        }
+
+        // --- colours
+        var red = Palette.Extract(Pixels(i => i % 5 == 0 ? ((byte)20, (byte)60, (byte)230) : ((byte)225, (byte)30, (byte)30)));
+        Check("two dominant colours", red.A.R > 200 && red.B.B > 200, $"{red.A} {red.B}");
+        var mono1 = Palette.Extract(Pixels(_ => (30, 200, 60)));
+        Check("one-colour cover still gives two", Palette.HueDistance(Hue(mono1.A), Hue(mono1.B)) > 30);
+        var grey = Palette.Extract(Pixels(i => ((byte)(i % 256), (byte)(i % 256), (byte)(i % 256))));
+        Check("grey cover works", grey.A != grey.B);
+        Check("dark blue becomes readable", Palette.Luminance(Palette.ForText(Color.FromRgb(0, 0, 200))) >= 0.3);
+        double ft = 0;
+        var fade = new ColorFade(() => ft, new(Colors.Red, Colors.Red));
+        fade.To(new(Colors.Blue, Colors.Blue)); ft = 0.5; var mid = fade.Current.A; ft = 1.01;
+        Check("colours fade over one second", mid.R is > 100 and < 160 && fade.Current.A == Colors.Blue && !fade.Active);
+
+        // --- bass detection
+        var kick = Meter(t => t % 0.5 < 0.08 ? 0.5 * Math.Sin(2 * Math.PI * 60 * t) : 0);
+        Check("kick drum pulses", kick.Hit > 0.7 && kick.Idle < 0.15, $"hit {kick.Hit:0.00}, rest {kick.Idle:0.00}");
+        var quiet = Meter(t => t % 0.5 < 0.08 ? 0.01 * Math.Sin(2 * Math.PI * 60 * t) : 0);
+        Check("works at low volume", quiet.Hit > 0.7, $"hit {quiet.Hit:0.00}");
+        var voice = Meter(t => (t % 0.5 < 0.08 ? 0.3 * Math.Sin(2 * Math.PI * 60 * t) : 0) + 0.3 * Math.Sin(2 * Math.PI * 1000 * t));
+        Check("ignores higher sounds", voice.Idle < 0.15, $"rest {voice.Idle:0.00}");
+
+        // --- start with Windows (left alone if the real app has it switched on)
+        if (!AutoStart.Enabled)
+        {
+            try
+            {
+                AutoStart.Enabled = true;
+                bool on = AutoStart.Enabled;
+                AutoStart.Enabled = false;
+                Check("start with Windows can be switched on and off", on && !AutoStart.Enabled);
+            }
+            catch (UnauthorizedAccessException) { Console.WriteLine("       (start with Windows: blocked here, probably by security software)"); }
+        }
+
+        // --- LRCLIB client against canned replies
+        Check("title clean-up", LyricsService.CleanTitle("Song (feat. X) - Remastered 2011") == "Song" && LyricsService.CleanTitle("Song (Part 2)") == "Song (Part 2)");
+        Check("artist clean-up", LyricsService.CleanArtist("Some Band - Topic") == "Some Band" && LyricsService.CleanArtist("A, B") == "A");
+        LyricsClient().GetAwaiter().GetResult();
+    }
+
+    static async Task LyricsClient()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "afterglow-check-" + Guid.NewGuid().ToString("N"));
+        var track = new Track("Tune", "Band", "Record", "x");
+        try
+        {
+            var web = new FakeWeb { Reply = u => u.Contains("/get?") ? (HttpStatusCode.OK, """{"syncedLyrics":"[00:01.00]la"}""") : (HttpStatusCode.NotFound, "") };
+            var r = await new LyricsService(folder, web).GetAsync(track, 180, default);
+            Check("exact match", r is { Outcome: LyricsService.Outcome.Found } && web.Urls[0].Contains("album_name=Record") && web.Urls[0].Contains("duration=180"));
+            var offline = new FakeWeb { Reply = _ => throw new HttpRequestException("offline") };
+            r = await new LyricsService(folder, offline).GetAsync(track, 180, default);
+            Check("cache works without internet", r.Outcome == LyricsService.Outcome.Found && offline.Urls.Count == 0);
+            r = await new LyricsService(folder, offline).GetAsync(track with { Title = "Other" }, 180, default);
+            Check("no internet is reported, not cached", r.Outcome == LyricsService.Outcome.Offline && Directory.GetFiles(folder).Length == 1);
+            var search = new FakeWeb { Reply = u => u.Contains("/get?") ? (HttpStatusCode.NotFound, "") : (HttpStatusCode.OK,
+                """[{"trackName":"Third","artistName":"Band","duration":240,"syncedLyrics":"[00:01.00]long"},{"trackName":"Third","artistName":"Band","duration":181,"syncedLyrics":"[00:01.00]right"},{"trackName":"Third","artistName":"Nobody","duration":180,"syncedLyrics":"[00:01.00]wrong"}]""") };
+            r = await new LyricsService(folder, search).GetAsync(track with { Title = "Third" }, 180, default);
+            Check("search picks same artist and length", r.Lrc?.EndsWith("right") == true);
+            var none = new FakeWeb { Reply = _ => (HttpStatusCode.NotFound, "") };
+            r = await new LyricsService(folder, none).GetAsync(track with { Title = "Fourth" }, 180, default);
+            Check("no lyrics", r.Outcome == LyricsService.Outcome.None);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    static async Task LiveLyrics()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "afterglow-check-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // A well-known song, looked up only to prove the service answers. The words are not printed.
+            var r = await new LyricsService(folder).GetAsync(new Track("Blinding Lights", "The Weeknd", "After Hours", "x"), 200, default);
+            var tl = LyricsTimeline.FromLrc(r.Lrc, 200);
+            Check("live LRCLIB lookup", r.Outcome == LyricsService.Outcome.Found && tl is not null, $"{r.Outcome}, {tl?.Phrases.Count ?? 0} phrases, {tl?.Phrases.Sum(p => p.Words.Count) ?? 0} words");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    /// <summary>A throwaway player registers a song with Windows; Afterglow's reader must see it.</summary>
+    static async Task MediaRoundTrip()
+    {
+        using var player = new FakePlayer();
+        await player.StartAsync();
+        var media = new SystemMedia();
+        int tracks = 0, arts = 0;
+        media.TrackChanged += () => tracks++;
+        media.ArtChanged += () => arts++;
+        await media.StartAsync();
+        await Until(() => media.Track?.Title == FakePlayer.Title && media.Art is not null && media.IsPlaying, 8);
+        Check("title and artist", media.Track is { Title: FakePlayer.Title, Artist: FakePlayer.Artist }, media.Track is null ? "nothing" : media.Track.Title == FakePlayer.Title ? "" : "another app is playing");
+        Check("playing state", media.IsPlaying);
+        Check("album art and colours", media.Art is not null, media.Art?.Colors.ToString() ?? "none");
+        Check("duration", media.Duration > 20, $"{media.Duration:0.0}s");
+
+        using var pulse = new AudioPulse();
+        pulse.Start();
+        double max = 0, min = 1, worst = 0, last = media.Position;
+        var sw = Stopwatch.StartNew(); double prev = 0;
+        while (sw.Elapsed.TotalSeconds < 6)
+        {
+            await Task.Delay(16);
+            double t = sw.Elapsed.TotalSeconds, level = pulse.Next(t - prev); prev = t;
+            if (t > 2) { max = Math.Max(max, level); min = Math.Min(min, level); }
+            worst = Math.Max(worst, Math.Abs(media.Position - player.Position));
+            if (media.Position < last - 0.001) Check("position never goes back", false);
+            last = media.Position;
+        }
+        Check("position follows the player", worst < 0.35, $"worst error {worst * 1000:0} ms");
+        Check("bass pulse from real speaker output", max > 0.6 && min < 0.3, $"min {min:0.00}, max {max:0.00}");
+
+        media.PlayPause();
+        await Until(() => !media.IsPlaying, 4);
+        double held = media.Position; await Task.Delay(700);
+        Check("pause button and paused position", !media.IsPlaying && Math.Abs(media.Position - held) < 0.05);
+        media.PlayPause();
+        await Until(() => media.IsPlaying, 4);
+        Check("resume", media.IsPlaying);
+        Check("no repeated change events", tracks <= 3 && arts <= 3, $"{tracks} track, {arts} art");
+    }
+
+    static async Task Until(Func<bool> done, double seconds)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!done() && sw.Elapsed.TotalSeconds < seconds) await Task.Delay(50);
+    }
+
+    static double Dur(TimedWord w) => w.End - w.Start;
+    static double Hue(Color c) => Palette.ToHsv(c.R, c.G, c.B).H;
+
+    static byte[] Pixels(Func<int, (byte R, byte G, byte B)> f)
+    {
+        var p = new byte[64 * 64 * 4];
+        for (int i = 0; i < 64 * 64; i++) { var (r, g, b) = f(i); p[i * 4] = b; p[i * 4 + 1] = g; p[i * 4 + 2] = r; p[i * 4 + 3] = 255; }
+        return p;
+    }
+
+    static (double Hit, double Idle) Meter(Func<double, double> signal)
+    {
+        const int rate = 48000, block = 480;
+        var meter = new BassMeter();
+        var format = WaveFormat.CreateIeeeFloatWaveFormat(rate, 2);
+        double hit = 0, rest = 0;
+        for (int b = 0; b < 600; b++)
+        {
+            var data = new byte[block * 8];
+            for (int i = 0; i < block; i++)
+            {
+                var s = BitConverter.GetBytes((float)signal((b * block + i) / (double)rate));
+                s.CopyTo(data, i * 8); s.CopyTo(data, i * 8 + 4);
+            }
+            double level = meter.Process(data, format), phase = b * 0.01 % 0.5;
+            if (b < 200) continue;
+            if (phase is > 0.02 and < 0.07) hit = Math.Max(hit, level);
+            if (phase is > 0.3 and < 0.45) rest = Math.Max(rest, level);
+        }
+        return (hit, rest);
+    }
+
+    sealed class FakeWeb : HttpMessageHandler
+    {
+        public required Func<string, (HttpStatusCode, string)> Reply;
+        public List<string> Urls = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            Urls.Add(request.RequestUri!.AbsoluteUri);
+            try
+            {
+                var (code, body) = Reply(Urls[^1]);
+                return Task.FromResult(new HttpResponseMessage(code) { Content = new StringContent(body) });
+            }
+            catch (HttpRequestException ex) { Urls.Clear(); return Task.FromException<HttpResponseMessage>(ex); }
+        }
+    }
+}

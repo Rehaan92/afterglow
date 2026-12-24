@@ -1,0 +1,52 @@
+using System.Diagnostics;
+using System.Windows.Media.Imaging;
+using Afterglow.Core;
+
+namespace Afterglow.Services;
+
+/// <summary>What is playing right now. All members and events belong to the UI thread.</summary>
+public abstract class MediaSource
+{
+    static readonly Stopwatch Watch = Stopwatch.StartNew();
+    public static double Now() => Watch.Elapsed.TotalSeconds;
+
+    protected readonly PlaybackClock Clock = new(Now);
+
+    public Track? Track { get; private set; }
+    public Artwork? Art { get; private set; }
+    public bool IsPlaying => Clock.Playing;
+    public double Position => Clock.Position;
+    public double Duration => Clock.Duration;
+
+    public event Action? TrackChanged;
+    public event Action? ArtChanged;
+    public event Action? StateChanged;
+    public event Action? DurationChanged;
+
+    public abstract Task StartAsync();
+    public abstract void PlayPause();
+    public abstract void Next();
+    public abstract void Previous();
+    /// <summary>Reconnects after sleep.</summary>
+    public virtual void Reconnect() { }
+
+    protected void SetTrack(Track? track) { Track = track; TrackChanged?.Invoke(); }
+    protected void SetArt(Artwork? art) { Art = art; ArtChanged?.Invoke(); }
+
+    protected void SetPlaying(bool playing)
+    {
+        if (playing == Clock.Playing) return;
+        Clock.SetPlaying(playing);
+        StateChanged?.Invoke();
+    }
+
+    protected void SetDuration(double seconds)
+    {
+        if (Math.Abs(seconds - Clock.Duration) < 0.5) return;
+        Clock.Duration = seconds;
+        DurationChanged?.Invoke();
+    }
+}
+
+/// <summary>Album art plus everything derived from it, computed once per song.</summary>
+public sealed record Artwork(BitmapSource Image, BitmapSource Blurred, ColorPair Colors);

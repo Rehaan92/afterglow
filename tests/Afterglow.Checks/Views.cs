@@ -1,0 +1,236 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Afterglow.Core;
+using Afterglow.Glow;
+using Afterglow.Services;
+using Afterglow.Views;
+
+/// <summary>Draws and measures the real windows far outside the desktop, so testing never disturbs whoever is using the PC.</summary>
+static class Views
+{
+    const int Far = -20000;
+    static readonly Display Laptop = new("fake1", "Laptop", Far, Far, 1920, 1200, 1.5, true);
+    static readonly Display Second = new("fake2", "Second", Far - 5000, Far, 1600, 900, 1.0, false);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern nint GetStyle(nint h, int i);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out RECT r);
+    [DllImport("user32.dll")] static extern nint SendMessage(nint h, int m, nint w, nint l);
+    struct RECT { public int L, T, R, B; }
+
+    sealed record Rig(Settings Settings, DemoMedia Media, ColorFade Colors);
+
+    static Rig Make()
+    {
+        if (Application.Current is null)
+        {
+            _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        }
+        var rig = new Rig(new Settings { InMemoryOnly = true }, new DemoMedia(), new ColorFade(MediaSource.Now, ColorPair.Default));
+        rig.Media.ArtChanged += () => rig.Colors.To(rig.Media.Art!.Colors);
+        return rig;
+    }
+
+    static T Hide<T>(T w) where T : Window
+    {
+        w.WindowStartupLocation = WindowStartupLocation.Manual;
+        w.Left = w.Top = Far;
+        w.ShowActivated = w.ShowInTaskbar = false;
+        return w;
+    }
+
+    static void Save(FrameworkElement e, string file, double scale, Color? back = null)
+    {
+        var bmp = new RenderTargetBitmap((int)(e.ActualWidth * scale), (int)(e.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        if (back is { } c)
+        {
+            var v = new DrawingVisual();
+            using (var dc = v.RenderOpen()) dc.DrawRectangle(new SolidColorBrush(c), null, new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+            bmp.Render(v);
+        }
+        bmp.Render(e);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        using var f = File.Create(file);
+        enc.Save(f);
+        Console.WriteLine("       drew " + Path.GetFileName(file));
+    }
+
+    public static async Task DrawAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var rig = Make();
+        await rig.Media.StartAsync();
+        rig.Media.PlayPause();
+
+        var player = Hide(new PlayerWindow(rig.Media, () => { }, () => { }));
+        player.Show();
+        await Task.Delay(500);
+        Save((FrameworkElement)player.Content, Path.Combine(dir, "player.png"), 1);
+        player.ToggleExpand();
+        await Task.Delay(900);
+        Save((FrameworkElement)player.Content, Path.Combine(dir, "player-expanded.png"), 1);
+        player.AllowClose = true;
+        player.Close();
+
+        var settings = Hide(new SettingsWindow(rig.Settings, rig.Media, "Shortcuts: Ctrl+Alt+G switches the glow, Ctrl+Alt+L opens the lyrics."));
+        settings.Show();
+        await Task.Delay(500);
+        Save((FrameworkElement)settings.Content, Path.Combine(dir, "settings.png"), 1, Color.FromRgb(0x20, 0x20, 0x20));
+        settings.Close();
+
+        SaveGlow(Path.Combine(dir, "glow.png"), rig.Media.Art!.Colors);
+
+        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors));
+        lyrics.OpenOn(Laptop);
+        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48));
+        await Task.Delay(1300);                      // colours settle
+        async Task Shot(double t, string name)
+        {
+            rig.Media.Seek(t);
+            rig.Settings.Update();                   // redraws while paused
+            await Task.Delay(120);
+            Save((FrameworkElement)lyrics.Content, Path.Combine(dir, name), 0.75);
+        }
+        await Shot(0.5, "lyrics-title.png");
+        await Shot(8.3, "lyrics-phrase.png");
+        await Shot(7.95, "lyrics-word-arriving.png");
+        await Shot(17.2, "lyrics-icon.png");
+        await Shot(24.5, "lyrics-gap.png");
+        lyrics.Close();
+    }
+
+    public static async Task SpeedAsync(Action<string, bool, string> check)
+    {
+        var rig = Make();
+        var real = Display.All().First();
+        Display.Pretend = [Laptop];
+        using var pulse = new AudioPulse { Demo = true };
+        using var glow = new GlowController(rig.Settings, rig.Media, pulse, rig.Colors);
+        rig.Media.StateChanged += glow.Refresh;
+        rig.Settings.Changed += glow.Refresh;
+        await rig.Media.StartAsync();
+        await Task.Delay(1200);
+
+        bool through = glow.Strips.All(s =>
+        {
+            nint h = s.Handle;
+            long style = GetStyle(h, -20);           // transparent, layered, no-activate, topmost
+            return (style & 0x20) != 0 && (style & 0x80000) != 0 && (style & 0x08000000) != 0 && (style & 0x8) != 0 && SendMessage(h, 0x84, 0, 0) == -1;
+        });
+        check("glow is click-through, on top, never focused", glow.Strips.Count == 4 && through, "");
+        check("strips cover the edges exactly", Covers(glow, [Laptop]), "");
+
+        Display.Pretend = [Laptop, Second];
+        rig.Settings.Monitor = Settings.AllMonitors;
+        rig.Settings.Update();
+        await Task.Delay(300);
+        check("two monitors with different scaling", glow.Strips.Count == 8 && Covers(glow, [Laptop, Second]), "");
+        rig.Settings.Monitor = "unplugged";
+        rig.Settings.Update();
+        await Task.Delay(200);
+        check("unplugged monitor falls back to the main one", glow.Strips.Count == 4 && Covers(glow, [Laptop]), "");
+
+        // Windows outside every monitor are drawn in software, so speed is measured on the real one:
+        // the glow is made too faint to notice and only a sliver of the lyrics window is on screen.
+        Display.Pretend = [real];
+        rig.Settings.Intensity = 0.004;
+        rig.Settings.Monitor = Settings.PrimaryMonitor;
+        glow.DisplaysChanged();
+        await Task.Delay(700);
+        await Measure("glow", () => glow.Frames, check, 5);
+
+        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors));
+        lyrics.OpenOn(real with { X = real.X + real.Width - 1 });
+        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48));
+        rig.Media.Seek(6.5);
+        await Measure("glow and lyrics", () => glow.Frames, check, 6);
+        rig.Settings.Glow = false;
+        rig.Settings.Update();
+        int seen = 0;
+        EventHandler tick = (_, _) => seen++;
+        CompositionTarget.Rendering += tick;
+        rig.Media.Seek(6.5);
+        await Task.Delay(1500);
+        await Measure("lyrics alone", () => seen, check, 5);
+        rig.Media.Seek(21.5); await Task.Delay(1500);
+        await Measure("resting note", () => seen, check, 2.5);
+        rig.Media.Seek(0.1); await Task.Delay(900);
+        await Measure("title card", () => seen, check, 1.4);
+        CompositionTarget.Rendering -= tick;
+        rig.Settings.Glow = true;
+        rig.Settings.Update();
+        await Task.Delay(500);
+
+        rig.Media.PlayPause();
+        await Task.Delay(1600);
+        int before = glow.Frames;
+        check("glow stops drawing after the pause fade", !glow.Running && glow.Strips.Count == 0, "");
+        await Measure("paused", null, check, 3);
+        check("no frames while paused", glow.Frames == before, "");
+        rig.Media.PlayPause();
+        await Task.Delay(500);
+        check("glow returns on play", glow.Running && glow.Frames > before, "");
+        check("test windows never took focus", !lyrics.IsActive, "");
+        lyrics.Close();
+    }
+
+    static bool Covers(GlowController glow, Display[] displays)
+    {
+        var rects = glow.Strips.Select(s => { GetWindowRect(s.Handle, out var r); return r; }).ToList();
+        return displays.All(d =>
+        {
+            var mine = rects.Where(r => r.L >= d.X && r.R <= d.X + d.Width && r.T >= d.Y && r.B <= d.Y + d.Height).ToList();
+            return mine.Count == 4 && mine.Min(r => r.L) == d.X && mine.Max(r => r.R) == d.X + d.Width && mine.Min(r => r.T) == d.Y && mine.Max(r => r.B) == d.Y + d.Height
+                && mine.Count(r => r.R - r.L == d.Width) == 2;
+        });
+    }
+
+    /// <summary>The light at a strong beat, over black.</summary>
+    static unsafe void SaveGlow(string file, ColorPair colors)
+    {
+        int d = 189, w = Laptop.Width, h = Laptop.Height;
+        GlowStrip[] strips = [new(Laptop, 0, 0, w, d), new(Laptop, 0, h - d, w, d), new(Laptop, 0, d, d, h - 2 * d), new(Laptop, w - d, d, d, h - 2 * d)];
+        var image = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
+        var black = new uint[w * h];
+        Array.Fill(black, 0xFF000000);
+        var painter = new GlowPainter();
+        foreach (var s in strips)
+        {
+            painter.Paint(s, new GlowLook(colors, 0.6, 6, 50, 1, 0.75), d);
+            for (int y = 0; y < s.Height; y++)
+                for (int x = 0; x < s.Width; x++) black[(s.Y + y) * w + s.X + x] = s.Pixels[y * s.Width + x] | 0xFF000000;
+            s.Dispose();
+        }
+        image.WritePixels(new Int32Rect(0, 0, w, h), black, w * 4, 0);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(image));
+        using var f = File.Create(file);
+        enc.Save(f);
+    }
+
+    static async Task Measure(string what, Func<int>? frames, Action<string, bool, string> check, double seconds)
+    {
+        var p = Process.GetCurrentProcess();
+        int f0 = frames?.Invoke() ?? 0;
+        var threads = p.Threads.Cast<ProcessThread>().ToDictionary(x => x.Id, Cpu);
+        var c0 = p.TotalProcessorTime;
+        var sw = Stopwatch.StartNew();
+        await Task.Delay((int)(seconds * 1000));
+        p.Refresh();
+        // The screen refreshes at 60 Hz. The limits leave room for whatever else the PC is doing at the time.
+        double t = sw.Elapsed.TotalSeconds, core = (p.TotalProcessorTime - c0).TotalSeconds / t * 100, all = core / Environment.ProcessorCount;
+        double fps = frames is null ? 0 : (frames() - f0) / t;
+        string cpu = $"{core:0.0}% of one core = {all:0.0}% of the PC";
+        uint ui = GetCurrentThreadId();
+        cpu += " (" + string.Join(", ", p.Threads.Cast<ProcessThread>().Select(x => (x.Id, Ms: Cpu(x) - threads.GetValueOrDefault(x.Id))).Where(x => x.Ms > 20).OrderByDescending(x => x.Ms).Take(4).Select(x => $"{(x.Id == ui ? "ui" : "thread")} {x.Ms / t / 10:0}%")) + ")";
+        if (frames is null) check($"{what}: almost no CPU", all < 0.5, cpu);
+        else check($"{what}: smooth with low CPU", fps >= 45 && all < 8, $"{fps:0} fps, {cpu}");
+    }
+
+    static double Cpu(ProcessThread t) { try { return t.TotalProcessorTime.TotalMilliseconds; } catch { return 0; } }
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+}

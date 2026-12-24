@@ -1,0 +1,116 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Afterglow.Core;
+using Microsoft.Win32;
+
+namespace Afterglow.Services;
+
+public sealed class Settings
+{
+    public const string PrimaryMonitor = "primary", AllMonitors = "all";
+
+    public bool Glow { get; set; } = true;
+    public double Thickness { get; set; } = 3;      // 1..10
+    public double Spread { get; set; } = 90;        // 20..220
+    public double Intensity { get; set; } = 1;      // 0.2..1.5
+    public bool CustomColors { get; set; }
+    public string Color1 { get; set; } = "#8B7BFF";
+    public string Color2 { get; set; } = "#38D6E8";
+    public string Monitor { get; set; } = PrimaryMonitor;
+    /// <summary>Per-song lyric delay in seconds.</summary>
+    public Dictionary<string, double> Offsets { get; set; } = [];
+
+    static readonly string File_ = Path.Combine(Log.DataFolder, "settings.json");
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    DispatcherTimer? _save;
+
+    [JsonIgnore] public bool InMemoryOnly { get; set; }
+    public event Action? Changed;
+
+    [JsonIgnore]
+    public ColorPair CustomPair => new(ParseColor(Color1) ?? ColorPair.Default.A, ParseColor(Color2) ?? ColorPair.Default.B);
+
+    public static Color? ParseColor(string? text)
+    {
+        try { return text is not null && ColorConverter.ConvertFromString(text.Trim()) is Color c ? Color.FromRgb(c.R, c.G, c.B) : null; }
+        catch (FormatException) { return null; }
+    }
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (File.Exists(File_) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(File_)) is { } s)
+            {
+                s.Thickness = Math.Clamp(s.Thickness, 1, 10);
+                s.Spread = Math.Clamp(s.Spread, 20, 220);
+                s.Intensity = Math.Clamp(s.Intensity, 0.2, 1.5);
+                s.Monitor ??= PrimaryMonitor;
+                s.Offsets ??= [];
+                return s;
+            }
+        }
+        catch (Exception ex) { Log.Write("Settings", ex); }
+        return new Settings();
+    }
+
+    /// <summary>Announces a change now and writes it to disk shortly after.</summary>
+    public void Update()
+    {
+        Changed?.Invoke();
+        if (InMemoryOnly) return;
+        _save ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => SaveNow(), Dispatcher.CurrentDispatcher);
+        _save.Stop();
+        _save.Start();
+    }
+
+    public void SaveNow()
+    {
+        _save?.Stop();
+        if (InMemoryOnly) return;
+        try
+        {
+            Directory.CreateDirectory(Log.DataFolder);
+            // Write beside, then swap, so a crash can't leave half a file.
+            File.WriteAllText(File_ + ".tmp", JsonSerializer.Serialize(this, Json));
+            File.Move(File_ + ".tmp", File_, true);
+        }
+        catch (Exception ex) { Log.Write("Settings", ex); }
+    }
+
+    public double OffsetFor(Track? t) => t is null ? 0 : Offsets.GetValueOrDefault(t.Key);
+
+    public void SetOffset(Track? t, double seconds)
+    {
+        if (t is null) return;
+        seconds = Math.Round(Math.Clamp(seconds, -15, 15), 1);
+        if (seconds == 0) Offsets.Remove(t.Key); else Offsets[t.Key] = seconds;
+        Update();
+    }
+}
+
+/// <summary>"Start with Windows", through the current user's Run key (no admin rights).</summary>
+public static class AutoStart
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "Afterglow";
+    static string Command => $"\"{Environment.ProcessPath}\" --tray";
+
+    public static bool Enabled
+    {
+        get { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Name) is string; }
+        set
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (value) k.SetValue(Name, Command); else k.DeleteValue(Name, false);
+        }
+    }
+
+    /// <summary>Follows the .exe if it was moved since the option was switched on.</summary>
+    public static void Repair()
+    {
+        try { if (Enabled) Enabled = true; } catch (Exception ex) { Log.Write("Startup", ex); }
+    }
+}

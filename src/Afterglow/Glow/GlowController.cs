@@ -1,0 +1,178 @@
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using Afterglow.Core;
+using Afterglow.Services;
+
+namespace Afterglow.Glow;
+
+/// <summary>
+/// Runs the edge light. Windows are managed on the UI thread; drawing happens on its own thread,
+/// in step with the screen, and that thread sleeps whenever the light has faded out.
+/// </summary>
+public sealed class GlowController : IDisposable
+{
+    const double FadeIn = 0.8, FadeOut = 1.0, LapSeconds = 26, MinFrame = 0.011;
+
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    [DllImport("kernel32.dll")] static extern nint GetCurrentThread();
+    [DllImport("kernel32.dll")] static extern bool SetThreadInformation(nint thread, int kind, ref PowerThrottling info, int size);
+    struct PowerThrottling { public uint Version, Control, State; }
+
+    readonly Settings _settings;
+    readonly MediaSource _media;
+    readonly AudioPulse _pulse;
+    readonly ColorFade _colors;
+    readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
+    readonly object _gate = new();                       // guards the strips while a frame is drawn
+    readonly AutoResetEvent _wake = new(false);
+    readonly GlowPainter _painter = new();
+    List<GlowStrip> _strips = [];
+    volatile bool _wanted, _running, _quit;
+    double _fade, _angle;
+    (string, double, double) _layout;
+    int _frames;
+
+    public GlowController(Settings settings, MediaSource media, AudioPulse pulse, ColorFade colors)
+    {
+        (_settings, _media, _pulse, _colors) = (settings, media, pulse, colors);
+        new Thread(Loop) { IsBackground = true, Name = "Glow", Priority = ThreadPriority.AboveNormal }.Start();
+    }
+
+    /// <summary>Set while the session is locked or the PC sleeps.</summary>
+    public bool Suspended { get; set; }
+    public bool Running => _running;
+    internal IReadOnlyList<GlowStrip> Strips => _strips;
+    internal int Frames => _frames;
+
+    (string, double, double) Layout => (_settings.Monitor, _settings.Spread, _settings.Thickness);
+
+    /// <summary>Call after anything that may affect the light.</summary>
+    public void Refresh()
+    {
+        _wanted = _settings.Glow && _media.IsPlaying && !Suspended;
+        if (_running && _layout != Layout) Rebuild();
+        if (!_wanted || _running) return;
+        if (_strips.Count == 0 || _layout != Layout) Rebuild();
+        _pulse.Start();
+        _running = true;
+        _wake.Set();
+    }
+
+    /// <summary>Monitors were added, removed, resized or rescaled.</summary>
+    public void DisplaysChanged()
+    {
+        _layout = default;
+        if (_running) Rebuild(); else Clear();
+    }
+
+    void Rebuild()
+    {
+        Clear();
+        _layout = Layout;
+        var strips = new List<GlowStrip>();
+        foreach (var d in Display.For(_settings.Monitor))
+        {
+            int depth = Math.Min(Reach(d), Math.Min(d.Width, d.Height) / 2);
+            strips.Add(new GlowStrip(d, 0, 0, d.Width, depth));
+            strips.Add(new GlowStrip(d, 0, d.Height - depth, d.Width, depth));
+            strips.Add(new GlowStrip(d, 0, depth, depth, d.Height - 2 * depth));
+            strips.Add(new GlowStrip(d, d.Width - depth, depth, depth, d.Height - 2 * depth));
+        }
+        lock (_gate) _strips = strips;
+        // Shown empty; they stay invisible until the first frame is presented.
+        foreach (var s in strips) { s.Present(); s.Show(true); }
+    }
+
+    int Reach(Display d) => (int)Math.Ceiling((_settings.Spread * 1.3 + _settings.Thickness * 3) * d.Scale);
+
+    void Clear()
+    {
+        List<GlowStrip> old;
+        lock (_gate) { old = _strips; _strips = []; }
+        foreach (var s in old) s.Dispose();
+    }
+
+    // ---- render thread ----
+
+    void Loop()
+    {
+        // Windows 11 slows down apps without a window in front. This thread has a frame to deliver
+        // every 16 ms, so it opts out. (Windows 10 before 1709 ignores the request.)
+        var normal = new PowerThrottling { Version = 1, Control = 1, State = 0 };
+        SetThreadInformation(GetCurrentThread(), 3, ref normal, Marshal.SizeOf<PowerThrottling>());
+        double last = 0, raised = 0;
+        while (!_quit)
+        {
+            if (!_running)
+            {
+                _wake.WaitOne();
+                last = MediaSource.Now();
+                continue;
+            }
+            // Waits for the next screen refresh. It can return at once when the screen is off.
+            if (DwmFlush() != 0) Thread.Sleep(16);
+            double now = MediaSource.Now(), dt = now - last;
+            if (dt < MinFrame) { Thread.Sleep(1); continue; }      // about 75 fps is plenty on fast screens
+            last = now;
+            dt = Math.Min(dt, 0.1);
+            bool wanted = _wanted;
+            _fade = Math.Clamp(_fade + (wanted ? dt / FadeIn : -dt / FadeOut), 0, 1);
+            try
+            {
+                lock (_gate)
+                {
+                    Draw(dt);
+                    if (now - raised > 2) { raised = now; foreach (var s in _strips) s.Raise(); }
+                }
+            }
+            catch (Exception ex) { Log.Write("Glow", ex); Thread.Sleep(500); }
+            Interlocked.Increment(ref _frames);
+            if (_fade == 0 && !wanted) { _running = false; _ui.BeginInvoke(Stopped); }
+        }
+    }
+
+    void Draw(double dt)
+    {
+        double bass = _pulse.Next(dt), fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
+        _angle = (_angle + dt * 2 * Math.PI / LapSeconds) % (2 * Math.PI);
+        var colors = _colors.Current;
+        foreach (var s in _strips)
+        {
+            double scale = s.Display.Scale;
+            var look = new GlowLook(colors, _angle,
+                Thickness: _settings.Thickness * scale * (0.75 + 0.9 * bass),
+                HaloLength: _settings.Spread * scale * (0.24 + 0.20 * bass),
+                Line: Math.Min(1, fade * power * (0.72 + 0.4 * bass)),
+                Halo: fade * power * (0.34 + 0.5 * bass));
+            _painter.Paint(s, look, Math.Min(s.Width, s.Height));
+            s.Present();
+        }
+    }
+
+    // ---- UI thread ----
+
+    void Stopped()
+    {
+        if (_running) return;
+        Refresh();                 // playback may have resumed on the very last frame
+        if (_running) return;
+        _pulse.Stop();
+        Clear();
+    }
+
+    /// <summary>Ends drawing at once, without the fade.</summary>
+    public void StopNow()
+    {
+        _wanted = _running = false;
+        lock (_gate) _fade = 0;
+        _pulse.Stop();
+        Clear();
+    }
+
+    public void Dispose()
+    {
+        StopNow();
+        _quit = true;
+        _wake.Set();
+    }
+}

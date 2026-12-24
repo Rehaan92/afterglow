@@ -1,0 +1,76 @@
+<Window x:Class="Afterglow.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Afterglow settings" Width="500" SizeToContent="Height" ResizeMode="CanMinimize" ThemeMode="Dark"
+        WindowStartupLocation="CenterScreen" Icon="pack://application:,,,/Afterglow;component/Assets/afterglow.ico" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,24,0,6" />
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style x:Key="Value" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
+        <Style x:Key="Row" TargetType="Grid"><Setter Property="MinHeight" Value="40" /></Style>
+    </Window.Resources>
+    <StackPanel Margin="24,0,24,24">
+        <TextBlock Style="{StaticResource Head}" Text="Edge glow" Margin="0,16,0,6" />
+        <CheckBox x:Name="GlowBox" Content="Show the light around the screen" />
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Thickness" />
+            <Slider x:Name="ThicknessSlider" Grid.Column="1" VerticalAlignment="Center" Minimum="1" Maximum="10" TickFrequency="0.5" IsSnapToTickEnabled="True" AutomationProperties.Name="Thickness" />
+            <TextBlock x:Name="ThicknessValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Spread" />
+            <Slider x:Name="SpreadSlider" Grid.Column="1" VerticalAlignment="Center" Minimum="20" Maximum="220" TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="Spread" />
+            <TextBlock x:Name="SpreadValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Intensity" />
+            <Slider x:Name="IntensitySlider" Grid.Column="1" VerticalAlignment="Center" Minimum="0.2" Maximum="1.5" TickFrequency="0.05" IsSnapToTickEnabled="True" AutomationProperties.Name="Intensity" />
+            <TextBlock x:Name="IntensityValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+
+        <TextBlock Style="{StaticResource Head}" Text="Colours" />
+        <RadioButton x:Name="AutoColors" GroupName="Colors" Content="From the album art" />
+        <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="OwnColors" GroupName="Colors" Content="My own" MinWidth="110" />
+            <Button x:Name="Swatch1" Click="OnPick" AutomationProperties.Name="First colour" ToolTip="First colour" Padding="6">
+                <Border x:Name="Swatch1Fill" Width="44" Height="18" CornerRadius="4" />
+            </Button>
+            <Button x:Name="Swatch2" Click="OnPick" AutomationProperties.Name="Second colour" ToolTip="Second colour" Padding="6" Margin="8,0,0,0">
+                <Border x:Name="Swatch2Fill" Width="44" Height="18" CornerRadius="4" />
+            </Button>
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource Head}" Text="Display" />
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Monitor" />
+            <ComboBox x:Name="MonitorBox" Grid.Column="1" DisplayMemberPath="Text" SelectedValuePath="Id" AutomationProperties.Name="Monitor" />
+        </Grid>
+        <CheckBox x:Name="StartupBox" Content="Start with Windows (in the tray)" Margin="0,6,0,0" />
+
+        <TextBlock Style="{StaticResource Head}" Text="Lyrics timing for this song" />
+        <TextBlock x:Name="SongText" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+        <StackPanel Orientation="Horizontal">
+            <Button x:Name="SoonerButton" Content="0.1 s sooner" Click="OnSooner" />
+            <TextBlock x:Name="OffsetText" Width="84" TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <Button x:Name="LaterButton" Content="0.1 s later" Click="OnLater" />
+            <Button x:Name="ResetButton" Content="Reset" Margin="16,0,0,0" Click="OnReset" />
+        </StackPanel>
+
+        <TextBlock x:Name="ShortcutText" Margin="0,24,0,0" Opacity="0.75" TextWrapping="Wrap" />
+    </StackPanel>
+</Window>
