@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Only the test computer's shell may use it. -->
+        <receiver android:name=".FakePlayer" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>
