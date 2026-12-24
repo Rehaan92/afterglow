@@ -11,6 +11,8 @@ namespace Afterglow.Glow;
 /// </summary>
 public sealed class GlowController : IDisposable
 {
+    /// <summary>How far the light stays up while a song is paused on the cover page.</summary>
+    const double RestLevel = 0.36;
     const double FadeIn = 0.8, FadeOut = 1.0, LapSeconds = 26, MinFrame = 0.011;
 
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
@@ -27,8 +29,8 @@ public sealed class GlowController : IDisposable
     readonly AutoResetEvent _wake = new(false);
     readonly GlowPainter _painter = new();
     List<GlowStrip> _strips = [];
-    volatile bool _wanted, _running, _quit;
-    double _fade, _angle;
+    volatile bool _wanted, _rest, _running, _quit, _flareNow;
+    double _fade, _angle, _motion, _flare;
     (string, double, double) _layout;
     int _frames;
 
@@ -40,6 +42,10 @@ public sealed class GlowController : IDisposable
 
     /// <summary>Set while the session is locked or the PC sleeps.</summary>
     public bool Suspended { get; set; }
+    /// <summary>Set while the full-screen view is open: a paused song then leaves a dim, still light instead of none.</summary>
+    public bool RestWhenPaused { get; set; }
+    /// <summary>Brightens the light for a moment, when the cover wakes up.</summary>
+    public void Flare() => _flareNow = true;
     public bool Running => _running;
     internal IReadOnlyList<GlowStrip> Strips => _strips;
     internal int Frames => _frames;
@@ -49,11 +55,19 @@ public sealed class GlowController : IDisposable
     /// <summary>Call after anything that may affect the light.</summary>
     public void Refresh()
     {
-        _wanted = _settings.Glow && _media.IsPlaying && !Suspended;
+        bool allowed = _settings.Glow && !Suspended;
+        _wanted = allowed && _media.SteadyPlaying;
+        _rest = allowed && RestWhenPaused && _media.Track is not null;
         if (_running && _layout != Layout) Rebuild();
-        if (!_wanted || _running) return;
+        if (_running)
+        {
+            if (_wanted) _pulse.Start(); else if (_rest) _pulse.Stop();
+            _wake.Set();                 // it may be resting
+            return;
+        }
+        if (!_wanted && !_rest) return;
         if (_strips.Count == 0 || _layout != Layout) Rebuild();
-        _pulse.Start();
+        if (_wanted) _pulse.Start();
         _running = true;
         _wake.Set();
     }
@@ -62,7 +76,7 @@ public sealed class GlowController : IDisposable
     public void DisplaysChanged()
     {
         _layout = default;
-        if (_running) Rebuild(); else Clear();
+        if (_running) { Rebuild(); _wake.Set(); } else Clear();
     }
 
     void Rebuild()
@@ -116,7 +130,10 @@ public sealed class GlowController : IDisposable
             last = now;
             dt = Math.Min(dt, 0.1);
             bool wanted = _wanted;
-            _fade = Math.Clamp(_fade + (wanted ? dt / FadeIn : -dt / FadeOut), 0, 1);
+            double goal = wanted ? 1 : _rest ? RestLevel : 0;
+            _fade = _fade < goal ? Math.Min(goal, _fade + dt / FadeIn) : Math.Max(goal, _fade - dt / FadeOut);
+            _motion = Math.Clamp(_motion + (wanted ? dt / FadeIn : -dt / FadeOut), 0, 1);
+            if (_flareNow) { _flareNow = false; _flare = 1; }
             try
             {
                 lock (_gate)
@@ -128,22 +145,30 @@ public sealed class GlowController : IDisposable
             catch (Exception ex) { Log.Write("Glow", ex); Thread.Sleep(500); }
             Interlocked.Increment(ref _frames);
             if (_fade == 0 && !wanted) { _running = false; _ui.BeginInvoke(Stopped); }
+            else if (!wanted && _fade == goal && _motion == 0 && !_colors.Active)
+            {
+                // Dim and still: nothing changes, so stop drawing and only keep the strips in front.
+                while (!_wake.WaitOne(2000)) lock (_gate) foreach (var s in _strips) s.Raise();
+                last = MediaSource.Now();
+            }
         }
     }
 
     void Draw(double dt)
     {
-        double bass = _pulse.Next(dt), fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
-        _angle = (_angle + dt * 2 * Math.PI / LapSeconds) % (2 * Math.PI);
+        double bass = _pulse.Next(dt) * _motion, fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
+        _angle = (_angle + dt * _motion * 2 * Math.PI / LapSeconds) % (2 * Math.PI);
+        _flare *= Math.Exp(-dt / 0.9);
+        if (_flare < 0.005) _flare = 0;
         var colors = _colors.Current;
         foreach (var s in _strips)
         {
             double scale = s.Display.Scale;
             var look = new GlowLook(colors, _angle,
-                Thickness: _settings.Thickness * scale * (0.75 + 0.9 * bass),
-                HaloLength: _settings.Spread * scale * (0.24 + 0.20 * bass),
-                Line: Math.Min(1, fade * power * (0.72 + 0.4 * bass)),
-                Halo: fade * power * (0.34 + 0.5 * bass));
+                Thickness: _settings.Thickness * scale * (0.75 + 0.9 * bass + 0.5 * _flare),
+                HaloLength: _settings.Spread * scale * (0.24 + 0.20 * bass + 0.08 * _flare),
+                Line: Math.Min(1, fade * power * (0.72 + 0.4 * bass + 0.4 * _flare)),
+                Halo: fade * power * (0.34 + 0.5 * bass + 0.4 * _flare));
             _painter.Paint(s, look, Math.Min(s.Width, s.Height));
             s.Present();
         }
@@ -164,7 +189,9 @@ public sealed class GlowController : IDisposable
     public void StopNow()
     {
         _wanted = _running = false;
-        lock (_gate) _fade = 0;
+        _rest = false;
+        lock (_gate) _fade = _motion = 0;
+        _wake.Set();
         _pulse.Stop();
         Clear();
     }

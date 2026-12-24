@@ -84,10 +84,20 @@ static class Views
 
         SaveGlow(Path.Combine(dir, "glow.png"), rig.Media.Art!.Colors);
 
-        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors));
+        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
         lyrics.OpenOn(Laptop);
-        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48));
-        await Task.Delay(1300);                      // colours settle
+        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48), LyricsState.Found);
+        await Task.Delay(1500);                      // colours settle
+        Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-paused.png"), 0.75);
+        rig.Media.PlayPause();
+        await Task.Delay(1500);
+        Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-awake.png"), 0.75);
+        for (int i = 0; i < 60 && lyrics.Shift < 0.3; i++) await Task.Delay(16);
+        Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-turning.png"), 0.75);
+        rig.Media.PlayPause();
+        await Task.Delay(1500);
+        lyrics.AskLyrics();                          // stays on the lyrics while paused, for the drawings below
+        await Task.Delay(1300);
         async Task Shot(double t, string name)
         {
             rig.Media.Seek(t);
@@ -110,7 +120,7 @@ static class Views
         Display.Pretend = [Laptop];
         using var pulse = new AudioPulse { Demo = true };
         using var glow = new GlowController(rig.Settings, rig.Media, pulse, rig.Colors);
-        rig.Media.StateChanged += glow.Refresh;
+        rig.Media.SteadyChanged += glow.Refresh;
         rig.Settings.Changed += glow.Refresh;
         await rig.Media.StartAsync();
         await Task.Delay(1200);
@@ -143,9 +153,11 @@ static class Views
         await Task.Delay(700);
         await Measure("glow", () => glow.Frames, check, 5);
 
-        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors));
+        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
         lyrics.OpenOn(real with { X = real.X + real.Width - 1 });
-        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48));
+        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48), LyricsState.Found);
+        lyrics.AskLyrics();
+        await Task.Delay(1200);
         rig.Media.Seek(6.5);
         await Measure("glow and lyrics", () => glow.Frames, check, 6);
         rig.Settings.Glow = false;
@@ -160,13 +172,15 @@ static class Views
         await Measure("resting note", () => seen, check, 2.5);
         rig.Media.Seek(0.1); await Task.Delay(900);
         await Measure("title card", () => seen, check, 1.4);
+        lyrics.AskCover(); await Task.Delay(900);
+        await Measure("cover page", () => seen, check, 3);
         CompositionTarget.Rendering -= tick;
         rig.Settings.Glow = true;
         rig.Settings.Update();
         await Task.Delay(500);
 
         rig.Media.PlayPause();
-        await Task.Delay(1600);
+        await Task.Delay(2300);
         int before = glow.Frames;
         check("glow stops drawing after the pause fade", !glow.Running && glow.Strips.Count == 0, "");
         await Measure("paused", null, check, 3);
@@ -174,6 +188,16 @@ static class Views
         rig.Media.PlayPause();
         await Task.Delay(500);
         check("glow returns on play", glow.Running && glow.Frames > before, "");
+        glow.RestWhenPaused = true;
+        rig.Media.PlayPause();
+        await Task.Delay(2400);
+        before = glow.Frames;
+        check("light stays up while paused on the cover", glow.Running && glow.Strips.Count == 4, "");
+        await Measure("resting light", null, check, 3);
+        check("resting light needs no frames", glow.Frames == before && !lyrics.Drawing, $"{glow.Frames - before}");
+        rig.Media.PlayPause();
+        await Task.Delay(300);
+        check("it wakes with the music", glow.Frames > before + 5, "");
         check("test windows never took focus", !lyrics.IsActive, "");
         lyrics.Close();
     }

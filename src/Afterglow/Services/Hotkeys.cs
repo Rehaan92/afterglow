@@ -8,13 +8,16 @@ public sealed class Hotkeys : IDisposable
     readonly HwndSource _window = new(new HwndSourceParameters("Afterglow hotkeys") { ParentWindow = -3 });
     readonly Dictionary<int, Action> _actions = [];
 
+    /// <summary>Set by the checks, which must not take shortcuts away from a copy that is in use.</summary>
+    internal static bool Pretend;
+
     public Hotkeys() => _window.AddHook(Hook);
 
     /// <summary>Returns false when another program already owns the shortcut.</summary>
     public bool AddCtrlAlt(char key, Action action)
     {
         int id = _actions.Count + 1;
-        if (!Native.RegisterHotKey(_window.Handle, id, Ctrl | Alt | NoRepeat, char.ToUpperInvariant(key))) return false;
+        if (!Pretend && !Native.RegisterHotKey(_window.Handle, id, Ctrl | Alt | NoRepeat, char.ToUpperInvariant(key))) return false;
         _actions[id] = action;
         return true;
     }

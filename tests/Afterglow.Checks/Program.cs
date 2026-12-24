@@ -13,6 +13,8 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- media     plays a quiet test song and reads it back through Windows
 //   dotnet run --project tests/Afterglow.Checks -- lyrics    one live LRCLIB lookup (prints counts only)
 //   dotnet run --project tests/Afterglow.Checks -- views DIR draws every view to PNG files, off screen
+//   dotnet run --project tests/Afterglow.Checks -- cover     the cover page with pauses, skips and missing lyrics, off screen
+//   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
 static class Program
@@ -35,8 +37,10 @@ static class Program
             case "lyrics": Run(LiveLyrics); break;
             case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".")); break;
             case "bench": Bench.Run(); break;
+            case "cover": Run(() => Cover.WindowAsync(Check)); break;
+            case "app": Cover.App(Check); break;
             case "speed": Run(() => Views.SpeedAsync(Check)); break;
-            default: Logic(); break;
+            default: Logic(); Cover.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

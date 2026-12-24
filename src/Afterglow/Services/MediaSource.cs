@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Afterglow.Core;
 
 namespace Afterglow.Services;
@@ -23,6 +24,25 @@ public abstract class MediaSource
     public event Action? StateChanged;
     public event Action? DurationChanged;
 
+    /// <summary>Like IsPlaying, but ignores pauses shorter than half a second, which players make between songs.</summary>
+    public bool SteadyPlaying { get; private set; }
+    public event Action? SteadyChanged;
+    DispatcherTimer? _pause;
+
+    void Steady(bool playing)
+    {
+        _pause?.Stop();
+        if (playing == SteadyPlaying) return;
+        if (playing) { SteadyPlaying = true; SteadyChanged?.Invoke(); return; }
+        _pause ??= new DispatcherTimer(TimeSpan.FromSeconds(0.5), DispatcherPriority.Normal, (_, _) =>
+        {
+            _pause!.Stop();
+            SteadyPlaying = false;
+            SteadyChanged?.Invoke();
+        }, Dispatcher.CurrentDispatcher);
+        _pause.Start();
+    }
+
     public abstract Task StartAsync();
     public abstract void PlayPause();
     public abstract void Next();
@@ -38,6 +58,7 @@ public abstract class MediaSource
         if (playing == Clock.Playing) return;
         Clock.SetPlaying(playing);
         StateChanged?.Invoke();
+        Steady(playing);
     }
 
     protected void SetDuration(double seconds)

@@ -5,23 +5,30 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Afterglow.Core;
 using Afterglow.Services;
+using Page = Afterglow.Core.Page;
 
 namespace Afterglow.Views;
 
-/// <summary>The full-screen clock and lyrics display.</summary>
+/// <summary>The full-screen view: the cover page, and the clock and lyrics it opens into.</summary>
 public partial class LyricsWindow : Window
 {
     /// <summary>Words start moving slightly early so they have arrived when they are sung.</summary>
     const double Lead = 0.10, EnterTime = 0.42, ExitTime = 0.28, IdleSeconds = 2.5;
     /// <summary>Gaps longer than this show the song title (intro) or a resting note.</summary>
     const double LongGap = 4;
+    /// <summary>Seconds for the cover to wake up, to turn into the lyrics, and to come back.</summary>
+    const double WakeTime = 0.9, LeaveTime = 1.0, ReturnTime = 0.75, ArtFade = 0.6;
 
     readonly MediaSource _media;
     readonly Settings _settings;
     readonly ColorFade _colors;
+    readonly Action _openSettings;
+    readonly DispatcherTimer _noSong = new() { Interval = TimeSpan.FromSeconds(0.5) };
+    readonly TransformGroup _artMove, _haloMove;
     readonly DispatcherTimer _clock = new(DispatcherPriority.Background), _idle = new(DispatcherPriority.Background);
     readonly List<WordVisual> _words = [];
     readonly List<WordVisual> _card = [];
@@ -30,6 +37,11 @@ public partial class LyricsWindow : Window
     Color _color;
     Scene _scene;
     LyricsTimeline? _lyrics;
+    /// <summary>0 is asleep or cover, 1 is awake or lyrics.</summary>
+    double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity;
+    Page _page;
+    string? _songKey;
+    Artwork? _shownArt;
     bool _rendering, _suspended;
     Point _lastMouse = new(double.NaN, 0);
     Display? _display;
@@ -38,23 +50,44 @@ public partial class LyricsWindow : Window
     readonly record struct Scene(char Kind, int Index);
     static readonly Scene Empty = new(' ', 0), Title_ = new('T', 0), Rest = new('R', 0);
 
-    public LyricsWindow(MediaSource media, Settings settings, ColorFade colors)
+    public CoverFlow Flow { get; } = new(MediaSource.Now);
+    /// <summary>What is on screen, or on its way there.</summary>
+    public Page Page => _page;
+    /// <summary>How far the cover has turned into the lyrics, 0 to 1.</summary>
+    internal double Shift => _shift;
+    internal bool Drawing => _rendering;
+    internal double? PhraseStart => _scene.Kind == 'P' ? _lyrics!.Phrases[_scene.Index].Start : null;
+    internal string SongText => CoverTitle.Text;
+    /// <summary>Set by the checks, so that a test never takes the keyboard away from whoever is using the PC.</summary>
+    internal static bool Quiet;
+
+    public LyricsWindow(MediaSource media, Settings settings, ColorFade colors, Action openSettings)
     {
         InitializeComponent();
-        (_media, _settings, _colors) = (media, settings, colors);
+        (_media, _settings, _colors, _openSettings) = (media, settings, colors, openSettings);
+        if (Quiet) ShowActivated = ShowInTaskbar = false;
+        CoverArt.RenderTransform = OldArt.RenderTransform = _artMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
+        Halo.RenderTransform = _haloMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
+        Flow.SetPlaying(media.SteadyPlaying);
+        Flow.CoverSeconds = settings.CoverSeconds;
+        _songKey = media.Track?.Key;
+        _wake = media.SteadyPlaying ? 1 : 0;
+        _noSong.Tick += (_, _) => { _noSong.Stop(); ShowSong(); };
+        media.SteadyChanged += OnSteady;
+        media.ArtChanged += ShowArt;
         _clock.Tick += (_, _) => ShowClock();
         _idle.Interval = TimeSpan.FromSeconds(IdleSeconds);
         _idle.Tick += (_, _) => GoIdle();
         media.StateChanged += OnState;
         media.TrackChanged += OnTrack;
-        settings.Changed += ShowOffset;
+        settings.Changed += OnSettingsChanged;
         Root.SizeChanged += (_, _) => Resize();
         SourceInitialized += (_, _) =>
         {
             Native.DarkFrame(this);
             HwndSource.FromHwnd(Native.Handle(this))!.AddHook(Hook);
         };
-        Loaded += (_, _) => { Place(); ShowClock(); OnState(); ShowOffset(); Wake(); if (ShowActivated) { Activate(); Focus(); } };
+        Loaded += (_, _) => { Place(); ShowClock(); if (media.Track is null) _noSong.Start(); else ShowSong(); ShowArt(); OnState(); ShowOffset(); Wake(); if (ShowActivated) { Activate(); Focus(); } };
         Closed += (_, _) => Cleanup();
     }
 
@@ -62,9 +95,12 @@ public partial class LyricsWindow : Window
     {
         _clock.Stop();
         _idle.Stop();
+        _noSong.Stop();
+        _media.SteadyChanged -= OnSteady;
+        _media.ArtChanged -= ShowArt;
         _media.StateChanged -= OnState;
         _media.TrackChanged -= OnTrack;
-        _settings.Changed -= ShowOffset;
+        _settings.Changed -= OnSettingsChanged;
         Render(false);
         Native.KeepAwake(false);
         Mouse.OverrideCursor = null;
@@ -99,39 +135,84 @@ public partial class LyricsWindow : Window
 
     // ---- state ----
 
-    public void SetLyrics(LyricsTimeline? lyrics)
+    public void SetLyrics(LyricsTimeline? lyrics, LyricsState state)
     {
         _lyrics = lyrics;
+        Flow.Lyrics = state;
+        CoverLyrics.IsEnabled = _media.Track is not null && state is LyricsState.Looking or LyricsState.Found;
+        CoverLyrics.Content = _media.Track is null ? "Lyrics" : state switch
+        {
+            LyricsState.None => "No synced lyrics for this song",
+            LyricsState.Offline => "Can't reach the lyrics service",
+            _ => "Lyrics",
+        };
         Swap(Empty);
-        Update();
+        Refresh();
     }
 
     void OnTrack()
     {
-        _lyrics = null;
         ShowOffset();
-        Swap(Empty);
-        Update();
+        // Songs are swapped in place; "nothing playing" waits, because some players vanish for a moment between songs.
+        _noSong.Stop();
+        if (_media.Track is null) { _noSong.Start(); return; }
+        ShowSong();
+        if (_media.Track.Key == _songKey) return;       // only a detail, such as the album, arrived late
+        _songKey = _media.Track.Key;
+        Flow.NewSong();
+        Refresh();
     }
+
+    void ShowSong()
+    {
+        var t = _media.Track;
+        CoverTitle.Text = t?.Title ?? "Nothing playing";
+        CoverArtist.Text = t is null ? "Start a song in any music app" : t.Artist;
+        CoverPrevious.IsEnabled = CoverPlay.IsEnabled = CoverNext.IsEnabled = t is not null;
+        if (t is null) (_songKey, CoverLyrics.IsEnabled, CoverLyrics.Content) = (null, false, "Lyrics");
+    }
+
+    void OnSteady()
+    {
+        Flow.SetPlaying(_media.SteadyPlaying);
+        OnState();
+    }
+
+    void OnSettingsChanged()
+    {
+        Flow.CoverSeconds = _settings.CoverSeconds;
+        ShowOffset();
+    }
+
+    /// <summary>Shows a change now, and starts drawing frames if it needs an animation.</summary>
+    void Refresh() { Update(); Render(Moving); }
+
+    public void AskLyrics() { Flow.AskLyrics(); Refresh(); }
+    public void AskCover() { Flow.AskCover(); Refresh(); }
+    public void ShowOpened() { Flow.Opened(); Refresh(); }
 
     void OnState()
     {
         bool playing = _media.IsPlaying && !_suspended;
-        PlayButton.Content = _media.IsPlaying ? "\uE769" : "\uE768";
-        Render(playing);
+        CoverPlay.Content = PlayButton.Content = _media.IsPlaying ? "\uE769" : "\uE768";
         Native.KeepAwake(playing);
-        Update();
+        Refresh();
     }
 
-    /// <summary>Per-frame drawing only happens while music plays.</summary>
+    /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || _colors.Active);
+    double Goal => _page == Page.Lyrics ? 1 : 0;
+
+    /// <summary>Per-frame drawing only happens while something moves.</summary>
     void Render(bool on)
     {
         if (on == _rendering) return;
         _rendering = on;
+        _last = MediaSource.Now();
         if (on) CompositionTarget.Rendering += OnFrame; else CompositionTarget.Rendering -= OnFrame;
     }
 
-    void OnFrame(object? s, EventArgs e) => Update();
+    void OnFrame(object? s, EventArgs e) => Refresh();
 
     void Resize()
     {
@@ -141,6 +222,7 @@ public partial class LyricsWindow : Window
         TimeText.FontSize = 138 * u;
         TimeText.LineHeight = 146 * u;
         _scene = new Scene('?', 0);
+        SizeCover();
         Update();
     }
 
@@ -156,11 +238,123 @@ public partial class LyricsWindow : Window
         _clock.Start();
     }
 
+    // ---- cover page ----
+
+    double ArtSize => Math.Round(Math.Min(Root.ActualHeight * 0.46, Root.ActualWidth * 0.4));
+
+    void SizeCover()
+    {
+        double u = Unit, size = ArtSize;
+        CoverBox.Width = CoverBox.Height = size;
+        Halo.Margin = new Thickness(-size * 0.45);
+        CoverPanel.Margin = new Thickness(0, 46 * u, 0, 0);
+        CoverPanel.MaxWidth = Root.ActualWidth * 0.8;
+        CoverTitle.FontSize = Math.Max(24, 50 * u);
+        CoverArtist.FontSize = Math.Max(15, 28 * u);
+        _shownArt = null;
+        CoverArt.Source = null;
+        ShowArt();
+    }
+
+    void ShowArt()
+    {
+        if (Root.ActualWidth <= 0) return;
+        var art = _media.Art;
+        if (CoverArt.Source is not null && art == _shownArt) return;
+        _shownArt = art;
+        if (CoverArt.Source is not null) { OldArt.Source = CoverArt.Source; _artSince = MediaSource.Now(); }
+        double size = ArtSize, scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        CoverArt.Source = Picture(size, scale * 1.05, dc =>
+        {
+            var box = new Rect(0, 0, size, size);
+            dc.PushClip(new RectangleGeometry(box, size * 0.05, size * 0.05));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1B, 0x1A, 0x24)), null, box);
+            if (art is not null) dc.DrawRectangle(new ImageBrush(art.Image) { Stretch = Stretch.UniformToFill }, null, box);
+            else
+            {
+                var note = new FormattedText("\uEC4F", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily(WordIcons.FontFamily), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), size * 0.3, new SolidColorBrush(Color.FromArgb(0x50, 255, 255, 255)), 1);
+                dc.DrawText(note, new Point((size - note.Width) / 2, (size - note.Height) / 2));
+            }
+        });
+        // The light behind it: an already blurred copy that fades away from the middle.
+        Halo.Source = art is null ? null : Picture(256, 1, dc =>
+        {
+            dc.PushOpacityMask(new RadialGradientBrush([new(Color.FromArgb(255, 0, 0, 0), 0.36), new(Color.FromArgb(130, 0, 0, 0), 0.54), new(Color.FromArgb(52, 0, 0, 0), 0.7), new(Color.FromArgb(14, 0, 0, 0), 0.85), new(Color.FromArgb(0, 0, 0, 0), 1)]));
+            dc.DrawRectangle(new ImageBrush(art.Blurred) { Stretch = Stretch.UniformToFill }, null, new Rect(0, 0, 256, 256));
+        });
+        if (IsLoaded) Refresh();
+    }
+
+    static RenderTargetBitmap Picture(double size, double scale, Action<DrawingContext> draw)
+    {
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        using (var dc = visual.RenderOpen()) draw(dc);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size * scale), (int)Math.Ceiling(size * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+
+    /// <summary>Moves the page towards where it should be. Both values keep their place, so turning back halfway never jumps.</summary>
+    void AnimateCover(double now, double dt)
+    {
+        var page = Flow.Page;
+        if (page != _page)
+        {
+            _page = page;
+            Controls.Visibility = page == Page.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+            CoverLayer.IsHitTestVisible = page == Page.Cover;
+            if (IsKeyboardFocusWithin) Focus();          // so that the space bar never presses a button that has gone
+        }
+        bool awake = _media.SteadyPlaying && !_suspended;
+        if (_suspended) (_wake, _shift) = (0, Goal);
+        _wake = awake ? Math.Min(1, _wake + dt / WakeTime) : Math.Max(0, _wake - dt / WakeTime);
+        _shift = page == Page.Lyrics ? Math.Min(1, _shift + dt / LeaveTime) : Math.Max(0, _shift - dt / ReturnTime);
+
+        double w = Smooth(_wake), s = Smooth(_shift);
+        // A slow breath while the music plays. It grows with the waking, so it starts and ends without a step.
+        _breath += dt * 1.5;
+        double wave = Math.Sin(_breath) * w;
+        CoverLayer.Visibility = _shift < 1 ? Visibility.Visible : Visibility.Hidden;
+        CoverLayer.Opacity = 1 - Smooth(_shift / 0.75);
+        LyricsLayer.Opacity = Smooth((_shift - 0.45) / 0.55);
+        if (_shift < 1)
+        {
+            double u = Unit;
+            Move(_artMove, (1 + 0.05 * w + 0.007 * wave) * (1 - 0.5 * s), (-6 * wave - 90 * s) * u);
+            Move(_haloMove, (0.94 + 0.10 * w + 0.04 * wave) * (1 - 0.4 * s), (-6 * wave - 90 * s) * u);
+            Halo.Opacity = 0.42 + 0.42 * w + 0.12 * wave;
+            CoverPanel.Opacity = 1 - Smooth(_shift / 0.4);
+            double art = Math.Clamp((now - _artSince) / ArtFade, 0, 1);
+            CoverArt.Opacity = Smooth(art);
+            if (art >= 1 && OldArt.Source is not null) OldArt.Source = null;
+        }
+
+        static void Move(TransformGroup g, double scale, double y)
+        {
+            var size = (ScaleTransform)g.Children[0];
+            size.ScaleX = size.ScaleY = scale;
+            ((TranslateTransform)g.Children[1]).Y = y;
+        }
+    }
+
     // ---- stage ----
 
     void Update()
     {
         if (Root.ActualWidth <= 0) return;
+        double seen = MediaSource.Now();
+        AnimateCover(seen, Math.Clamp(seen - _last, 0, 0.1));
+        _last = seen;
+        if (_shift == 0)
+        {
+            if (_scene.Kind != ' ' || _leaving is not null) { Swap(Empty); Swap(Empty); }      // twice also drops what was fading out
+            return;
+        }
+
         double t = _media.Position - _settings.OffsetFor(_media.Track) + Lead, now = MediaSource.Now();
         var next = Choose(t);
         if (next != _scene) Swap(next);
@@ -179,7 +373,7 @@ public partial class LyricsWindow : Window
 
     Scene Choose(double t)
     {
-        if (_media.Track is null || _lyrics is null) return Title_;
+        if (_media.Track is null || _lyrics is null) return _page == Page.Lyrics ? Title_ : Empty;
         int i = _lyrics.Find(t);
         if (i >= 0) return new Scene('P', i);
         double next = _lyrics.NextStart(t);
@@ -343,18 +537,18 @@ public partial class LyricsWindow : Window
     {
         Cursor = Cursors.Arrow;
         Controls.IsHitTestVisible = true;
-        Controls.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.15)));
+        foreach (var e in new[] { Controls, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.15)));
         _idle.Stop();
         _idle.Start();
     }
 
     void GoIdle()
     {
-        if (Controls.IsMouseOver) return;
+        if (Controls.IsMouseOver || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
         _idle.Stop();
         Cursor = Cursors.None;
         Controls.IsHitTestVisible = false;
-        Controls.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.5)));
+        foreach (var e in new[] { Controls, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.5)));
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -372,9 +566,9 @@ public partial class LyricsWindow : Window
         switch (e.Key)
         {
             case Key.Escape: Close(); break;
-            case Key.Left: Nudge(-0.1); break;
-            case Key.Right: Nudge(0.1); break;
-            case Key.Space when !Controls.IsKeyboardFocusWithin: _media.PlayPause(); break;
+            case Key.Left when _page == Page.Lyrics: Nudge(-0.1); break;
+            case Key.Right when _page == Page.Lyrics: Nudge(0.1); break;
+            case Key.Space when !Controls.IsKeyboardFocusWithin && !CoverLayer.IsKeyboardFocusWithin: _media.PlayPause(); break;
             default:
                 if (e.Key == Key.Tab) Wake();
                 base.OnPreviewKeyDown(e);
@@ -388,5 +582,8 @@ public partial class LyricsWindow : Window
     void OnNext(object s, RoutedEventArgs e) => _media.Next();
     void OnSooner(object s, RoutedEventArgs e) => Nudge(-0.1);
     void OnLater(object s, RoutedEventArgs e) => Nudge(0.1);
+    void OnLyrics(object s, RoutedEventArgs e) => AskLyrics();
+    void OnCover(object s, RoutedEventArgs e) => AskCover();
+    void OnSettings(object s, RoutedEventArgs e) => _openSettings();
     void OnExit(object s, RoutedEventArgs e) => Close();
 }

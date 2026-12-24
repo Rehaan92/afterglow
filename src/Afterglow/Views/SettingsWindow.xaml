@@ -20,6 +20,7 @@
         </Style>
         <Style x:Key="Row" TargetType="Grid"><Setter Property="MinHeight" Value="40" /></Style>
     </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,0,24,24">
         <TextBlock Style="{StaticResource Head}" Text="Edge glow" Margin="0,16,0,6" />
         <CheckBox x:Name="GlowBox" Content="Show the light around the screen" />
@@ -62,6 +63,14 @@
         </Grid>
         <CheckBox x:Name="StartupBox" Content="Start with Windows (in the tray)" Margin="0,6,0,0" />
 
+        <TextBlock Style="{StaticResource Head}" Text="Cover page" />
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Time before the lyrics" />
+            <Slider x:Name="CoverSlider" Grid.Column="1" VerticalAlignment="Center" Minimum="1" Maximum="10" TickFrequency="0.5" IsSnapToTickEnabled="True" AutomationProperties.Name="Time the cover shows before the lyrics" />
+            <TextBlock x:Name="CoverValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+
         <TextBlock Style="{StaticResource Head}" Text="Lyrics timing for this song" />
         <TextBlock x:Name="SongText" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
         <StackPanel Orientation="Horizontal">
@@ -73,4 +82,5 @@
 
         <TextBlock x:Name="ShortcutText" Margin="0,24,0,0" Opacity="0.75" TextWrapping="Wrap" />
     </StackPanel>
+    </ScrollViewer>
 </Window>

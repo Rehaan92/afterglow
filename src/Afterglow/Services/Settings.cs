@@ -20,6 +20,8 @@ public sealed class Settings
     public string Color1 { get; set; } = "#8B7BFF";
     public string Color2 { get; set; } = "#38D6E8";
     public string Monitor { get; set; } = PrimaryMonitor;
+    /// <summary>Seconds the cover page shows before the lyrics.</summary>
+    public double CoverSeconds { get; set; } = 2;   // 1..10
     /// <summary>Per-song lyric delay in seconds.</summary>
     public Dictionary<string, double> Offsets { get; set; } = [];
 
@@ -48,6 +50,7 @@ public sealed class Settings
                 s.Thickness = Math.Clamp(s.Thickness, 1, 10);
                 s.Spread = Math.Clamp(s.Spread, 20, 220);
                 s.Intensity = Math.Clamp(s.Intensity, 0.2, 1.5);
+                s.CoverSeconds = Math.Clamp(s.CoverSeconds, 1, 10);
                 s.Monitor ??= PrimaryMonitor;
                 s.Offsets ??= [];
                 return s;

@@ -28,6 +28,8 @@ public partial class App : Application
     string _shortcuts = "";
 
     LyricsTimeline? _lyrics;
+    LyricsState _lyricsState;
+    string? _songKey;
     CancellationTokenSource? _lookup;
     bool _lookupOffline, _locked, _asleep;
     DispatcherTimer? _displayDelay;
@@ -43,7 +45,7 @@ public partial class App : Application
         _single = new Mutex(true, name, out bool isFirst);
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Show");
         if (!isFirst) { _showSignal.Set(); Shutdown(); return; }
-        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowPlayer), null, -1, false);
+        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowView), null, -1, false);
 
         DispatcherUnhandledException += (_, a) => { Log.Write("Unhandled", a.Exception); a.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, a) => { Log.Write("Background", a.Exception); a.SetObserved(); };
@@ -54,19 +56,25 @@ public partial class App : Application
         _colors = new ColorFade(MediaSource.Now, ColorPair.Default);
         _lyricsService = new LyricsService();
         _glow = new GlowController(_settings, _media, _pulse, _colors);
-        _tray = new Tray(ShowPlayer, ToggleGlow, ToggleLyrics, ShowSettings, Shutdown,
-            () => _tray.SetState(_settings.Glow, _lyricsWindow is not null));
+        _tray = new Tray(ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown,
+            () => _tray.SetState(_settings.Glow, _lyricsWindow?.Page));
 
         _hotkeys = new Hotkeys();
-        bool g = _hotkeys.AddCtrlAlt('G', ToggleGlow), l = _hotkeys.AddCtrlAlt('L', ToggleLyrics);
-        _shortcuts = $"Shortcuts: Ctrl+Alt+G switches the glow{(g ? "" : " (used by another app)")}, Ctrl+Alt+L opens the lyrics{(l ? "" : " (used by another app)")}.";
-        if (!g || !l) _tray.Notify($"Another app already uses {(g ? "Ctrl+Alt+L" : l ? "Ctrl+Alt+G" : "Ctrl+Alt+G and Ctrl+Alt+L")}. You can still use the tray menu.");
+        var taken = new List<string>();
+        string Shortcut(char key, Action action, string what)
+        {
+            if (_hotkeys.AddCtrlAlt(key, action)) return $"Ctrl+Alt+{key} {what}";
+            taken.Add($"Ctrl+Alt+{key}");
+            return $"Ctrl+Alt+{key} {what} (used by another app)";
+        }
+        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}.";
+        if (taken.Count > 0) _tray.Notify($"Another app already uses {string.Join(" and ", taken)}. You can still use the tray menu.");
 
-        _media.StateChanged += _glow.Refresh;
+        _media.SteadyChanged += OnPlaying;
         _media.ArtChanged += PickColors;
         _media.TrackChanged += OnTrack;
         _media.DurationChanged += () => LookUp(600);
-        _settings.Changed += () => { PickColors(); _glow.Refresh(); };
+        _settings.Changed += PickColors;
 
         SystemEvents.PowerModeChanged += OnPower;
         SystemEvents.SessionSwitch += OnSession;
@@ -74,24 +82,41 @@ public partial class App : Application
         NetworkChange.NetworkAvailabilityChanged += OnNetwork;
 
         if (!demo) AutoStart.Repair();
-        if (!Has("--tray")) ShowPlayer();
         _ = _media.StartAsync();
-        if (Has("--lyrics")) ToggleLyrics();
+        if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray")) ShowView();
         if (Has("--settings")) ShowSettings();
     }
 
     // ---- colours and lyrics follow the song ----
 
-    void PickColors() => _colors.To(_settings.CustomColors ? _settings.CustomPair : _media.Art?.Colors ?? ColorPair.Default);
+    void PickColors()
+    {
+        _colors.To(_settings.CustomColors ? _settings.CustomPair : _media.Art?.Colors ?? ColorPair.Default);
+        _glow.Refresh();
+    }
+
+    void OnPlaying()
+    {
+        if (_media.SteadyPlaying && _lyricsWindow is not null) _glow.Flare();
+        _glow.Refresh();
+    }
 
     void OnTrack()
     {
         var t = _media.Track;
         _tray.SetSong(t is null ? null : t.Artist.Length > 0 ? $"{t.Title}, {t.Artist}" : t.Title);
-        _lyrics = null;
-        _lyricsWindow?.SetLyrics(null);
+        _glow.Refresh();
+        // The same song again only means that a detail, such as the album, arrived late.
+        if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
+        _songKey = t?.Key;
         // Players report the new length a moment after the new title, and LRCLIB matches on it.
         LookUp(900);
+    }
+
+    void SetLyrics(LyricsTimeline? lyrics, LyricsState state)
+    {
+        (_lyrics, _lyricsState) = (lyrics, state);
+        _lyricsWindow?.SetLyrics(lyrics, state);
     }
 
     async void LookUp(int delayMs)
@@ -101,9 +126,9 @@ public partial class App : Application
         if (_media.Track is not { } track) return;
         if (_media is DemoMedia)
         {
-            // The second demo song has no lyrics on purpose, to show the title card.
-            _lyrics = track.Title == "Paper Lanterns" ? LyricsTimeline.FromLrc(DemoMedia.Lyrics, _media.Duration) : null;
-            _lyricsWindow?.SetLyrics(_lyrics);
+            // The second demo song has no lyrics on purpose, to show the cover page staying up.
+            var demo = track.Title == "Paper Lanterns" ? LyricsTimeline.FromLrc(DemoMedia.Lyrics, _media.Duration) : null;
+            SetLyrics(demo, demo is null ? LyricsState.None : LyricsState.Found);
             return;
         }
         var cancel = _lookup = new CancellationTokenSource();
@@ -114,8 +139,8 @@ public partial class App : Application
             var result = await _lyricsService.GetAsync(track, duration, cancel.Token);
             if (cancel.IsCancellationRequested) return;
             _lookupOffline = result.Outcome == LyricsService.Outcome.Offline;
-            _lyrics = LyricsTimeline.FromLrc(result.Lrc, duration);
-            _lyricsWindow?.SetLyrics(_lyrics);
+            var found = LyricsTimeline.FromLrc(result.Lrc, duration);
+            SetLyrics(found, found is not null ? LyricsState.Found : _lookupOffline ? LyricsState.Offline : LyricsState.None);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Log.Write("Lyrics", ex); }
@@ -142,12 +167,43 @@ public partial class App : Application
 
     void ToggleLyrics()
     {
-        if (_lyricsWindow is not null) { _lyricsWindow.Close(); return; }
-        var w = _lyricsWindow = new LyricsWindow(_media, _settings, _colors);
-        w.Closed += (_, _) => _lyricsWindow = null;
-        w.SetLyrics(_lyrics);
+        if (_lyricsWindow?.Page == Page.Lyrics) { _lyricsWindow.Close(); return; }
+        bool opened = _lyricsWindow is null;
+        View().AskLyrics();
+        // Without lyrics there is only the cover to show, so a second press closes that.
+        if (!opened && _lyricsWindow!.Page == Page.Cover) _lyricsWindow.Close();
+    }
+
+    void ToggleCover()
+    {
+        if (_lyricsWindow is { Page: Page.Cover } w && (w.Flow.Pinned || !_media.SteadyPlaying)) { w.Close(); return; }
+        View().AskCover();
+    }
+
+    /// <summary>Opening the app shows the cover, which moves on to the lyrics by itself when a song plays.</summary>
+    void ShowView()
+    {
+        if (_lyricsWindow is null) View().ShowOpened(); else _lyricsWindow.Activate();
+    }
+
+    /// <summary>The full-screen view, opened if need be.</summary>
+    LyricsWindow View()
+    {
+        if (_lyricsWindow is not null) return _lyricsWindow;
+        var w = _lyricsWindow = new LyricsWindow(_media, _settings, _colors, ShowSettings);
+        w.Closed += (_, _) =>
+        {
+            _lyricsWindow = null;
+            _glow.RestWhenPaused = false;
+            _glow.Refresh();
+            if (_settingsWindow is not null) _settingsWindow.Topmost = false;
+        };
+        w.SetLyrics(_lyrics, _lyricsState);
         w.OpenOn(LyricsDisplay());
+        _glow.RestWhenPaused = true;
+        _glow.Refresh();
         if (_lookupOffline) LookUp(0);
+        return w;
     }
 
     Display LyricsDisplay() => Display.For(_settings.Monitor)[0];
@@ -160,6 +216,7 @@ public partial class App : Application
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
         }
+        _settingsWindow.Topmost = _lyricsWindow is not null;      // the full-screen view is always on top too
         if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
         _settingsWindow.Activate();
     }

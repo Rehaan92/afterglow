@@ -20,6 +20,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         (_s, _media) = (settings, media);
         ShortcutText.Text = shortcuts;
+        MaxHeight = SystemParameters.WorkArea.Height;
         ShowMonitors();
         Load();
 
@@ -27,6 +28,7 @@ public partial class SettingsWindow : Window
         ThicknessSlider.ValueChanged += (_, e) => Apply(() => _s.Thickness = Math.Round(e.NewValue, 1));
         SpreadSlider.ValueChanged += (_, e) => Apply(() => _s.Spread = Math.Round(e.NewValue));
         IntensitySlider.ValueChanged += (_, e) => Apply(() => _s.Intensity = Math.Round(e.NewValue, 2));
+        CoverSlider.ValueChanged += (_, e) => Apply(() => _s.CoverSeconds = Math.Round(e.NewValue, 1));
         AutoColors.Checked += (_, _) => Apply(() => _s.CustomColors = false);
         OwnColors.Checked += (_, _) => Apply(() => _s.CustomColors = true);
         MonitorBox.SelectionChanged += (_, _) => Apply(() => { if (MonitorBox.SelectedValue is string id) _s.Monitor = id; });
@@ -54,6 +56,8 @@ public partial class SettingsWindow : Window
         ThicknessValue.Text = _s.Thickness.ToString("0.#", CultureInfo.CurrentCulture) + " px";
         SpreadValue.Text = _s.Spread.ToString("0", CultureInfo.CurrentCulture) + " px";
         IntensityValue.Text = (_s.Intensity * 100).ToString("0", CultureInfo.CurrentCulture) + "%";
+        CoverSlider.Value = _s.CoverSeconds;
+        CoverValue.Text = _s.CoverSeconds.ToString("0.0", CultureInfo.CurrentCulture) + " s";
         AutoColors.IsChecked = !_s.CustomColors;
         OwnColors.IsChecked = _s.CustomColors;
         Swatch1Fill.Background = new SolidColorBrush(_s.CustomPair.A);
