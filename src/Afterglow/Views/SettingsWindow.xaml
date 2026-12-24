@@ -71,6 +71,14 @@
             <TextBlock x:Name="CoverValue" Grid.Column="2" Style="{StaticResource Value}" />
         </Grid>
 
+        <TextBlock Style="{StaticResource Head}" Text="Emojis in the lyrics" />
+        <StackPanel Orientation="Horizontal">
+            <ComboBox x:Name="EmojiBox" Width="150" AutomationProperties.Name="Emojis in the lyrics">
+                <ComboBoxItem Content="Off" /><ComboBoxItem Content="Some" /><ComboBoxItem Content="Maximum" />
+            </ComboBox>
+            <Button Content="Edit the emoji list" Margin="12,0,0,0" Click="OnEditEmojis" ToolTip="Opens emojis.json. Restart Afterglow to use your changes." />
+        </StackPanel>
+
         <TextBlock Style="{StaticResource Head}" Text="Lyrics timing for this song" />
         <TextBlock x:Name="SongText" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
         <StackPanel Orientation="Horizontal">

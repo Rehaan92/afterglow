@@ -200,7 +200,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || _colors.Active);
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || _colors.Active || (_shift > 0 && _leaving is not null));
     double Goal => _page == Page.Lyrics ? 1 : 0;
 
     /// <summary>Per-frame drawing only happens while something moves.</summary>
@@ -424,7 +424,7 @@ public partial class LyricsWindow : Window
         void Measure()
         {
             _words.Clear();
-            foreach (var w in phrase.Words) _words.Add(new WordVisual(w.Text, size, w.Icon));
+            foreach (var w in phrase.Words) _words.Add(new WordVisual(w.Text, size, null, 0, w.Icon));
         }
         Measure();
         // Shrink a little to stay on one row, or as far as needed for one very long word.
@@ -469,6 +469,7 @@ public partial class LyricsWindow : Window
             var w = phrase.Words[i];
             double age = t - w.Start;
             _words[i].Enter(age / EnterTime);
+            _words[i].Pop(age - Lead);
             if (age <= 0) continue;                  // not drawn until needed, which spreads the work out
             double on = Math.Clamp(age / 0.09, 0, 1), off = Math.Clamp((t - w.End) / 0.14, 0, 1);
             _words[i].Paint(color, Math.Min(on, 1 - off));

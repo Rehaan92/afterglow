@@ -29,6 +29,9 @@ public partial class App : Application
 
     LyricsTimeline? _lyrics;
     LyricsState _lyricsState;
+    /// <summary>What the lyrics on screen were made from, so that a new emoji setting shows at once.</summary>
+    (string? Lrc, double Duration, EmojiLevel Level, bool Book) _made;
+    EmojiBook? _emojis;
     string? _songKey;
     CancellationTokenSource? _lookup;
     bool _lookupOffline, _locked, _asleep;
@@ -75,6 +78,8 @@ public partial class App : Application
         _media.TrackChanged += OnTrack;
         _media.DurationChanged += () => LookUp(600);
         _settings.Changed += PickColors;
+        _settings.Changed += Remake;
+        LoadEmojis();
 
         SystemEvents.PowerModeChanged += OnPower;
         SystemEvents.SessionSwitch += OnSession;
@@ -113,8 +118,29 @@ public partial class App : Application
         LookUp(900);
     }
 
+    async void LoadEmojis()
+    {
+        try { _emojis = await EmojiArt.LoadBook(); Remake(); }
+        catch (Exception ex) { Log.Write("Emojis", ex); }        // lyrics work without them
+    }
+
+    /// <summary>Builds the lyrics again when the emoji list has loaded or its setting has changed.</summary>
+    void Remake()
+    {
+        if (_made.Lrc is not null && (_made.Level, _made.Book) != (_settings.Emojis, _emojis is not null)) SetLyrics(Make(_made.Lrc, _made.Duration), _lyricsState);
+    }
+
+    LyricsTimeline? Make(string? lrc, double duration)
+    {
+        _made = (lrc, duration, _settings.Emojis, _emojis is not null);
+        var made = LyricsTimeline.FromLrc(lrc, duration, _emojis, _settings.Emojis);
+        if (made is not null) EmojiArt.Prepare(made.Phrases.SelectMany(p => p.Words).Select(w => w.Icon).OfType<string>());
+        return made;
+    }
+
     void SetLyrics(LyricsTimeline? lyrics, LyricsState state)
     {
+        if (lyrics is null) _made = default;
         (_lyrics, _lyricsState) = (lyrics, state);
         _lyricsWindow?.SetLyrics(lyrics, state);
     }
@@ -127,7 +153,7 @@ public partial class App : Application
         if (_media is DemoMedia)
         {
             // The second demo song has no lyrics on purpose, to show the cover page staying up.
-            var demo = track.Title == "Paper Lanterns" ? LyricsTimeline.FromLrc(DemoMedia.Lyrics, _media.Duration) : null;
+            var demo = track.Title == "Paper Lanterns" ? Make(DemoMedia.Lyrics, _media.Duration) : null;
             SetLyrics(demo, demo is null ? LyricsState.None : LyricsState.Found);
             return;
         }
@@ -139,7 +165,7 @@ public partial class App : Application
             var result = await _lyricsService.GetAsync(track, duration, cancel.Token);
             if (cancel.IsCancellationRequested) return;
             _lookupOffline = result.Outcome == LyricsService.Outcome.Offline;
-            var found = LyricsTimeline.FromLrc(result.Lrc, duration);
+            var found = Make(result.Lrc, duration);
             SetLyrics(found, found is not null ? LyricsState.Found : _lookupOffline ? LyricsState.Offline : LyricsState.None);
         }
         catch (OperationCanceledException) { }

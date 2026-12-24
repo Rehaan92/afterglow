@@ -37,6 +37,8 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="Emoji.Wpf" Version="0.3.4" />
+    <EmbeddedResource Include="Assets\emojis.json" LogicalName="emojis.json" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Resource Include="Assets\afterglow.ico" />

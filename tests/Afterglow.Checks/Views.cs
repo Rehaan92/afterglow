@@ -59,6 +59,16 @@ static class Views
         Console.WriteLine("       drew " + Path.GetFileName(file));
     }
 
+    /// <summary>The demo song with its emojis drawn.</summary>
+    public static async Task<LyricsTimeline> Words(string? lrc = null)
+    {
+        var t = LyricsTimeline.FromLrc(lrc ?? DemoMedia.Lyrics, 48, await EmojiArt.LoadBook())!;
+        var all = t.Phrases.SelectMany(p => p.Words).Select(w => w.Icon).OfType<string>().ToList();
+        EmojiArt.Prepare(all);
+        while (all.Any(e => EmojiArt.Get(e) is null)) await Task.Delay(20);
+        return t;
+    }
+
     public static async Task DrawAsync(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -86,7 +96,7 @@ static class Views
 
         var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
         lyrics.OpenOn(Laptop);
-        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48), LyricsState.Found);
+        lyrics.SetLyrics(await Words(), LyricsState.Found);
         await Task.Delay(1500);                      // colours settle
         Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-paused.png"), 0.75);
         rig.Media.PlayPause();
@@ -155,7 +165,7 @@ static class Views
 
         var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
         lyrics.OpenOn(real with { X = real.X + real.Width - 1 });
-        lyrics.SetLyrics(LyricsTimeline.FromLrc(DemoMedia.Lyrics, 48), LyricsState.Found);
+        lyrics.SetLyrics(await Words(), LyricsState.Found);
         lyrics.AskLyrics();
         await Task.Delay(1200);
         rig.Media.Seek(6.5);

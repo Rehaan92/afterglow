@@ -5,7 +5,7 @@ namespace Afterglow.Core;
 
 public sealed record TimedWord(string Text, double Start, double End, bool SpaceBefore = true)
 {
-    /// <summary>Glyph from Segoe Fluent Icons / Segoe MDL2 Assets, or null.</summary>
+    /// <summary>An emoji that appears beside the word, or null.</summary>
     public string? Icon { get; init; }
 }
 
@@ -142,34 +142,24 @@ public static partial class LrcParser
 public sealed class LyricsTimeline
 {
     const int MaxWords = 4, MaxChars = 20;
-    const double Linger = 1.4, IconGap = 7;
+    const double Linger = 1.4;
 
     public IReadOnlyList<Phrase> Phrases { get; }
 
     LyricsTimeline(List<Phrase> phrases) => Phrases = phrases;
 
-    public static LyricsTimeline? FromLrc(string? lrc, double duration = 0)
+    public static LyricsTimeline? FromLrc(string? lrc, double duration = 0, EmojiBook? emojis = null, EmojiLevel level = EmojiLevel.Maximum)
     {
         if (string.IsNullOrWhiteSpace(lrc)) return null;
         var lines = LrcParser.Parse(lrc, duration);
         if (lines.Count == 0) return null;
+        if (emojis is not null) lines = emojis.Decorate(lines, level);
 
         var groups = lines.SelectMany(l => Split(l.Words)).ToList();
         var phrases = new List<Phrase>();
-        double lastIcon = double.NegativeInfinity;
-        string? lastGlyph = null;
         for (int i = 0; i < groups.Count; i++)
         {
-            var words = groups[i].ToList();
-            for (int w = 0; w < words.Count; w++)
-            {
-                var glyph = WordIcons.For(words[w].Text);
-                if (glyph is null || glyph == lastGlyph || words[w].Start - lastIcon < IconGap) continue;
-                words[w] = words[w] with { Icon = glyph };
-                lastIcon = words[w].Start;
-                lastGlyph = glyph;
-                break;
-            }
+            var words = groups[i];
             double end = words[^1].End + Linger;
             if (i + 1 < groups.Count) end = Math.Min(end, groups[i + 1][0].Start);
             phrases.Add(new Phrase(words[0].Start, end, words));

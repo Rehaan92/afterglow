@@ -26,13 +26,17 @@ sealed class WordVisual : FrameworkElement
     /// The coloured word, and the highlighted version above it. Both are kept as images: tracing
     /// big outlined letters again for every frame is slow, while fading and moving an image is not.
     /// </summary>
-    readonly DrawingVisual _face = new(), _lit = new();
+    readonly DrawingVisual _face = new(), _lit = new(), _picture = new();
+    readonly ScaleTransform _pop = new(0, 0);
+    readonly string? _emoji;
+    readonly Rect _emojiBox;
+    bool _emojiDrawn;
     readonly double _dpi;
     bool _litDrawn;
     BlurEffect? _blur;
     Color _color;
 
-    public WordVisual(string text, double size, string? icon = null, double maxWidth = 0)
+    public WordVisual(string text, double size, string? icon = null, double maxWidth = 0, string? emoji = null)
     {
         _size = size;
         // Highlight padding is part of the element, so neighbouring boxes never touch the letters.
@@ -73,9 +77,19 @@ sealed class WordVisual : FrameworkElement
             _icon.Freeze();
             Width += size * 0.10 + it.Width;
         }
+        if (emoji is not null)
+        {
+            _emoji = emoji;
+            double side = size * 0.82;
+            _emojiBox = new Rect(_box.Right + size * 0.10, _box.Y + (_box.Height - side) / 2, side, side);
+            Width += size * 0.14 + side;
+            (_pop.CenterX, _pop.CenterY) = (_emojiBox.X + side / 2, _emojiBox.Y + side * 0.6);
+            _picture.Transform = _pop;
+        }
         _dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         AddVisualChild(_face);
         AddVisualChild(_lit);
+        AddVisualChild(_picture);
         _lit.Opacity = 0;
         RenderTransformOrigin = new Point(0.5, 0.5);
         RenderTransform = new TransformGroup { Children = { _scale, _move } };
@@ -126,6 +140,24 @@ sealed class WordVisual : FrameworkElement
         SetBlur((1 - ease) * _size * 0.30);
     }
 
+    /// <summary>The emoji springs up when its word is sung. Age is in seconds since then.</summary>
+    public void Pop(double age)
+    {
+        if (_emoji is null) return;
+        if (!_emojiDrawn && EmojiArt.Get(_emoji) is { } picture)
+        {
+            _emojiDrawn = true;
+            using var dc = _picture.RenderOpen();
+            dc.DrawImage(picture, _emojiBox);
+        }
+        double scale = Spring(age);
+        if (_pop.ScaleX != scale) _pop.ScaleX = _pop.ScaleY = scale;
+    }
+
+    /// <summary>0 to 1 in about half a second, with one small bounce past the end.</summary>
+    public static double Spring(double age) =>
+        age <= 0 ? 0 : age > 0.9 ? 1 : 1 - Math.Exp(-9 * age) * Math.Cos(13 * age);
+
     public void SetBlur(double radius)
     {
         if (radius < 0.4) { if (Effect is not null) { Effect = null; _blur = null; } return; }
@@ -148,8 +180,8 @@ sealed class WordVisual : FrameworkElement
         show.DrawImage(bitmap, new Rect(-edge, -edge, bitmap.Width, bitmap.Height));
     }
 
-    protected override int VisualChildrenCount => 2;
-    protected override Visual GetVisualChild(int index) => index == 0 ? _face : _lit;
+    protected override int VisualChildrenCount => 3;
+    protected override Visual GetVisualChild(int index) => index switch { 0 => _face, 1 => _lit, _ => _picture };
 
     void Draw(DrawingContext dc, Geometry g, SolidColorBrush brush, double weight)
     {

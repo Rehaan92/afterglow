@@ -22,6 +22,8 @@ public sealed class Settings
     public string Monitor { get; set; } = PrimaryMonitor;
     /// <summary>Seconds the cover page shows before the lyrics.</summary>
     public double CoverSeconds { get; set; } = 2;   // 1..10
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public EmojiLevel Emojis { get; set; } = EmojiLevel.Maximum;
     /// <summary>Per-song lyric delay in seconds.</summary>
     public Dictionary<string, double> Offsets { get; set; } = [];
 

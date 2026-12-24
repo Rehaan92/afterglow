@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Afterglow.Core;
 using Afterglow.Services;
 
 namespace Afterglow.Views;
@@ -29,6 +30,7 @@ public partial class SettingsWindow : Window
         SpreadSlider.ValueChanged += (_, e) => Apply(() => _s.Spread = Math.Round(e.NewValue));
         IntensitySlider.ValueChanged += (_, e) => Apply(() => _s.Intensity = Math.Round(e.NewValue, 2));
         CoverSlider.ValueChanged += (_, e) => Apply(() => _s.CoverSeconds = Math.Round(e.NewValue, 1));
+        EmojiBox.SelectionChanged += (_, _) => Apply(() => _s.Emojis = (EmojiLevel)Math.Max(0, EmojiBox.SelectedIndex));
         AutoColors.Checked += (_, _) => Apply(() => _s.CustomColors = false);
         OwnColors.Checked += (_, _) => Apply(() => _s.CustomColors = true);
         MonitorBox.SelectionChanged += (_, _) => Apply(() => { if (MonitorBox.SelectedValue is string id) _s.Monitor = id; });
@@ -58,6 +60,7 @@ public partial class SettingsWindow : Window
         IntensityValue.Text = (_s.Intensity * 100).ToString("0", CultureInfo.CurrentCulture) + "%";
         CoverSlider.Value = _s.CoverSeconds;
         CoverValue.Text = _s.CoverSeconds.ToString("0.0", CultureInfo.CurrentCulture) + " s";
+        EmojiBox.SelectedIndex = (int)_s.Emojis;
         AutoColors.IsChecked = !_s.CustomColors;
         OwnColors.IsChecked = _s.CustomColors;
         Swatch1Fill.Background = new SolidColorBrush(_s.CustomPair.A);
@@ -117,6 +120,16 @@ public partial class SettingsWindow : Window
             Load();
             MessageBox.Show(this, "This change was blocked, most likely by your security software. Allow Afterglow there and try again, or press Win+R, type shell:startup and put a shortcut to Afterglow in the folder that opens.", "Afterglow");
         }
+    }
+
+    void OnEditEmojis(object s, RoutedEventArgs e)
+    {
+        try
+        {
+            EmojiArt.EnsureUserFile();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{EmojiArt.UserFile}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) { Log.Write("Emoji list", ex); MessageBox.Show(this, "The list couldn't be opened. It is here:\n" + EmojiArt.UserFile, "Afterglow"); }
     }
 
     void OnSooner(object s, RoutedEventArgs e) => _s.SetOffset(_media.Track, _s.OffsetFor(_media.Track) - 0.1);

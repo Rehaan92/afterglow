@@ -40,7 +40,7 @@ static class Program
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => Views.SpeedAsync(Check)); break;
-            default: Logic(); Cover.Logic(Check); break;
+            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -94,9 +94,6 @@ static class Program
         Check("only a few words at a time", tl.Phrases.All(p => p.Words.Count is >= 1 and <= 4), $"{tl.Phrases.Count} phrases");
         Check("phrases in order, no overlap", tl.Phrases.Zip(tl.Phrases.Skip(1)).All(z => z.First.End <= z.Second.Start + 1e-9));
         Check("find: before, during, gap", tl.Find(0) == -1 && tl.Find(3.01) == 0 && tl.Find(26) == -1);
-        var icons = tl.Phrases.SelectMany(p => p.Words).Where(w => w.Icon is not null).ToList();
-        Check("icons are occasional", icons.Count is >= 2 and <= 6 && icons.Zip(icons.Skip(1)).All(z => z.Second.Start - z.First.Start >= 7), string.Join(",", icons.Select(i => i.Text)));
-        Check("icon matching", WordIcons.For("Heart,") == "\uEB52" && WordIcons.For("table") is null && WordIcons.For("You're") == "\uE77B");
         Check("empty lyrics", LyricsTimeline.FromLrc("") is null && LyricsTimeline.FromLrc("no tags here") is null);
 
         // --- icon fonts
@@ -104,7 +101,7 @@ static class Program
         {
             var face = new Typeface(name);
             if (!face.TryGetGlyphTypeface(out var g) || !g.FamilyNames.Values.Contains(name)) { Console.WriteLine($"       ({name} is not installed here)"); continue; }
-            var missing = WordIcons.AllGlyphs.Concat(["\uE892", "\uE893", "\uE768", "\uE769", "\uE8BB", "\uE713"]).Where(s => !g.CharacterToGlyphMap.ContainsKey(s[0])).Select(s => $"{(int)s[0]:X}").ToList();
+            var missing = new[] { WordIcons.MusicNote, "\uE892", "\uE893", "\uE768", "\uE769", "\uE8BB", "\uE713" }.Where(s => !g.CharacterToGlyphMap.ContainsKey(s[0])).Select(s => $"{(int)s[0]:X}").ToList();
             Check($"all icons exist in {name}", missing.Count == 0, string.Join(",", missing));
         }
 
