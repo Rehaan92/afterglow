@@ -16,6 +16,7 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- cover     the cover page with pauses, skips and missing lyrics, off screen
 //   dotnet run --project tests/Afterglow.Checks -- stars     the constellation on the real window: nothing may ever overlap
 //   dotnet run --project tests/Afterglow.Checks -- controls  the side buttons, volume and background picture, off screen
+//   dotnet run --project tests/Afterglow.Checks -- panel     the quick light panel, off screen
 //   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
@@ -41,6 +42,7 @@ static class Program
             case "bench": Bench.Run(); break;
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
             case "controls": Run(() => SideControls.WindowAsync(Check)); break;
+            case "panel": Run(() => PanelChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => Views.SpeedAsync(Check)); break;

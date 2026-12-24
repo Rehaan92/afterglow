@@ -88,7 +88,7 @@ static class Cover
         double took = await Until(() => w.Page == Page.Lyrics, 4);
         check("play: turns into the lyrics after about 2 s", took is > 1.9 and < 2.4, $"{took:0.00} s");
         took = await Until(() => w.Shift == 1, 3);
-        check("the turn is smooth, about a second", took is > 0.8 and < 1.8, $"{took:0.00} s");
+        check("the turn is smooth, about a second and a half", took is > 1.2 and < 2.2, $"{took:0.00} s");
 
         media.Play(false); await Wait(0.3); media.Play(true); await Wait(0.6);
         check("a pause of 0.3 s is ignored", w.Page == Page.Lyrics && w.Shift == 1, "");
@@ -165,7 +165,14 @@ static class Cover
                 await Press(3); check("Ctrl+Alt+C brings the cover back", Open()?.Page == Page.Cover, "");
                 await Press(3); check("pressed again, it closes", Open() is null, "");
                 await Press(2); check("Ctrl+Alt+L opens the lyrics directly", Open()?.Page == Page.Lyrics, "");
+                await Task.Delay(2600);
+                bool focus = Open()?.Stars is null; await Press(4); await Task.Delay(300); bool stars = Open()?.Stars is not null; await Press(4); await Task.Delay(300);
+                check("Ctrl+Alt+S switches between Focus and Constellation", focus && stars && Open()?.Stars is null, $"{focus} {stars}");
                 await Press(2); check("pressed again, they close", Open() is null, "");
+                app.TogglePanel(); await Task.Delay(300);
+                bool open = app.Windows.OfType<LightPanel>().Any(w => w.IsVisible);
+                app.TogglePanel(); await Task.Delay(300);
+                check("a click on the tray icon opens the light panel, another closes it", open && !app.Windows.OfType<LightPanel>().Any(w => w.IsVisible), "");
                 await Press(1); await Press(1);
                 check("Ctrl+Alt+G still works", true, "");
             }

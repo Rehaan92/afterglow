@@ -114,8 +114,11 @@ static class Views
         rig.Media.PlayPause();
         await Task.Delay(1500);
         Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-awake.png"), 0.75);
-        for (int i = 0; i < 60 && lyrics.Shift < 0.3; i++) await Task.Delay(16);
-        Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-turning.png"), 0.75);
+        foreach (int part in new[] { 20, 40, 60, 80 })
+        {
+            for (int i = 0; i < 300 && lyrics.Shift < part / 100.0; i++) await Task.Delay(8);
+            Save((FrameworkElement)lyrics.Content, Path.Combine(dir, $"cover-turning-{part}.png"), 0.5);
+        }
         rig.Media.PlayPause();
         await Task.Delay(1500);
         }

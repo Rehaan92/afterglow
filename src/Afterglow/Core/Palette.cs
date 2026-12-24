@@ -88,7 +88,7 @@ public static class Palette
         c = ForText(c);
         double lift = 0.35;
         var light = Lerp(c, Colors.White, lift);
-        while (Luminance(light) < 0.47 && lift < 1) light = Lerp(c, Colors.White, lift += 0.03);
+        while (Luminance(light) < 0.53 && lift < 1) light = Lerp(c, Colors.White, lift += 0.03);
         return light;
     }
 

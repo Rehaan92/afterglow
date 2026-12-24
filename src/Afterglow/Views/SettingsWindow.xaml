@@ -23,6 +23,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,0,24,24">
         <TextBlock Style="{StaticResource Head}" Text="Edge glow" Margin="0,16,0,6" />
+        <TextBlock Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,8" Text="Animation, colour wheels and balance are in the quick panel: click the tray icon." />
         <CheckBox x:Name="GlowBox" Content="Show the light around the screen" />
         <Grid Style="{StaticResource Row}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>

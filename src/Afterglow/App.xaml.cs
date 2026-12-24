@@ -25,6 +25,7 @@ public partial class App : Application
     PlayerWindow? _player;
     LyricsWindow? _lyricsWindow;
     SettingsWindow? _settingsWindow;
+    LightPanel? _panel;
     string _shortcuts = "";
 
     LyricsTimeline? _lyrics;
@@ -59,7 +60,7 @@ public partial class App : Application
         _colors = new ColorFade(MediaSource.Now, ColorPair.Default);
         _lyricsService = new LyricsService();
         _glow = new GlowController(_settings, _media, _pulse, _colors);
-        _tray = new Tray(ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown,
+        _tray = new Tray(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown,
             () => _tray.SetState(_settings.Glow, _lyricsWindow?.Page));
 
         _hotkeys = new Hotkeys();
@@ -70,10 +71,12 @@ public partial class App : Application
             taken.Add($"Ctrl+Alt+{key}");
             return $"Ctrl+Alt+{key} {what} (used by another app)";
         }
-        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}.";
+        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "switches the lyrics style")}.";
         if (taken.Count > 0) _tray.Notify($"Another app already uses {string.Join(" and ", taken)}. You can still use the tray menu.");
 
         _media.SteadyChanged += OnPlaying;
+        _media.StateChanged += KeepAwake;
+        _settings.Changed += KeepAwake;
         _media.ArtChanged += PickColors;
         _media.TrackChanged += OnTrack;
         _media.DurationChanged += () => LookUp(600);
@@ -179,6 +182,16 @@ public partial class App : Application
 
     // ---- windows ----
 
+    internal void TogglePanel()
+    {
+        _panel ??= new LightPanel(_settings, ShowPlayer, ShowSettings, Shutdown);
+        var at = System.Windows.Forms.Cursor.Position;
+        _panel.Toggle(at.X, at.Y);
+    }
+
+    /// <summary>The screen stays on for the full-screen view, or for any music if the user asked for that.</summary>
+    void KeepAwake() => Native.KeepAwake(_media.IsPlaying && !_locked && !_asleep && (_settings.KeepAwake || _lyricsWindow is not null));
+
     void ShowPlayer()
     {
         _player ??= new PlayerWindow(_media, ToggleLyrics, ShowSettings);
@@ -188,6 +201,12 @@ public partial class App : Application
     void ToggleGlow()
     {
         _settings.Glow = !_settings.Glow;
+        _settings.Update();
+    }
+
+    void SwitchStyle()
+    {
+        _settings.Style = _settings.Style == LyricsStyle.Focus ? LyricsStyle.Constellation : LyricsStyle.Focus;
         _settings.Update();
     }
 
@@ -222,12 +241,14 @@ public partial class App : Application
             _lyricsWindow = null;
             _glow.RestWhenPaused = false;
             _glow.Refresh();
+            KeepAwake();
             if (_settingsWindow is not null) _settingsWindow.Topmost = false;
         };
         w.SetLyrics(_lyrics, _lyricsState);
         w.OpenOn(LyricsDisplay());
         _glow.RestWhenPaused = true;
         _glow.Refresh();
+        KeepAwake();
         if (_lookupOffline) LookUp(0);
         return w;
     }
@@ -279,6 +300,7 @@ public partial class App : Application
         _glow.Suspended = off;
         if (off) _glow.StopNow(); else _glow.Refresh();
         if (_lyricsWindow is not null) _lyricsWindow.Suspended = off;
+        KeepAwake();
     }
 
     void OnDisplays(object? s, EventArgs e) => Dispatcher.BeginInvoke(() =>
@@ -290,6 +312,7 @@ public partial class App : Application
             _glow.DisplaysChanged();
             _lyricsWindow?.DisplaysChanged(LyricsDisplay());
             _settingsWindow?.ShowMonitors();
+            _panel?.ShowDisplays();
         }, Dispatcher);
         _displayDelay.Stop();
         _displayDelay.Start();

@@ -1,0 +1,110 @@
+<Window x:Class="Afterglow.Views.LightPanel"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:Afterglow.Views"
+        Title="Afterglow quick light panel" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight" WindowStartupLocation="Manual" UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Theme.xaml" /></ResourceDictionary.MergedDictionaries>
+            <Style TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="#E6FFFFFF" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="Row" TargetType="DockPanel"><Setter Property="MinHeight" Value="36" /></Style>
+            <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Width" Value="92" /></Style>
+            <Style x:Key="Value" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="Width" Value="48" /><Setter Property="TextAlignment" Value="Right" /><Setter Property="Foreground" Value="#99FFFFFF" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Border x:Name="Card" Width="356" CornerRadius="14" Background="#EB131219" BorderBrush="#2EFFFFFF" BorderThickness="1">
+        <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="18,12,18,16">
+                <DockPanel MinHeight="38">
+                    <CheckBox x:Name="GlowBox" DockPanel.Dock="Right" Style="{StaticResource Switch}" AutomationProperties.Name="Edge light" ToolTip="Ctrl+Alt+G" />
+                    <TextBlock Text="Edge light" FontSize="16" FontWeight="SemiBold" Foreground="White" />
+                </DockPanel>
+
+                <DockPanel Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Animation" />
+                    <UniformGrid x:Name="ModeRow" Rows="1">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Still" ToolTip="A steady light" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Pulse" ToolTip="The whole border reacts to the bass" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Chase" ToolTip="A bright light travels around the screen" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Split" ToolTip="Two lights travel on opposite sides" />
+                    </UniformGrid>
+                </DockPanel>
+                <DockPanel Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Colours" />
+                    <UniformGrid x:Name="CountRow" Rows="1">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Count" Content="One" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Count" Content="Two" />
+                    </UniformGrid>
+                </DockPanel>
+                <DockPanel Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Thickness" />
+                    <TextBlock x:Name="ThicknessValue" DockPanel.Dock="Right" Style="{StaticResource Value}" />
+                    <Slider x:Name="ThicknessSlider" Style="{StaticResource GlassSlider}" Minimum="1" Maximum="10" TickFrequency="0.5" IsSnapToTickEnabled="True" SmallChange="0.5" IsMoveToPointEnabled="True" AutomationProperties.Name="Thickness" />
+                </DockPanel>
+                <DockPanel Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Glow spread" />
+                    <TextBlock x:Name="SpreadValue" DockPanel.Dock="Right" Style="{StaticResource Value}" />
+                    <Slider x:Name="SpreadSlider" Style="{StaticResource GlassSlider}" Minimum="20" Maximum="220" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="20" IsMoveToPointEnabled="True" AutomationProperties.Name="Glow spread" />
+                </DockPanel>
+                <DockPanel x:Name="BalanceRow" Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Balance" />
+                    <TextBlock x:Name="BalanceValue" DockPanel.Dock="Right" Style="{StaticResource Value}" />
+                    <Slider x:Name="BalanceSlider" Style="{StaticResource GlassSlider}" Minimum="10" Maximum="90" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10" IsMoveToPointEnabled="True" AutomationProperties.Name="Balance between the two colours" />
+                </DockPanel>
+                <DockPanel Style="{StaticResource Row}">
+                    <CheckBox x:Name="OwnBox" DockPanel.Dock="Right" Style="{StaticResource Switch}" AutomationProperties.Name="My own colours instead of the album's" />
+                    <TextBlock Text="My own colours instead of the album's" />
+                </DockPanel>
+                <UniformGrid x:Name="Wheels" Columns="2" Margin="0,6,0,8">
+                    <StackPanel>
+                        <v:ColorWheel x:Name="Wheel1" Width="116" Height="116" AutomationProperties.Name="First colour" />
+                        <Slider x:Name="Bright1" Style="{StaticResource GlassSlider}" Width="124" Margin="0,8,0,0" Minimum="10" Maximum="100" IsMoveToPointEnabled="True" ToolTip="Brightness" AutomationProperties.Name="Brightness of the first colour" />
+                    </StackPanel>
+                    <StackPanel x:Name="Second">
+                        <v:ColorWheel x:Name="Wheel2" Width="116" Height="116" AutomationProperties.Name="Second colour" />
+                        <Slider x:Name="Bright2" Style="{StaticResource GlassSlider}" Width="124" Margin="0,8,0,0" Minimum="10" Maximum="100" IsMoveToPointEnabled="True" ToolTip="Brightness" AutomationProperties.Name="Brightness of the second colour" />
+                    </StackPanel>
+                </UniformGrid>
+                <DockPanel x:Name="DisplayPanel" Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Display" />
+                    <UniformGrid x:Name="DisplayRow" Rows="1" />
+                </DockPanel>
+
+                <Border Height="1" Background="#1FFFFFFF" Margin="0,8" />
+                <DockPanel Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Lyrics style" />
+                    <UniformGrid x:Name="StyleRow" Rows="1">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Style" Content="Focus" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Style" Content="Constellation" />
+                    </UniformGrid>
+                </DockPanel>
+                <DockPanel Style="{StaticResource Row}">
+                    <TextBlock Style="{StaticResource Label}" Text="Background" />
+                    <UniformGrid x:Name="BackRow" Rows="1">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Black" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Album art" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Blurred" />
+                    </UniformGrid>
+                </DockPanel>
+                <DockPanel Style="{StaticResource Row}" ToolTip="The cover page and the lyrics always do this. Switch it on to do it with only the edge light too.">
+                    <CheckBox x:Name="AwakeBox" DockPanel.Dock="Right" Style="{StaticResource Switch}" AutomationProperties.Name="Keep the screen awake while music plays" />
+                    <TextBlock Text="Keep the screen awake while music plays" />
+                </DockPanel>
+
+                <DockPanel Margin="0,10,0,0" LastChildFill="False">
+                    <Button Style="{StaticResource GlassButton}" Height="34" Padding="16,0" Content="Player" Click="OnPlayer" />
+                    <Button Style="{StaticResource GlassButton}" Height="34" Padding="16,0" Margin="8,0,0,0" Content="All settings" Click="OnSettings" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GlassButton}" Height="34" Padding="18,0" Content="Quit" ToolTip="Closes Afterglow completely" Click="OnQuit" />
+                </DockPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</Window>

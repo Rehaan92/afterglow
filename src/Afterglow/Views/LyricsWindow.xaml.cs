@@ -22,7 +22,7 @@ public partial class LyricsWindow : Window
     /// <summary>Gaps longer than this show the song title (intro) or a resting note.</summary>
     const double LongGap = 4;
     /// <summary>Seconds for the cover to wake up, to turn into the lyrics, and to come back.</summary>
-    const double WakeTime = 0.9, LeaveTime = 1.0, ReturnTime = 0.75, ArtFade = 0.6, BackFade = 1.2;
+    const double WakeTime = 0.9, LeaveTime = 1.0, ReturnTime = 0.75, OpenTime = 1.5, FoldTime = 1.05, ArtFade = 0.6, BackFade = 1.2;
 
     readonly MediaSource _media;
     readonly Settings _settings;
@@ -46,6 +46,7 @@ public partial class LyricsWindow : Window
     /// <summary>What the picture behind the lyrics was made from.</summary>
     (Artwork? Art, LyricsBackground Mode, double Width, double Height) _backOf;
     bool _volumeLoading;
+    readonly TranslateTransform _clockMove = new();
     Page _page;
     string? _songKey;
     Artwork? _shownArt;
@@ -78,6 +79,7 @@ public partial class LyricsWindow : Window
         CoverArt.RenderTransform = OldArt.RenderTransform = _artMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         Halo.RenderTransform = _haloMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         Back.RenderTransform = OldBack.RenderTransform = _backMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
+        ClockPanel.RenderTransform = _clockMove;
         media.Volume.Changed += ShowVolume;
         VolumeSlider.ValueChanged += (_, a) => { if (!_volumeLoading) _media.Volume.Set(a.NewValue / 100); };
         Flow.SetPlaying(media.SteadyPlaying);
@@ -116,7 +118,6 @@ public partial class LyricsWindow : Window
         _media.TrackChanged -= OnTrack;
         _settings.Changed -= OnSettingsChanged;
         Render(false);
-        Native.KeepAwake(false);
         Mouse.OverrideCursor = null;
     }
 
@@ -212,12 +213,10 @@ public partial class LyricsWindow : Window
 
     void OnState()
     {
-        bool playing = _media.IsPlaying && !_suspended;
         CoverPlay.Content = SidePlay.Content = _media.IsPlaying ? "\uE769" : "\uE768";
         CoverBack.IsEnabled = CoverForward.IsEnabled = SideBack.IsEnabled = SideForward.IsEnabled = _media.CanSeek && _media.Track is not null;
         foreach (var b in new[] { CoverBack, SideBack }) b.ToolTip = _media.CanSeek ? "Back 15 seconds" : null;
         foreach (var b in new[] { CoverForward, SideForward }) b.ToolTip = _media.CanSeek ? "Forward 15 seconds" : null;
-        Native.KeepAwake(playing);
         Refresh();
     }
 
@@ -321,6 +320,9 @@ public partial class LyricsWindow : Window
         return bitmap;
     }
 
+    /// <summary>With the album art as background, the cover opens into it. Otherwise it shrinks and fades.</summary>
+    bool Opens => _settings.Background == LyricsBackground.AlbumArt && Back.Source is not null && _backOf.Mode == LyricsBackground.AlbumArt;
+
     static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
 
     /// <summary>Moves the page towards where it should be. Both values keep their place, so turning back halfway never jumps.</summary>
@@ -337,25 +339,47 @@ public partial class LyricsWindow : Window
         bool awake = _media.SteadyPlaying && !_suspended;
         if (_suspended) (_wake, _shift) = (0, Goal);
         _wake = awake ? Math.Min(1, _wake + dt / WakeTime) : Math.Max(0, _wake - dt / WakeTime);
-        _shift = page == Page.Lyrics ? Math.Min(1, _shift + dt / LeaveTime) : Math.Max(0, _shift - dt / ReturnTime);
+        bool opens = Opens;
+        _shift = page == Page.Lyrics ? Math.Min(1, _shift + dt / (opens ? OpenTime : LeaveTime)) : Math.Max(0, _shift - dt / (opens ? FoldTime : ReturnTime));
 
         double w = Smooth(_wake), s = Smooth(_shift);
         // A slow breath while the music plays. It grows with the waking, so it starts and ends without a step.
         _breath += dt * 1.5;
         double wave = Math.Sin(_breath) * w;
         CoverLayer.Visibility = _shift < 1 ? Visibility.Visible : Visibility.Hidden;
-        CoverLayer.Opacity = 1 - Smooth(_shift / 0.75);
-        LyricsLayer.Opacity = Smooth((_shift - 0.45) / 0.55);
+        CoverLayer.Opacity = opens ? 1 - Smooth((_shift - 0.72) / 0.2) : 1 - Smooth(_shift / 0.75);
+        // First the picture, then the clock, then the words; backwards, the same in reverse.
+        LyricsLayer.Opacity = _shift > 0 ? 1 : 0;
+        double clock = Smooth((_shift - 0.4) / 0.35);
+        ClockPanel.Opacity = clock;
+        _clockMove.Y = -(1 - clock) * 90 * Unit;
+        Stage.Opacity = Smooth((_shift - 0.72) / 0.28);
         AnimateBackdrop(now, dt);
         if (_shift < 1)
         {
             double u = Unit;
-            Move(_artMove, (1 + 0.05 * w + 0.007 * wave) * (1 - 0.5 * s), (-6 * wave - 90 * s) * u);
-            Move(_haloMove, (0.94 + 0.10 * w + 0.04 * wave) * (1 - 0.4 * s), (-6 * wave - 90 * s) * u);
-            Halo.Opacity = 0.42 + 0.42 * w + 0.12 * wave;
-            CoverPanel.Opacity = 1 - Smooth(_shift / 0.4);
+            double size = 1 + 0.05 * w + 0.007 * wave, y = -6 * wave * u;
             double art = Math.Clamp((now - _artSince) / ArtFade, 0, 1);
             CoverArt.Opacity = Smooth(art);
+            if (opens)
+            {
+                // The cover grows until it lies exactly on the sharp cover of the background, which then takes over.
+                double grow = Smooth(_shift / 0.55);
+                double middle = CoverBox.TransformToAncestor(Root).Transform(new Point(0, CoverBox.ActualHeight / 2)).Y;
+                double full = Backdrop.CoverSide(Root.ActualWidth, Root.ActualHeight) / ArtSize * ((ScaleTransform)_backMove.Children[0]).ScaleX;
+                Move(_artMove, size + (full - size) * grow, y + (Root.ActualHeight / 2 + ((TranslateTransform)_backMove.Children[1]).Y - middle - y) * grow);
+                Move(_haloMove, (0.94 + 0.10 * w + 0.04 * wave) * (1 + 0.8 * grow), y);
+                CoverArt.Opacity *= 1 - Smooth((_shift - 0.52) / 0.2);
+                Halo.Opacity = (0.42 + 0.42 * w + 0.12 * wave) * (1 - Smooth(_shift / 0.4));
+                CoverPanel.Opacity = 1 - Smooth((_shift - 0.12) / 0.38);
+            }
+            else
+            {
+                Move(_artMove, size * (1 - 0.5 * s), y - 90 * s * u);
+                Move(_haloMove, (0.94 + 0.10 * w + 0.04 * wave) * (1 - 0.4 * s), y - 90 * s * u);
+                Halo.Opacity = 0.42 + 0.42 * w + 0.12 * wave;
+                CoverPanel.Opacity = 1 - Smooth(_shift / 0.4);
+            }
             if (art >= 1 && OldArt.Source is not null) OldArt.Source = null;
         }
 
@@ -389,7 +413,7 @@ public partial class LyricsWindow : Window
 
     void AnimateBackdrop(double now, double dt)
     {
-        BackLayer.Opacity = Smooth((_shift - 0.1) / 0.8);
+        BackLayer.Opacity = Opens ? Smooth((_shift - 0.08) / 0.42) : Smooth((_shift - 0.1) / 0.8);
         if (_shift == 0) { OldBack.Source = null; Back.Opacity = 1; return; }
         double p = Smooth((now - _backSince) / BackFade);
         Back.Opacity = p;

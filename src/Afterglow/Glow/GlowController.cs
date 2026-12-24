@@ -31,7 +31,7 @@ public sealed class GlowController : IDisposable
     List<GlowStrip> _strips = [];
     volatile bool _wanted, _rest, _running, _quit, _flareNow;
     double _fade, _lap, _motion, _flare, _drive, _travel;
-    (string, double, double) _layout;
+    (string, int) _layout;
     int _frames;
     GlowMode _travelMode = GlowMode.Chase;
 
@@ -51,7 +51,10 @@ public sealed class GlowController : IDisposable
     internal IReadOnlyList<GlowStrip> Strips => _strips;
     internal int Frames => _frames;
 
-    (string, double, double) Layout => (_settings.Monitor, _settings.Spread, _settings.Thickness);
+    double Wanted => _settings.Spread * 1.3 + _settings.Thickness * 3;
+    /// <summary>The strips grow in steps, so that dragging a slider does not replace the windows all the time.</summary>
+    int Room => (int)Math.Ceiling(Wanted / 24) * 24;
+    (string, int) Layout => (_settings.Monitor, Room);
 
     /// <summary>Call after anything that may affect the light.</summary>
     public void Refresh()
@@ -62,13 +65,13 @@ public sealed class GlowController : IDisposable
         if (_running && _layout != Layout) Rebuild();
         if (_running)
         {
-            if (_wanted) _pulse.Start(); else if (_rest) _pulse.Stop();
+            if (_wanted && _settings.Mode != GlowMode.Still) _pulse.Start(); else if (_wanted || _rest) _pulse.Stop();
             _wake.Set();                 // it may be resting
             return;
         }
         if (!_wanted && !_rest) return;
         if (_strips.Count == 0 || _layout != Layout) Rebuild();
-        if (_wanted) _pulse.Start();
+        if (_wanted && _settings.Mode != GlowMode.Still) _pulse.Start();
         _running = true;
         _wake.Set();
     }
@@ -82,7 +85,7 @@ public sealed class GlowController : IDisposable
 
     void Rebuild()
     {
-        Clear();
+        var old = _strips;
         _layout = Layout;
         var strips = new List<GlowStrip>();
         foreach (var d in Display.For(_settings.Monitor))
@@ -93,12 +96,17 @@ public sealed class GlowController : IDisposable
             strips.Add(new GlowStrip(d, 0, depth, depth, d.Height - 2 * depth));
             strips.Add(new GlowStrip(d, d.Width - depth, depth, depth, d.Height - 2 * depth));
         }
-        lock (_gate) _strips = strips;
-        // Shown empty; they stay invisible until the first frame is presented.
-        foreach (var s in strips) { s.Present(); s.Show(true); }
+        lock (_gate)
+        {
+            _strips = strips;
+            // The new windows carry on where the old ones were, so the change can't be seen.
+            if (_running) Draw(0); else foreach (var s in strips) s.Present();
+            foreach (var s in strips) s.Show(true);
+        }
+        foreach (var s in old) s.Dispose();
     }
 
-    int Reach(Display d) => (int)Math.Ceiling((_settings.Spread * 1.3 + _settings.Thickness * 3) * d.Scale);
+    int Reach(Display d) => (int)Math.Ceiling(Room * d.Scale);
 
     void Clear()
     {
@@ -181,7 +189,7 @@ public sealed class GlowController : IDisposable
                 Halo: fade * power * (0.34 + 0.5 * bass + 0.4 * _flare),
                 Mode: travels ? mode : _travelMode, Balance: _settings.Balance, Travel: _travel);
             if (!ready) { ready = true; _painter.Prepare(look); }
-            _painter.Paint(s, look, Math.Min(s.Width, s.Height));
+            _painter.Paint(s, look, Math.Min(Wanted * scale, Math.Min(s.Width, s.Height)));
             s.Present();
         }
     }

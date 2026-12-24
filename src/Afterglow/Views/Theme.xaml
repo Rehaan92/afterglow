@@ -103,6 +103,73 @@
         </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- The same slider lying down. -->
+    <Style x:Key="LinePart" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
+            <Grid Background="Transparent"><Border Height="5" CornerRadius="2.5" Background="{TemplateBinding Background}" /></Grid>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="GlassSlider" TargetType="Slider">
+        <Setter Property="Height" Value="24" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+            <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource LinePart}" Background="#E6FFFFFF" Margin="0,0,-3,0" Command="Slider.DecreaseLarge" /></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource LinePart}" Background="#33FFFFFF" Margin="-3,0,0,0" Command="Slider.IncreaseLarge" /></Track.IncreaseRepeatButton>
+                <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                    <Grid Width="16" Height="24" Background="Transparent"><Ellipse Width="15" Height="15" Fill="White" /></Grid>
+                </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+            </Track>
+            <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="PART_Track" Property="Opacity" Value="0.35" /></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- One of a few choices next to each other. -->
+    <Style x:Key="Segment" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="#C8FFFFFF" />
+        <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Margin" Value="1.5,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Back" CornerRadius="8" Background="#17FFFFFF">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#2BFFFFFF" /></Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Back" Property="Background" Value="#F0FFFFFF" />
+                    <Setter Property="Foreground" Value="#131219" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Switch" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Back" Width="42" Height="24" CornerRadius="12" Background="#33FFFFFF">
+                <Ellipse x:Name="Knob" Width="16" Height="16" Fill="White" HorizontalAlignment="Left" Margin="4,0" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Back" Property="Background" Value="#F0FFFFFF" />
+                    <Setter TargetName="Knob" Property="Fill" Value="#131219" />
+                    <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <Style x:Key="IconButton" TargetType="ButtonBase" BasedOn="{StaticResource GlassButton}">
         <Setter Property="Tag"><Setter.Value><CornerRadius>99</CornerRadius></Setter.Value></Setter>
         <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
