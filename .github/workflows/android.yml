@@ -1,0 +1,80 @@
+# Builds the Android app, runs its tests, and tries it on emulated phones.
+name: Android
+on:
+  push:
+    branches: [main, android]
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - name: Test and build
+        working-directory: android
+        run: |
+          mkdir -p out; set -o pipefail
+          gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee out/build.txt
+      - name: Collect
+        if: always()
+        working-directory: android
+        run: |
+          cp app/build/outputs/apk/*/*.apk out/ || true
+          cat app/build/test-results/testDebugUnitTest/*.xml > out/unit-tests.xml || true
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: build, path: android/out }
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { api: [26, 29, 35] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: build, path: out }
+      - name: Allow fast emulation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.api == 26 && 'default' || 'google_apis' }}
+          profile: pixel_4
+          disable-animations: false
+          script: bash android/test/emulator.sh out/app-debug.apk phone-${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'phone-${{ matrix.api }}', path: 'phone-${{ matrix.api }}' }
+
+  # Temporary: puts results on a side branch while the app is being developed.
+  results:
+    if: always() && github.ref == 'refs/heads/android'
+    needs: [build, phone]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: results }
+      - run: |
+          rm -f results/build/*.apk
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan android-results; git rm -rfq --cached .; git add -f results
+          git commit -qm "Results for ${{ github.sha }}"; git push -qf origin android-results
