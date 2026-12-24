@@ -21,9 +21,12 @@ tap() {
   adb shell input tap $at; sleep 1
 }
 
+# The emulator's own home screen sometimes freezes, and Android's message about it would cover the app and catch the taps.
+# Freezes of this app are still counted at the end.
+adb shell settings put global hide_error_dialogs 1
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$apk" > /dev/null || exit 1
-adb logcat -b crash -c
+adb logcat -b crash -c; adb logcat -b events -c
 adb shell am start -W -n $id/.MainActivity | grep -E "TotalTime"
 sleep 2; shot 1-setup
 tap "Try the demo first"; sleep 3; shot 2-demo-player
@@ -67,5 +70,6 @@ fi
 
 adb logcat -b crash -d > "$out/crash.txt"
 check "never crashed" "$(grep -q "$id" "$out/crash.txt" && echo no || echo yes)"
+check "never stopped responding" "$(adb logcat -b events -d | grep am_anr | grep -q "$id" && echo no || echo yes)"
 [ $failed = 0 ] && echo "ALL OK" || echo "SOME FAILED"
 exit $failed
