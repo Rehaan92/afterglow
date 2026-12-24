@@ -17,6 +17,7 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- stars     the constellation on the real window: nothing may ever overlap
 //   dotnet run --project tests/Afterglow.Checks -- controls  the side buttons, volume and background picture, off screen
 //   dotnet run --project tests/Afterglow.Checks -- panel     the quick light panel, off screen
+//   dotnet run --project tests/Afterglow.Checks -- screens   awkward words on screens of all shapes, over bright and dark covers
 //   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
@@ -41,6 +42,7 @@ static class Program
             case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".", args.Length > 2 ? args[2] : "")); break;
             case "bench": Bench.Run(); break;
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
+            case "screens": Run(() => Stars.ScreensAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "controls": Run(() => SideControls.WindowAsync(Check)); break;
             case "panel": Run(() => PanelChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;

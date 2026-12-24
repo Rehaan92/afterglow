@@ -42,7 +42,7 @@ static class Views
         return w;
     }
 
-    static void Save(FrameworkElement e, string file, double scale, Color? back = null)
+    public static void Save(FrameworkElement e, string file, double scale, Color? back = null)
     {
         var bmp = new RenderTargetBitmap((int)(e.ActualWidth * scale), (int)(e.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         if (back is { } c)
@@ -207,7 +207,13 @@ static class Views
         lyrics.AskLyrics();
         await Task.Delay(1200);
         rig.Media.Seek(6.5);
-        await Measure("glow and lyrics", () => glow.Frames, check, 6);
+        await Measure("glow and lyrics", () => glow.Frames, check, 5);
+        rig.Settings.Style = LyricsStyle.Constellation;
+        rig.Settings.Update();
+        rig.Media.Seek(12);
+        await Task.Delay(400);
+        await Measure("glow and constellation", () => glow.Frames, check, 5);
+        rig.Settings.Style = LyricsStyle.Focus;
         rig.Settings.Glow = false;
         rig.Settings.Update();
         int seen = 0;
@@ -216,6 +222,13 @@ static class Views
         rig.Media.Seek(6.5);
         await Task.Delay(1500);
         await Measure("lyrics alone", () => seen, check, 5);
+        rig.Settings.Style = LyricsStyle.Constellation;
+        rig.Settings.Update();
+        rig.Media.Seek(8);
+        await Task.Delay(400);
+        await Measure("constellation alone", () => seen, check, 5);
+        rig.Settings.Style = LyricsStyle.Focus;
+        rig.Settings.Update();
         rig.Media.Seek(21.5); await Task.Delay(1500);
         await Measure("resting note", () => seen, check, 2.5);
         rig.Media.Seek(0.1); await Task.Delay(900);

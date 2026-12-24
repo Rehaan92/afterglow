@@ -30,3 +30,7 @@ of Windows; no emoji artwork is included in Afterglow.
 - Emoji.Wpf   Copyright (c) 2017-2021 Sam Hocevar   https://github.com/samhocevar/emoji.wpf   (WTFPL)
 - Stfu        Copyright (c) Sam Hocevar             https://github.com/samhocevar/stfu        (WTFPL)
 - Typography (part of Emoji.Wpf)   Copyright (c) 2016-present WinterDev   https://github.com/LayoutFarm/Typography   (MIT)
+  Its authors credit these projects for parts of the code: NRasterizer (Samuel Carlsson, Apache 2.0), SharpFont
+  (Michael Popoloski, MIT), the FreeType Project (FreeType licence), Apache PDFBox (Apache 2.0), Adobe AFDKO
+  (Apache 2.0), Unicode, Inc. (Unicode licence) and SheenBidi (Muhammad Tayyab Akram, Apache 2.0).
+  Full list: https://github.com/LayoutFarm/Typography/blob/master/LICENSE.md

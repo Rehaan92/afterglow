@@ -1,15 +1,19 @@
 # Afterglow
 
 A free ambient music display for Windows 10 (version 1809 or later) and Windows 11: a neon light around the
-screen that moves with the bass, a small player, and full-screen lyrics.
+screen that moves with the bass, a full-screen album cover that opens into the lyrics, and a small player.
 
 ### [Download Afterglow.exe](https://github.com/Rehaan92/afterglow/releases/latest/download/Afterglow.exe)
 
 ![The lyrics view, with the current word highlighted](docs/lyrics.png)
 
-| The player | The edge glow |
+| Constellation lyrics | The cover page |
 | --- | --- |
-| <img src="docs/player.png" alt="The player window" width="260"> | <img src="docs/glow.png" alt="A two-colour light around the edge of the screen" width="480"> |
+| <img src="docs/constellation.png" alt="Words spread over the screen, joined by thin lines and stars" width="420"> | <img src="docs/cover.png" alt="Large album art with playback buttons" width="420"> |
+
+| The quick light panel | The player |
+| --- | --- |
+| <img src="docs/panel.png" alt="Light settings with two colour wheels" width="260"> | <img src="docs/player.png" alt="The player window" width="260"> |
 
 The song and artist in these pictures are made up for the built-in demo.
 
@@ -20,9 +24,10 @@ most other players, and there is nothing to sign in to.
 
 Double-click `Afterglow.exe`. Nothing else needs to be installed.
 
-- Play a song in any app. The player fills in and the glow starts.
-- Closing the player leaves Afterglow running in the tray, next to the clock. To quit, right-click the
-  tray icon and choose **Exit**. If you can't see the icon, click the small arrow to show hidden icons.
+- The cover page opens. Play a song in any app: the light wakes up, and after two seconds the cover opens
+  into the lyrics. Pause, and the cover comes back.
+- Esc closes the full-screen view and leaves Afterglow running in the tray, next to the clock. Click the tray
+  icon for the light panel. To quit, choose **Quit** there. If you can't see the icon, click the small arrow to show hidden icons.
 - If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears
   because the file isn't signed by a registered publisher.
 
@@ -30,20 +35,28 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 
 | Do this | How |
 | --- | --- |
-| Glow on or off | Ctrl+Alt+G, or the tray menu |
+| Light colours, animation, display and lyrics style | Click the tray icon |
+| Light on or off | Ctrl+Alt+G, or the light panel |
+| Cover page | Ctrl+Alt+C, or the tray menu |
 | Lyrics on or off | Ctrl+Alt+L, the Lyrics button, or the tray menu |
-| Leave the lyrics | Esc |
+| Focus or Constellation lyrics | Ctrl+Alt+S, or the light panel |
+| Previous, play, next, 15 s back or forward, volume | Move the mouse in the lyrics view |
+| Leave the full-screen view | Esc |
 | Shift this song's lyrics by 0.1 s | Left and Right arrows in the lyrics view, or Settings |
 | Play or pause in the lyrics view | Space |
 | Enlarge the album art | Click it (click again or Esc to go back) |
-| Settings | Tray menu, or the gear in the player's corner |
+| Player and settings | The light panel, or the tray menu |
 
 ## Good to know
 
 - **Lyrics** come from [LRCLIB](https://lrclib.net), a free community database. The song's title, artist,
   album and length are sent there to find them; nothing else is. Found lyrics are kept on your PC and work
-  offline. Songs without timed lyrics show the title and artist.
+  offline. Songs without timed lyrics stay on the cover page.
 - **Word timing** is usually estimated, because most songs are only timed line by line.
+- **Emojis** appear beside about 1,400 words and phrases. Choose Off, Some or Maximum in Settings, where you can
+  also open the list and change it.
+- **15 seconds back or forward** is greyed out when the music app does not allow it.
+- **The volume slider** changes only the music app where Windows can tell which one it is, otherwise the whole PC.
 - **Sound** is measured from what your speakers are playing. The microphone is never used and nothing is recorded.
 - The lyrics view only looks a bit like a lock screen. It does not lock the PC or change the real one.
 - **Start with Windows** may be blocked by security software. If so, allow Afterglow there, or press Win+R,
@@ -67,6 +80,11 @@ That creates `dist\Afterglow.exe`. Exit Afterglow first if it is running, or the
 dotnet run --project tests/Afterglow.Checks              # logic, offline
 dotnet run --project tests/Afterglow.Checks -- media     # plays a quiet test beat and reads it back through Windows
 dotnet run --project tests/Afterglow.Checks -- lyrics    # one real LRCLIB lookup
+dotnet run --project tests/Afterglow.Checks -- cover     # the cover page: pauses, skips, missing lyrics
+dotnet run --project tests/Afterglow.Checks -- stars     # Constellation: words may never overlap
+dotnet run --project tests/Afterglow.Checks -- screens   # long words on screens of all shapes
+dotnet run --project tests/Afterglow.Checks -- controls  # side buttons, volume, background picture
+dotnet run --project tests/Afterglow.Checks -- panel     # the quick light panel
 dotnet run --project tests/Afterglow.Checks -- speed     # frame rate, CPU use, multiple monitors
 dotnet run --project tests/Afterglow.Checks -- views out # draws every view to PNG files in "out"
 ```
@@ -75,13 +93,13 @@ dotnet run --project tests/Afterglow.Checks -- views out # draws every view to P
 
 | Folder | Contents |
 | --- | --- |
-| `src/Afterglow/Core` | Song clock, lyrics parsing, word timing, colours, word icons |
+| `src/Afterglow/Core` | Song clock, lyrics parsing, word timing, emojis, colours, star map |
 | `src/Afterglow/Services` | Media controls, speaker capture, LRCLIB, settings, hotkeys, tray |
 | `src/Afterglow/Glow` | The edge light |
-| `src/Afterglow/Views` | Player, lyrics and settings windows |
+| `src/Afterglow/Views` | Cover page and lyrics, player, light panel, settings |
 | `tools/make-icon.ps1` | Draws the app icon |
 
 ## Licence
 
 Free to use, change and share under the [MIT licence](LICENSE). Built with
-[NAudio](https://github.com/naudio/NAudio); see [third-party notices](THIRD-PARTY-NOTICES.txt).
+[NAudio](https://github.com/naudio/NAudio) and [Emoji.Wpf](https://github.com/samhocevar/emoji.wpf); see [third-party notices](THIRD-PARTY-NOTICES.txt).

@@ -92,4 +92,57 @@ static class Stars
         }
     }
     static readonly string[] Extra = ["Controls", "Side"];
+
+    /// <summary>The Focus style with awkward words on awkward screens, over covers of every kind.</summary>
+    public static async Task ScreensAsync(Action<string, bool, string> check, string? dir)
+    {
+        _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        LyricsWindow.Quiet = true;
+        const string song = "[00:01.00]Supercalifragilisticexpialidocious electroencephalographically\n[00:04.00]Donaudampfschifffahrtsgesellschaftskapitaensmuetzenabzeichen\n[00:07.00]I a o we\n[00:08.00]\u0645\u0631\u062D\u0628\u0627 \u0628\u0643 \u4F60\u597D \u4E16\u754C\n[00:10.00]running running running running running running running running\n[00:11.00]";
+        int n = 0;
+        foreach (var (w, h, scale) in new[] { (1920, 1200, 1.5), (1366, 768, 1.0), (1024, 600, 1.0), (1080, 1920, 1.0), (3440, 1440, 1.0) })
+        {
+            var settings = new Settings { InMemoryOnly = true };
+            var media = new SideControls.Script(true);
+            await media.StartAsync();
+            var cover = SideControls.Covers[n % SideControls.Covers.Length];
+            media.Paint(cover.Image);
+            media.PlayPause();
+            var colors = new ColorFade(MediaSource.Now, media.Art!.Colors);
+            var win = new LyricsWindow(media, settings, colors, () => { });
+            win.OpenOn(new Display("fake", "", -20000, -20000, w, h, scale, true));
+            win.SetLyrics(await Views.Words(song), LyricsState.Found);
+            await Task.Delay(700);
+            win.AskLyrics();
+            for (int i = 0; i < 250 && (win.Shift < 1 || win.Drawing); i++) await Task.Delay(20);
+            var root = (FrameworkElement)win.Content;
+            var stage = (System.Windows.Controls.Canvas)win.FindName("Stage");
+            var clock = (FrameworkElement)win.FindName("ClockPanel");
+            var side = (FrameworkElement)win.FindName("Side");
+            Rect Box(FrameworkElement e) => e.TransformToAncestor(root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+            Rect screen = new(0, 0, root.ActualWidth, root.ActualHeight), top = Box(clock), left = Box(side);
+            int bad = 0, seen = 0;
+            string where = "";
+            for (double t = 1; t < 12; t += 0.1)
+            {
+                media.At(t); win.Redraw();
+                var words = stage.Children.OfType<System.Windows.Controls.Canvas>().LastOrDefault()?.Children.OfType<WordVisual>().Where(x => x.Opacity > 0.99).ToList() ?? [];
+                foreach (var v in words)
+                {
+                    // Where the word is laid out, before its entrance animation.
+                    var box = new Rect(System.Windows.Controls.Canvas.GetLeft(v), System.Windows.Controls.Canvas.GetTop(v), v.Width, v.Height);
+                    seen++;
+                    if (!screen.Contains(box) || box.IntersectsWith(top) || box.IntersectsWith(left)) { bad++; where = $"{box} at {t:0.0}"; }
+                }
+            }
+            check($"focus, {w}x{h}: long and foreign words stay clear of the edges, clock and controls", bad == 0 && seen > 60, $"{seen} places, {bad} bad {where}");
+            if (dir is not null)
+            {
+                media.At(6.8); win.Redraw(true); await Task.Delay(400);
+                Views.Save(root, System.IO.Path.Combine(dir, $"screen-{w}-{cover.Name}.png"), w > 3000 ? 0.3 : 0.6);
+            }
+            win.Close();
+            n++;
+        }
+    }
 }
