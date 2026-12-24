@@ -13,7 +13,7 @@ public sealed class GlowController : IDisposable
 {
     /// <summary>How far the light stays up while a song is paused on the cover page.</summary>
     const double RestLevel = 0.36;
-    const double FadeIn = 0.8, FadeOut = 1.0, LapSeconds = 26, MinFrame = 0.011;
+    const double FadeIn = 0.8, FadeOut = 1.0, LapSeconds = 52, ChaseSeconds = 9, SplitSeconds = 13, MinFrame = 0.011;
 
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
     [DllImport("kernel32.dll")] static extern nint GetCurrentThread();
@@ -30,9 +30,10 @@ public sealed class GlowController : IDisposable
     readonly GlowPainter _painter = new();
     List<GlowStrip> _strips = [];
     volatile bool _wanted, _rest, _running, _quit, _flareNow;
-    double _fade, _angle, _motion, _flare;
+    double _fade, _lap, _motion, _flare, _drive, _travel;
     (string, double, double) _layout;
     int _frames;
+    GlowMode _travelMode = GlowMode.Chase;
 
     public GlowController(Settings settings, MediaSource media, AudioPulse pulse, ColorFade colors)
     {
@@ -145,9 +146,9 @@ public sealed class GlowController : IDisposable
             catch (Exception ex) { Log.Write("Glow", ex); Thread.Sleep(500); }
             Interlocked.Increment(ref _frames);
             if (_fade == 0 && !wanted) { _running = false; _ui.BeginInvoke(Stopped); }
-            else if (!wanted && _fade == goal && _motion == 0 && !_colors.Active)
+            else if (_fade == goal && (wanted ? _settings.Mode == GlowMode.Still && _motion == 1 && _travel == 0 : _motion == 0) && _flare == 0 && !_flareNow && !_colors.Active)
             {
-                // Dim and still: nothing changes, so stop drawing and only keep the strips in front.
+                // Dim and still, or simply still: nothing changes, so stop drawing and only keep the strips in front.
                 while (!_wake.WaitOne(2000)) lock (_gate) foreach (var s in _strips) s.Raise();
                 last = MediaSource.Now();
             }
@@ -156,19 +157,30 @@ public sealed class GlowController : IDisposable
 
     void Draw(double dt)
     {
-        double bass = _pulse.Next(dt) * _motion, fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
-        _angle = (_angle + dt * _motion * 2 * Math.PI / LapSeconds) % (2 * Math.PI);
+        var mode = _settings.Mode;
+        bool travels = mode is GlowMode.Chase or GlowMode.Split;
+        double bass = mode == GlowMode.Still ? 0.3 * _motion : _pulse.Next(dt) * _motion, fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
+        // The speed follows the beat through a slower filter: it surges with the music without jerking.
+        _drive += (bass - _drive) * (1 - Math.Exp(-dt / 0.18));
+        double lap = mode switch { GlowMode.Chase => (0.55 + 2.2 * _drive) / ChaseSeconds, GlowMode.Split => (0.55 + 2.2 * _drive) / SplitSeconds, GlowMode.Pulse => 1 / LapSeconds, _ => 0 };
+        _lap = (_lap + dt * _motion * lap) % 1;
+        _travel = Math.Clamp(_travel + (travels && _wanted ? dt : -dt) / 0.8, 0, 1);
         _flare *= Math.Exp(-dt / 0.9);
         if (_flare < 0.005) _flare = 0;
         var colors = _colors.Current;
+        if (!_settings.TwoColors) colors = new ColorPair(colors.A, colors.A);
+        if (travels) _travelMode = mode;         // so that leaving Chase fades from Chase
+        bool ready = false;
         foreach (var s in _strips)
         {
             double scale = s.Display.Scale;
-            var look = new GlowLook(colors, _angle,
+            var look = new GlowLook(colors, _lap,
                 Thickness: _settings.Thickness * scale * (0.75 + 0.9 * bass + 0.5 * _flare),
                 HaloLength: _settings.Spread * scale * (0.24 + 0.20 * bass + 0.08 * _flare),
                 Line: Math.Min(1, fade * power * (0.72 + 0.4 * bass + 0.4 * _flare)),
-                Halo: fade * power * (0.34 + 0.5 * bass + 0.4 * _flare));
+                Halo: fade * power * (0.34 + 0.5 * bass + 0.4 * _flare),
+                Mode: travels ? mode : _travelMode, Balance: _settings.Balance, Travel: _travel);
+            if (!ready) { ready = true; _painter.Prepare(look); }
             _painter.Paint(s, look, Math.Min(s.Width, s.Height));
             s.Present();
         }

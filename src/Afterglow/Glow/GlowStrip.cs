@@ -44,6 +44,9 @@ sealed unsafe class GlowStrip : Forms.NativeWindow, IDisposable
     /// <summary>See GlowPainter.Distances.</summary>
     public ushort[] Distances { get; }
 
+    /// <summary>See GlowPainter.Perimeter.</summary>
+    public float[] Perimeter { get; }
+
     public GlowStrip(Display display, int x, int y, int width, int height)
     {
         (Display, X, Y, Width, Height) = (display, x, y, width, height);
@@ -61,6 +64,7 @@ sealed unsafe class GlowStrip : Forms.NativeWindow, IDisposable
         _old = SelectObject(_dc, _bitmap);
         Pixels = (uint*)bits;
         Distances = GlowPainter.Distances(this, 14 * display.Scale);
+        Perimeter = GlowPainter.Around(this);
     }
 
     /// <summary>Hands the finished pixels to Windows.</summary>

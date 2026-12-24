@@ -8,6 +8,10 @@ using Microsoft.Win32;
 
 namespace Afterglow.Services;
 
+public enum GlowMode { Still, Pulse, Chase, Split }
+public enum LyricsStyle { Focus, Constellation }
+public enum LyricsBackground { Black, AlbumArt, BlurredArt }
+
 public sealed class Settings
 {
     public const string PrimaryMonitor = "primary", AllMonitors = "all";
@@ -16,12 +20,23 @@ public sealed class Settings
     public double Thickness { get; set; } = 3;      // 1..10
     public double Spread { get; set; } = 90;        // 20..220
     public double Intensity { get; set; } = 1;      // 0.2..1.5
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public GlowMode Mode { get; set; } = GlowMode.Chase;
+    public bool TwoColors { get; set; } = true;
+    /// <summary>Share of the first colour.</summary>
+    public double Balance { get; set; } = 0.6;      // 0.1..0.9
     public bool CustomColors { get; set; }
     public string Color1 { get; set; } = "#8B7BFF";
     public string Color2 { get; set; } = "#38D6E8";
     public string Monitor { get; set; } = PrimaryMonitor;
     /// <summary>Seconds the cover page shows before the lyrics.</summary>
     public double CoverSeconds { get; set; } = 2;   // 1..10
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public LyricsStyle Style { get; set; } = LyricsStyle.Focus;
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public LyricsBackground Background { get; set; } = LyricsBackground.AlbumArt;
+    /// <summary>Also keeps the screen on when the full-screen view is closed.</summary>
+    public bool KeepAwake { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public EmojiLevel Emojis { get; set; } = EmojiLevel.Maximum;
     /// <summary>Per-song lyric delay in seconds.</summary>
@@ -52,6 +67,7 @@ public sealed class Settings
                 s.Thickness = Math.Clamp(s.Thickness, 1, 10);
                 s.Spread = Math.Clamp(s.Spread, 20, 220);
                 s.Intensity = Math.Clamp(s.Intensity, 0.2, 1.5);
+                s.Balance = Math.Clamp(s.Balance, 0.1, 0.9);
                 s.CoverSeconds = Math.Clamp(s.CoverSeconds, 1, 10);
                 s.Monitor ??= PrimaryMonitor;
                 s.Offsets ??= [];

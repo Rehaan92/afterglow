@@ -20,6 +20,8 @@
     <TieredPGO>true</TieredPGO>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- In test builds too, so that the speed checks measure what people will run. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <!-- dotnet publish -c Release  =>  one self-contained Afterglow.exe -->

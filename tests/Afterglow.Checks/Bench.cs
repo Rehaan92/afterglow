@@ -20,6 +20,7 @@ static class Bench
             for (int i = 0; i < n; i++)
                 foreach (var s in strips)
                 {
+                    if (s == strips[0]) { long z = Stopwatch.GetTimestamp(); painter.Prepare(new GlowLook(ColorPair.Default, i * 0.01, 4, 40, 0.004, 0.003, GlowMode.Chase, 0.6, 1)); paint += (Stopwatch.GetTimestamp() - z) * 1000.0 / Stopwatch.Frequency; }
                     long a = Stopwatch.GetTimestamp();
                     painter.Paint(s, new GlowLook(ColorPair.Default, i * 0.01, 4, 40, 0.004, 0.003), depth);
                     long b = Stopwatch.GetTimestamp();

@@ -40,7 +40,7 @@ static class Program
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => Views.SpeedAsync(Check)); break;
-            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); break;
+            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

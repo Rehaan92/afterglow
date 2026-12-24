@@ -92,7 +92,7 @@ static class Views
         Save((FrameworkElement)settings.Content, Path.Combine(dir, "settings.png"), 1, Color.FromRgb(0x20, 0x20, 0x20));
         settings.Close();
 
-        SaveGlow(Path.Combine(dir, "glow.png"), rig.Media.Art!.Colors);
+        foreach (var mode in Enum.GetValues<GlowMode>()) SaveGlow(Path.Combine(dir, $"glow-{mode}.png"), rig.Media.Art!.Colors, mode);
 
         var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
         lyrics.OpenOn(Laptop);
@@ -224,7 +224,7 @@ static class Views
     }
 
     /// <summary>The light at a strong beat, over black.</summary>
-    static unsafe void SaveGlow(string file, ColorPair colors)
+    static unsafe void SaveGlow(string file, ColorPair colors, GlowMode mode)
     {
         int d = 189, w = Laptop.Width, h = Laptop.Height;
         GlowStrip[] strips = [new(Laptop, 0, 0, w, d), new(Laptop, 0, h - d, w, d), new(Laptop, 0, d, d, h - 2 * d), new(Laptop, w - d, d, d, h - 2 * d)];
@@ -232,9 +232,11 @@ static class Views
         var black = new uint[w * h];
         Array.Fill(black, 0xFF000000);
         var painter = new GlowPainter();
+        var look = new GlowLook(colors, 0.33, 6, 50, 1, 0.75, mode, 0.6, mode is GlowMode.Chase or GlowMode.Split ? 1 : 0);
+        painter.Prepare(look);
         foreach (var s in strips)
         {
-            painter.Paint(s, new GlowLook(colors, 0.6, 6, 50, 1, 0.75), d);
+            painter.Paint(s, look, d);
             for (int y = 0; y < s.Height; y++)
                 for (int x = 0; x < s.Width; x++) black[(s.Y + y) * w + s.X + x] = s.Pixels[y * s.Width + x] | 0xFF000000;
             s.Dispose();

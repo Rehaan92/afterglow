@@ -1,24 +1,29 @@
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 using Afterglow.Core;
+using Afterglow.Services;
 
 namespace Afterglow.Glow;
 
 /// <summary>Everything that changes from frame to frame.</summary>
-readonly record struct GlowLook(ColorPair Colors, double Angle, double Thickness, double HaloLength, double Line, double Halo);
+/// <param name="Lap">Where the light is around the border, in laps.</param>
+/// <param name="Travel">0 for an even border, 1 when the light of Chase or Split travels.</param>
+readonly record struct GlowLook(ColorPair Colors, double Lap, double Thickness, double HaloLength, double Line, double Halo,
+    GlowMode Mode = GlowMode.Pulse, double Balance = 0.5, double Travel = 0);
 
 /// <summary>
 /// Computes the light: a bright line on a softly rounded edge, a halo that decays inwards, and a
 /// gradient that travels around the border.
 ///
-/// Each pixel is colour x strength(distance) + white(distance). Distances never change, so they are
+/// Each pixel is (colour x strength(distance) + white(distance)) x brightness(place on the border). Distances never change, so they are
 /// worked out once; strengths come from a small table per frame; and the arithmetic is done on
 /// 16-bit channels, eight pixels per step.
 /// </summary>
 sealed unsafe class GlowPainter
 {
     const int Steps = 4;            // table entries per pixel of distance
-    const int Band = 8;             // rows that share one colour calculation
+    /// <summary>Rows that share one colour calculation. The light travels along the side strips, so those need finer ones.</summary>
+    static int Band(GlowStrip s) => IsSide(s) ? 2 : 8;
     const int Node = 16;            // pixels between exact gradient samples
 
     /// <summary>Ordered dither, which hides banding in the faint part of the halo.</summary>
@@ -60,10 +65,11 @@ sealed unsafe class GlowPainter
         if (_rowColor.Length < w + 8) (_rowColor, _rowStrength, _rowWhite) = (new ulong[w + 8], new ulong[w + 8], new ulong[w + 8]);
 
         bool side = IsSide(s);
+        int band = Band(s);
         if (side) Look(s.Distances, 0, w, false, 0);
         for (int y = 0; y < h; y++)
         {
-            if (y % Band == 0) ColorRow(s, y + Band / 2.0, look);
+            if (y % band == 0) ColorRow(s, y / band);
             if (!side)
             {
                 int bend = Bend(s);
@@ -107,30 +113,109 @@ sealed unsafe class GlowPainter
         }
     }
 
-    /// <summary>The gradient along one row, exact every few pixels and straight in between.</summary>
-    void ColorRow(GlowStrip s, double row, in GlowLook k)
+    /// <summary>
+    /// How far around the border each sample point is, 0 to 1, clockwise from the top left. Corners are treated as
+    /// arcs, so a light travelling along this number turns them at an even speed and without a crease.
+    /// </summary>
+    public static float[] Around(GlowStrip s)
     {
-        var (a, b) = k.Colors;
-        var from = Vector128.Create(a.B, a.G, a.R, 255f) * 257f;
-        var delta = Vector128.Create(b.B, b.G, b.R, 255f) * 257f - from;
-        double midX = s.Display.Width / 2.0, midY = s.Display.Height / 2.0;
-        double cos = Math.Cos(2 * k.Angle), sin = Math.Sin(2 * k.Angle);
-        double uy = (s.Y + row - midY) / midY;
-
-        // Doubled angles give an A-B-A-B gradient around the border without a seam.
-        Vector128<float> At(int x)
+        double w = s.Display.Width, h = s.Display.Height, r = Math.Min(s.Width, s.Height), arc = Math.PI / 2 * r;
+        double top = w - 2 * r, side = h - 2 * r, all = 2 * top + 2 * side + 4 * arc;
+        double At(double x, double y)
         {
-            double ux = (s.X + x + 0.5 - midX) / midX, x2 = ux * ux, y2 = uy * uy;
-            return from + delta * (float)(0.5 + 0.5 * ((x2 - y2) * cos + 2 * ux * uy * sin) / (x2 + y2));
+            if (IsSide(s)) return x > w / 2 ? top + arc + (y - r) : 2 * top + side + 3 * arc + (h - r - y);
+            bool upper = y < h / 2;
+            y = upper ? Math.Min(y, r) : Math.Max(y, h - r);
+            if (x >= r && x <= w - r) return upper ? x - r : top + side + 2 * arc + (w - r - x);
+            bool right = x > w / 2;
+            return (right, upper) switch
+            {
+                (true, true) => top + r * Math.Atan2(x - (w - r), r - y),
+                (true, false) => top + arc + side + r * Math.Atan2(y - (h - r), x - (w - r)),
+                (false, false) => 2 * top + side + 2 * arc + r * Math.Atan2(r - x, y - (h - r)),
+                _ => 2 * top + 2 * side + 3 * arc + r * Math.Atan2(r - y, r - x),
+            };
         }
+        int nodes = Nodes(s), band = Band(s), bands = (s.Height + band - 1) / band;
+        var map = new float[nodes * bands];
+        for (int b = 0; b < bands; b++)
+            for (int n = 0; n < nodes; n++) map[b * nodes + n] = (float)(At(Math.Min(s.X + n * Node + 0.5, w), s.Y + b * band + band / 2.0) / all);
+        return map;
+    }
 
-        int w = s.Width;
+    static int Nodes(GlowStrip s) => (s.Width - 1) / Node + 2;
+
+    const int RingSize = 2048;
+    /// <summary>Colour around the border, already multiplied by its brightness, which is also the fourth channel.</summary>
+    readonly Vector128<float>[] _ring = new Vector128<float>[RingSize + 1];
+
+    /// <summary>Works out this frame's colours. Call once, then Paint each strip.</summary>
+    public void Prepare(in GlowLook k)
+    {
+        var a = Vector128.Create(k.Colors.A.B, k.Colors.A.G, k.Colors.A.R, 255f) * 257f;
+        var b = Vector128.Create(k.Colors.B.B, k.Colors.B.G, k.Colors.B.R, 255f) * 257f;
+        for (int i = 0; i < RingSize; i++)
+        {
+            var (level, second) = Ring((double)i / RingSize, k);
+            _ring[i] = (a + (b - a) * (float)second) * (float)level;
+        }
+        _ring[RingSize] = _ring[0];
+    }
+
+    static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+
+    /// <summary>Brightness and share of the second colour at one point of the border.</summary>
+    internal static (double Level, double Second) Ring(double p, in GlowLook k)
+    {
+        // A-B-A-B around the border, shifted towards the favoured colour
+        double wave = 0.5 + 0.5 * Math.Cos(4 * Math.PI * (p - k.Lap));
+        double evenly = Math.Clamp(wave + (0.5 - k.Balance) * 1.25, 0, 1);
+        if (k.Travel <= 0) return (1, evenly);
+
+        double level, second;
+        if (k.Mode == GlowMode.Chase)
+        {
+            double behind = Behind(p, k.Lap), tail = Tail(behind, 0.46);
+            level = Dark + (1 - Dark) * tail;
+            second = Smooth((behind / 0.46 - k.Balance + 0.25) / 0.5) * (behind < 0.5 ? 1 : 0);
+        }
+        else
+        {
+            double one = Tail(Behind(p, k.Lap), 0.14 + 0.24 * k.Balance), two = Tail(Behind(p, k.Lap + 0.5), 0.38 - 0.24 * k.Balance);
+            level = Dark + (1 - Dark) * Math.Max(one, two);
+            second = (two + 0.001) / (one + two + 0.002);
+        }
+        // Eases between an even border (paused) and the travelling light
+        double t = Smooth(k.Travel);
+        return (1 + (level - 1) * t, evenly + (second - evenly) * t);
+    }
+
+    const double Dark = 0.05, Front = 0.035;
+    static double Behind(double p, double head) { double d = (head - p) % 1; return d < 0 ? d + 1 : d; }
+    /// <summary>Full at the head, a long soft tail behind it, and a short soft front.</summary>
+    static double Tail(double behind, double length)
+    {
+        if (behind > 1 - Front) return Smooth(1 - (1 - behind) / Front);
+        double x = Math.Max(0, 1 - behind / length);
+        return x * x;
+    }
+
+    /// <summary>The colours along one row, exact every few pixels and straight in between.</summary>
+    void ColorRow(GlowStrip s, int band)
+    {
+        int w = s.Width, at = band * Nodes(s);
+        Vector128<float> Next()
+        {
+            float p = s.Perimeter[at++] * RingSize;
+            int i = Math.Clamp((int)p, 0, RingSize - 1);
+            return _ring[i] + (_ring[i + 1] - _ring[i]) * (p - i);
+        }
         fixed (ulong* color = _rowColor)
         {
-            var c = At(0);
+            var c = Next();
             for (int x = 0; x < w; x += Node)
             {
-                var next = At(x + Node);
+                var next = Next();
                 var step = (next - c) * (1f / Node);
                 for (int i = x, end = Math.Min(x + Node, w); i < end; i++, c += step)
                 {
@@ -143,10 +228,15 @@ sealed unsafe class GlowPainter
     }
 
     /// <summary>Two pixels, as eight 16-bit channels already reduced to 0..255.</summary>
-    static Vector128<ushort> Two(ulong* color, ulong* strength, ulong* white, Vector128<ushort> dither) =>
-        Sse2.ShiftRightLogical(Sse2.AddSaturate(Sse2.Add(
-            Sse2.MultiplyHigh(Vector128.Load(color).AsUInt16(), Vector128.Load(strength).AsUInt16()),
-            Vector128.Load(white).AsUInt16()), dither), 8);
+    static Vector128<ushort> Two(ulong* color, ulong* strength, ulong* white, Vector128<ushort> dither)
+    {
+        var c = Vector128.Load(color).AsUInt16();
+        // The fourth channel is the brightness at this point of the border; the white in the line follows it.
+        var level = Sse2.ShuffleHigh(Sse2.ShuffleLow(c, 0xFF), 0xFF);
+        return Sse2.ShiftRightLogical(Sse2.AddSaturate(Sse2.Add(
+            Sse2.MultiplyHigh(c, Vector128.Load(strength).AsUInt16()),
+            Sse2.MultiplyHigh(level, Vector128.Load(white).AsUInt16())), dither), 8);
+    }
 
     void Blend(uint* row, int w, int ditherRow)
     {
