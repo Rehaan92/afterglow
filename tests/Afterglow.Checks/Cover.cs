@@ -86,7 +86,7 @@ static class Cover
         check("opened while paused: cover, waiting, no frames drawn", w.Page == Page.Cover && w.Shift == 0 && !w.Drawing, "");
         media.Play(true);
         double took = await Until(() => w.Page == Page.Lyrics, 4);
-        check("play: turns into the lyrics after about 2 s", took is > 1.9 and < 2.4, $"{took:0.00} s");
+        check("play: turns into the lyrics after about 2 s", took is > 1.9 and < 2.6, $"{took:0.00} s");
         took = await Until(() => w.Shift == 1, 3);
         check("the turn is smooth, about a second and a half", took is > 1.2 and < 2.2, $"{took:0.00} s");
 

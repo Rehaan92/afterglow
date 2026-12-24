@@ -435,7 +435,8 @@ public partial class LyricsWindow : Window
     {
         if (Root.ActualWidth <= 0) return;
         double seen = MediaSource.Now();
-        AnimateCover(seen, Math.Clamp(seen - _last, 0, 0.1));
+        // Slow frames still count in full, so the page turns in the same time on a busy PC; only a real freeze is cut short.
+        AnimateCover(seen, Math.Clamp(seen - _last, 0, 0.3));
         _last = seen;
         if (_shift == 0)
         {
