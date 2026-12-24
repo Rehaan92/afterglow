@@ -17,7 +17,8 @@ namespace Afterglow.Views;
 public partial class LyricsWindow : Window
 {
     /// <summary>Words start moving slightly early so they have arrived when they are sung.</summary>
-    const double Lead = 0.10, EnterTime = 0.42, ExitTime = 0.28, IdleSeconds = 2.5;
+    internal const double Lead = 0.10;
+    const double EnterTime = 0.42, ExitTime = 0.28, IdleSeconds = 2.5;
     /// <summary>Gaps longer than this show the song title (intro) or a resting note.</summary>
     const double LongGap = 4;
     /// <summary>Seconds for the cover to wake up, to turn into the lyrics, and to come back.</summary>
@@ -37,6 +38,9 @@ public partial class LyricsWindow : Window
     Color _color;
     Scene _scene;
     LyricsTimeline? _lyrics;
+    StarPlan? _plan;
+    StarField? _field;
+    LyricsStyle _style;
     /// <summary>0 is asleep or cover, 1 is awake or lyrics.</summary>
     double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity;
     Page _page;
@@ -46,7 +50,7 @@ public partial class LyricsWindow : Window
     Point _lastMouse = new(double.NaN, 0);
     Display? _display;
 
-    /// <summary>What is on the stage: nothing, a phrase (Index), the title card or the resting note.</summary>
+    /// <summary>What is on the stage: nothing, a phrase (Index), a sky of stars (first word), the title card or the resting note.</summary>
     readonly record struct Scene(char Kind, int Index);
     static readonly Scene Empty = new(' ', 0), Title_ = new('T', 0), Rest = new('R', 0);
 
@@ -57,6 +61,8 @@ public partial class LyricsWindow : Window
     internal double Shift => _shift;
     internal bool Drawing => _rendering;
     internal double? PhraseStart => _scene.Kind == 'P' ? _lyrics!.Phrases[_scene.Index].Start : null;
+    internal StarField? Stars => _field;
+    internal void Redraw() => Update();
     internal string SongText => CoverTitle.Text;
     /// <summary>Set by the checks, so that a test never takes the keyboard away from whoever is using the PC.</summary>
     internal static bool Quiet;
@@ -70,6 +76,7 @@ public partial class LyricsWindow : Window
         Halo.RenderTransform = _haloMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         Flow.SetPlaying(media.SteadyPlaying);
         Flow.CoverSeconds = settings.CoverSeconds;
+        _style = settings.Style;
         _songKey = media.Track?.Key;
         _wake = media.SteadyPlaying ? 1 : 0;
         _noSong.Tick += (_, _) => { _noSong.Stop(); ShowSong(); };
@@ -137,7 +144,7 @@ public partial class LyricsWindow : Window
 
     public void SetLyrics(LyricsTimeline? lyrics, LyricsState state)
     {
-        _lyrics = lyrics;
+        (_lyrics, _plan) = (lyrics, null);
         Flow.Lyrics = state;
         CoverLyrics.IsEnabled = _media.Track is not null && state is LyricsState.Looking or LyricsState.Found;
         CoverLyrics.Content = _media.Track is null ? "Lyrics" : state switch
@@ -182,6 +189,9 @@ public partial class LyricsWindow : Window
     {
         Flow.CoverSeconds = _settings.CoverSeconds;
         ShowOffset();
+        if (_style == _settings.Style) return;
+        _style = _settings.Style;
+        Refresh();
     }
 
     /// <summary>Shows a change now, and starts drawing frames if it needs an animation.</summary>
@@ -222,6 +232,7 @@ public partial class LyricsWindow : Window
         TimeText.FontSize = 138 * u;
         TimeText.LineHeight = 146 * u;
         _scene = new Scene('?', 0);
+        _plan = null;
         SizeCover();
         Update();
     }
@@ -305,7 +316,7 @@ public partial class LyricsWindow : Window
         if (page != _page)
         {
             _page = page;
-            Controls.Visibility = page == Page.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+            Controls.Visibility = page == Page.Lyrics ? Visibility.Visible : Visibility.Hidden;
             CoverLayer.IsHitTestVisible = page == Page.Cover;
             if (IsKeyboardFocusWithin) Focus();          // so that the space bar never presses a button that has gone
         }
@@ -367,6 +378,7 @@ public partial class LyricsWindow : Window
         switch (_scene.Kind)
         {
             case 'P': AnimateWords(_lyrics!.Phrases[_scene.Index], t, color); break;
+            case 'S': _field!.Update(t, color); break;
             case 'T' or 'R': AnimateCard(now, color); break;
         }
     }
@@ -374,8 +386,13 @@ public partial class LyricsWindow : Window
     Scene Choose(double t)
     {
         if (_media.Track is null || _lyrics is null) return _page == Page.Lyrics ? Title_ : Empty;
-        int i = _lyrics.Find(t);
-        if (i >= 0) return new Scene('P', i);
+        if (_style == LyricsStyle.Constellation)
+        {
+            _plan ??= PlanStars();
+            int word = _plan.IndexAt(t);
+            if (word >= 0 && t < StarField.EndOf(_plan, word)) return new Scene('S', _plan.SectionOf(word).From);
+        }
+        else if (_lyrics.Find(t) is >= 0 and int i) return new Scene('P', i);
         double next = _lyrics.NextStart(t);
         if (t < _lyrics.Phrases[0].Start) return next > 1.5 && next - t > 0.5 ? Title_ : Empty;
         if (double.IsInfinity(next)) return Title_;
@@ -386,6 +403,20 @@ public partial class LyricsWindow : Window
         return next - end > LongGap && next - t > 0.5 ? Rest : Empty;
     }
 
+    /// <summary>Words stay clear of the clock, the controls and the glowing edge.</summary>
+    StarPlan PlanStars()
+    {
+        double w = Root.ActualWidth, h = Root.ActualHeight, u = Unit, edge = 34 * u, drift = StarField.DriftLimit * u + 2;
+        ClockPanel.UpdateLayout();
+        double clock = Math.Max(ClockPanel.ActualWidth, 480 * u) + 60 * u, bar = Controls.ActualWidth + 50 * u;
+        var taken = new[]
+        {
+            new Rect((w - clock) / 2, 0, clock, 62 * u + ClockPanel.ActualHeight + 10 * u),
+            new Rect((w - bar) / 2, h - Controls.ActualHeight - Controls.Margin.Bottom - 16 * u, bar, h),
+        };
+        return new StarPlan(_lyrics!, new Rect(edge, edge, w - edge * 2, h - edge * 2), [.. taken.Select(r => Rect.Inflate(r, drift, drift))], 122 * u, WordVisual.Measure);
+    }
+
     void Swap(Scene next)
     {
         if (_leaving is not null) Stage.Children.Remove(_leaving);
@@ -393,11 +424,12 @@ public partial class LyricsWindow : Window
         _leaveStart = _sceneStart = MediaSource.Now();
         _words.Clear();
         _card.Clear();
-        _current = null;
+        _current = _field = null;
         _scene = next;
         if (Root.ActualWidth <= 0 || next.Kind is ' ' or '?') return;
-        _current = new Canvas();
+        _current = next.Kind == 'S' ? _field = new StarField(_plan!, next.Index, Unit) : new Canvas();
         Stage.Children.Add(_current);
+        if (next.Kind == 'S') return;
         if (next.Kind == 'P') BuildPhrase(_lyrics!.Phrases[next.Index]);
         else BuildCard(next.Kind == 'R');
     }

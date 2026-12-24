@@ -19,6 +19,8 @@ sealed class WordVisual : FrameworkElement
     readonly Geometry _glyphs;
     readonly Geometry? _icon;
     readonly double _size;
+    /// <summary>The highlight is a brighter word instead of a box.</summary>
+    readonly bool _bright;
     readonly Rect _box;
     readonly ScaleTransform _scale = new();
     readonly TranslateTransform _move = new();
@@ -36,16 +38,17 @@ sealed class WordVisual : FrameworkElement
     BlurEffect? _blur;
     Color _color;
 
-    public WordVisual(string text, double size, string? icon = null, double maxWidth = 0, string? emoji = null)
+    public WordVisual(string text, double size, string? icon = null, double maxWidth = 0, string? emoji = null, bool bright = false)
     {
         _size = size;
+        _bright = bright;
         // Highlight padding is part of the element, so neighbouring boxes never touch the letters.
         double pad = size * 0.17;
         bool rtl = RightToLeft(text);
         FormattedText Format(string s) => new(s, CultureInfo.CurrentUICulture, rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, Heavy, size, Brushes.White, 1.0);
         var ft = Format(text);
         // The outline makes letters fatter, so give them room. Scripts whose letters join are left alone.
-        bool spaced = !text.Any(c => c > '\u024F' && c is not (>= '\u0370' and <= '\u04FF' or >= '\u2010' and <= '\u2026' or >= '\u3040' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7A3'));
+        bool spaced = Spaced(text);
         double extra = spaced ? size * 0.04 * Math.Max(0, text.Length - 1) : 0;
         double natural = ft.WidthIncludingTrailingWhitespace + extra, width = maxWidth > 0 ? maxWidth : natural;
         if (spaced && (maxWidth <= 0 || natural <= maxWidth))
@@ -95,10 +98,19 @@ sealed class WordVisual : FrameworkElement
         RenderTransform = new TransformGroup { Children = { _scale, _move } };
     }
 
+    static bool Spaced(string text) => !text.Any(c => c > '\u024F' && c is not (>= '\u0370' and <= '\u04FF' or >= '\u2010' and <= '\u2026' or >= '\u3040' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7A3'));
+
+    /// <summary>Width of a word in letter sizes, without building it.</summary>
+    public static double Measure(string text) =>
+        new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Heavy, 100, Brushes.White, 1.0).WidthIncludingTrailingWhitespace / 100 + 0.34 + (Spaced(text) ? 0.04 * Math.Max(0, text.Length - 1) : 0);
+
+    /// <summary>Middle of the letters, from the top.</summary>
+    public double Middle => _box.Y + _box.Height / 2;
+
     static bool RightToLeft(string s) => s.Any(IsRtl);
     public static bool IsRtl(char c) => c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFEFC';
 
-    /// <summary>Highlight is 0 (coloured text) to 1 (solid box, black text).</summary>
+    /// <summary>Highlight is 0 (coloured text) to 1 (solid box with black text, or a brighter word).</summary>
     public void Paint(Color color, double highlight)
     {
         if (color != _color)
@@ -118,6 +130,7 @@ sealed class WordVisual : FrameworkElement
             box.Freeze();
             Picture(_lit, dc =>
             {
+                if (_bright) { Draw(dc, _glyphs, new SolidColorBrush(Palette.Lerp(color, Colors.White, 0.6)), 0.062); return; }
                 dc.DrawRoundedRectangle(box, null, _box, _size * 0.2, _size * 0.2);
                 Draw(dc, _glyphs, new SolidColorBrush(Colors.Black), 0.062);
             });

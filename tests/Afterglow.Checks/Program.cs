@@ -12,8 +12,9 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks              logic checks (fast, offline)
 //   dotnet run --project tests/Afterglow.Checks -- media     plays a quiet test song and reads it back through Windows
 //   dotnet run --project tests/Afterglow.Checks -- lyrics    one live LRCLIB lookup (prints counts only)
-//   dotnet run --project tests/Afterglow.Checks -- views DIR draws every view to PNG files, off screen
+//   dotnet run --project tests/Afterglow.Checks -- views DIR draws every view to PNG files, off screen (add windows, lyrics or stars for a part)
 //   dotnet run --project tests/Afterglow.Checks -- cover     the cover page with pauses, skips and missing lyrics, off screen
+//   dotnet run --project tests/Afterglow.Checks -- stars     the constellation on the real window: nothing may ever overlap
 //   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
@@ -35,12 +36,13 @@ static class Program
             case "media": Run(MediaRoundTrip); break;
             case "player": Run(() => FakePlayer.RunAsync(args.Length > 1 ? int.Parse(args[1]) : 30)); break;
             case "lyrics": Run(LiveLyrics); break;
-            case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".")); break;
+            case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".", args.Length > 2 ? args[2] : "")); break;
             case "bench": Bench.Run(); break;
+            case "stars": Run(() => Stars.WindowAsync(Check)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => Views.SpeedAsync(Check)); break;
-            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); break;
+            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

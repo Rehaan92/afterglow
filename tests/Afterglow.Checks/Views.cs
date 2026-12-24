@@ -69,13 +69,20 @@ static class Views
         return t;
     }
 
-    public static async Task DrawAsync(string dir)
+    /// <param name="part">"windows", "lyrics" or "stars", so that the parts can run side by side; empty for all.</param>
+    public static async Task DrawAsync(string dir, string part)
     {
         Directory.CreateDirectory(dir);
         var rig = Make();
         await rig.Media.StartAsync();
         rig.Media.PlayPause();
 
+        bool All(string name) => part.Length == 0 || part == name;
+        if (All("windows")) await Windows();
+        if (All("lyrics") || All("stars")) await Full();
+
+        async Task Windows()
+        {
         var player = Hide(new PlayerWindow(rig.Media, () => { }, () => { }));
         player.Show();
         await Task.Delay(500);
@@ -93,11 +100,16 @@ static class Views
         settings.Close();
 
         foreach (var mode in Enum.GetValues<GlowMode>()) SaveGlow(Path.Combine(dir, $"glow-{mode}.png"), rig.Media.Art!.Colors, mode);
+        }
 
+        async Task Full()
+        {
         var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
         lyrics.OpenOn(Laptop);
         lyrics.SetLyrics(await Words(), LyricsState.Found);
         await Task.Delay(1500);                      // colours settle
+        if (All("lyrics"))
+        {
         Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-paused.png"), 0.75);
         rig.Media.PlayPause();
         await Task.Delay(1500);
@@ -106,21 +118,33 @@ static class Views
         Save((FrameworkElement)lyrics.Content, Path.Combine(dir, "cover-turning.png"), 0.75);
         rig.Media.PlayPause();
         await Task.Delay(1500);
+        }
         lyrics.AskLyrics();                          // stays on the lyrics while paused, for the drawings below
         await Task.Delay(1300);
         async Task Shot(double t, string name)
         {
             rig.Media.Seek(t);
             rig.Settings.Update();                   // redraws while paused
-            await Task.Delay(120);
+            for (int i = 0; i < 150 && lyrics.Drawing; i++) await Task.Delay(20);        // frames are rare while the PC is locked
+            await Task.Delay(40);
             Save((FrameworkElement)lyrics.Content, Path.Combine(dir, name), 0.75);
         }
+        if (All("lyrics"))
+        {
         await Shot(0.5, "lyrics-title.png");
         await Shot(8.3, "lyrics-phrase.png");
         await Shot(7.95, "lyrics-word-arriving.png");
         await Shot(17.2, "lyrics-icon.png");
         await Shot(24.5, "lyrics-gap.png");
+        }
+        if (!All("stars")) { lyrics.Close(); return; }
+        rig.Settings.Style = LyricsStyle.Constellation;
+        await Shot(4.0, "stars-first.png");
+        await Shot(10.0, "stars-middle.png");
+        await Shot(17.2, "stars-full.png");
+        await Shot(17.32, "stars-line.png");
         lyrics.Close();
+        }
     }
 
     public static async Task SpeedAsync(Action<string, bool, string> check)

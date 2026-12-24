@@ -31,6 +31,7 @@ public partial class SettingsWindow : Window
         IntensitySlider.ValueChanged += (_, e) => Apply(() => _s.Intensity = Math.Round(e.NewValue, 2));
         CoverSlider.ValueChanged += (_, e) => Apply(() => _s.CoverSeconds = Math.Round(e.NewValue, 1));
         EmojiBox.SelectionChanged += (_, _) => Apply(() => _s.Emojis = (EmojiLevel)Math.Max(0, EmojiBox.SelectedIndex));
+        StyleBox.SelectionChanged += (_, _) => Apply(() => _s.Style = (LyricsStyle)Math.Max(0, StyleBox.SelectedIndex));
         AutoColors.Checked += (_, _) => Apply(() => _s.CustomColors = false);
         OwnColors.Checked += (_, _) => Apply(() => _s.CustomColors = true);
         MonitorBox.SelectionChanged += (_, _) => Apply(() => { if (MonitorBox.SelectedValue is string id) _s.Monitor = id; });
@@ -61,6 +62,7 @@ public partial class SettingsWindow : Window
         CoverSlider.Value = _s.CoverSeconds;
         CoverValue.Text = _s.CoverSeconds.ToString("0.0", CultureInfo.CurrentCulture) + " s";
         EmojiBox.SelectedIndex = (int)_s.Emojis;
+        StyleBox.SelectedIndex = (int)_s.Style;
         AutoColors.IsChecked = !_s.CustomColors;
         OwnColors.IsChecked = _s.CustomColors;
         Swatch1Fill.Background = new SolidColorBrush(_s.CustomPair.A);

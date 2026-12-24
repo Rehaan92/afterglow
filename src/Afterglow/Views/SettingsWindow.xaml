@@ -71,6 +71,15 @@
             <TextBlock x:Name="CoverValue" Grid.Column="2" Style="{StaticResource Value}" />
         </Grid>
 
+        <TextBlock Style="{StaticResource Head}" Text="Lyrics" />
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Style" />
+            <ComboBox x:Name="StyleBox" Grid.Column="1" AutomationProperties.Name="Lyrics style">
+                <ComboBoxItem Content="Focus: a few words at a time" /><ComboBoxItem Content="Constellation: words joined by stars" />
+            </ComboBox>
+        </Grid>
+
         <TextBlock Style="{StaticResource Head}" Text="Emojis in the lyrics" />
         <StackPanel Orientation="Horizontal">
             <ComboBox x:Name="EmojiBox" Width="150" AutomationProperties.Name="Emojis in the lyrics">
