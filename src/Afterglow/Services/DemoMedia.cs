@@ -38,11 +38,14 @@ public sealed class DemoMedia : MediaSource
     public override Task StartAsync()
     {
         Show(0);
+        SetCanSeek(true);
         SetPlaying(true);
         _loop.Start();
         return Task.CompletedTask;
     }
 
+    public override Volume Volume { get; } = new DemoVolume();
+    protected override void SeekTo(double seconds) => Seek(seconds);
     public void Seek(double seconds) => Clock.Reset(seconds);
     public override void PlayPause() => SetPlaying(!IsPlaying);
     public override void Next() => Show((_index + 1) % Songs.Length);

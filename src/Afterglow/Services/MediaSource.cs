@@ -43,6 +43,18 @@ public abstract class MediaSource
         _pause.Start();
     }
 
+    /// <summary>Whether the player lets others move the song position.</summary>
+    public bool CanSeek { get; private set; }
+    /// <summary>Jumps forwards or backwards within the song.</summary>
+    public void SeekBy(double seconds)
+    {
+        if (!CanSeek || Track is null) return;
+        double to = Math.Max(0, Position + seconds);
+        SeekTo(Duration > 0 ? Math.Min(to, Math.Max(0, Duration - 1)) : to);
+    }
+    protected virtual void SeekTo(double seconds) { }
+    public abstract Volume Volume { get; }
+
     public abstract Task StartAsync();
     public abstract void PlayPause();
     public abstract void Next();
@@ -59,6 +71,13 @@ public abstract class MediaSource
         Clock.SetPlaying(playing);
         StateChanged?.Invoke();
         Steady(playing);
+    }
+
+    protected void SetCanSeek(bool can)
+    {
+        if (can == CanSeek) return;
+        CanSeek = can;
+        StateChanged?.Invoke();
     }
 
     protected void SetDuration(double seconds)

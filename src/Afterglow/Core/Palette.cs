@@ -82,6 +82,16 @@ public static class Palette
         return c;
     }
 
+    /// <summary>Lighter still, for words on top of a darkened cover.</summary>
+    public static Color OnPicture(Color c)
+    {
+        c = ForText(c);
+        double lift = 0.35;
+        var light = Lerp(c, Colors.White, lift);
+        while (Luminance(light) < 0.47 && lift < 1) light = Lerp(c, Colors.White, lift += 0.03);
+        return light;
+    }
+
     public static double Luminance(Color c)
     {
         static double Lin(byte b) { double v = b / 255.0; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }

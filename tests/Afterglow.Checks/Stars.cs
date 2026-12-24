@@ -91,5 +91,5 @@ static class Stars
             win.Close();
         }
     }
-    static readonly string[] Extra = ["Controls"];
+    static readonly string[] Extra = ["Controls", "Side"];
 }

@@ -15,6 +15,7 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- views DIR draws every view to PNG files, off screen (add windows, lyrics or stars for a part)
 //   dotnet run --project tests/Afterglow.Checks -- cover     the cover page with pauses, skips and missing lyrics, off screen
 //   dotnet run --project tests/Afterglow.Checks -- stars     the constellation on the real window: nothing may ever overlap
+//   dotnet run --project tests/Afterglow.Checks -- controls  the side buttons, volume and background picture, off screen
 //   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
@@ -39,10 +40,11 @@ static class Program
             case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".", args.Length > 2 ? args[2] : "")); break;
             case "bench": Bench.Run(); break;
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
+            case "controls": Run(() => SideControls.WindowAsync(Check)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => Views.SpeedAsync(Check)); break;
-            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); break;
+            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -216,6 +218,31 @@ static class Program
         }
         Check("position follows the player", worst < 0.35, $"worst error {worst * 1000:0} ms");
         Check("bass pulse from real speaker output", max > 0.6 && min < 0.3, $"min {min:0.00}, max {max:0.00}");
+
+        Check("this player can seek", media.CanSeek);
+        double from = media.Position;
+        media.SeekBy(15);
+        await Task.Delay(900);
+        Check("forward 15 s reaches the player", Math.Abs(player.Position - from - 15.9) < 0.8 && Math.Abs(media.Position - player.Position) < 0.4, $"{from:0.0} to {player.Position:0.0} s");
+        media.SeekBy(-15);
+        await Task.Delay(900);
+        Check("back 15 s reaches the player", Math.Abs(player.Position - from - 1.8) < 0.8 && Math.Abs(media.Position - player.Position) < 0.4, $"{player.Position:0.0} s");
+
+        // Only the test player's own level is touched, never the system volume.
+        media.Volume.Refresh();
+        await Until(() => media.Volume.Level is not null, 4);
+        Check("volume: finds the music app", media.Volume is { OnlyApp: true, Level: not null }, $"{media.Volume.Level:0.00}");
+        if (media.Volume.OnlyApp)
+        {
+            double? was = media.Volume.Level;
+            for (int i = 0; i <= 20; i++) { media.Volume.Set(0.8 - i * 0.02); await Task.Delay(8); }
+            await Task.Delay(500);
+            media.Volume.Refresh();
+            await Task.Delay(500);
+            Check("volume: follows a drag", Math.Abs(media.Volume.Level!.Value - 0.4) < 0.02, $"{media.Volume.Level:0.00}");
+            media.Volume.Set(was!.Value);
+            await Task.Delay(400);
+        }
 
         media.PlayPause();
         await Until(() => !media.IsPlaying, 4);

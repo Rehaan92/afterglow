@@ -32,6 +32,9 @@ public static class EmojiArt
     /// <summary>The user's own list, once they have asked to edit it.</summary>
     public static string UserFile { get; } = Path.Combine(Log.DataFolder, "emojis.json");
 
+    /// <summary>Draws something on the background thread.</summary>
+    public static Task<T> Paint<T>(Func<T> work) => Painter.Value.InvokeAsync(work, DispatcherPriority.Normal).Task;
+
     static string BuiltIn()
     {
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("emojis.json")!;

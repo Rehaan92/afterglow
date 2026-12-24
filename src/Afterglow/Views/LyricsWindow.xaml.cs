@@ -18,18 +18,18 @@ public partial class LyricsWindow : Window
 {
     /// <summary>Words start moving slightly early so they have arrived when they are sung.</summary>
     internal const double Lead = 0.10;
-    const double EnterTime = 0.42, ExitTime = 0.28, IdleSeconds = 2.5;
+    const double EnterTime = 0.42, ExitTime = 0.28, IdleSeconds = 3;
     /// <summary>Gaps longer than this show the song title (intro) or a resting note.</summary>
     const double LongGap = 4;
     /// <summary>Seconds for the cover to wake up, to turn into the lyrics, and to come back.</summary>
-    const double WakeTime = 0.9, LeaveTime = 1.0, ReturnTime = 0.75, ArtFade = 0.6;
+    const double WakeTime = 0.9, LeaveTime = 1.0, ReturnTime = 0.75, ArtFade = 0.6, BackFade = 1.2;
 
     readonly MediaSource _media;
     readonly Settings _settings;
     readonly ColorFade _colors;
     readonly Action _openSettings;
     readonly DispatcherTimer _noSong = new() { Interval = TimeSpan.FromSeconds(0.5) };
-    readonly TransformGroup _artMove, _haloMove;
+    readonly TransformGroup _artMove, _haloMove, _backMove;
     readonly DispatcherTimer _clock = new(DispatcherPriority.Background), _idle = new(DispatcherPriority.Background);
     readonly List<WordVisual> _words = [];
     readonly List<WordVisual> _card = [];
@@ -42,7 +42,10 @@ public partial class LyricsWindow : Window
     StarField? _field;
     LyricsStyle _style;
     /// <summary>0 is asleep or cover, 1 is awake or lyrics.</summary>
-    double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity;
+    double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity, _backSince = double.NegativeInfinity, _drift;
+    /// <summary>What the picture behind the lyrics was made from.</summary>
+    (Artwork? Art, LyricsBackground Mode, double Width, double Height) _backOf;
+    bool _volumeLoading;
     Page _page;
     string? _songKey;
     Artwork? _shownArt;
@@ -62,7 +65,7 @@ public partial class LyricsWindow : Window
     internal bool Drawing => _rendering;
     internal double? PhraseStart => _scene.Kind == 'P' ? _lyrics!.Phrases[_scene.Index].Start : null;
     internal StarField? Stars => _field;
-    internal void Redraw() => Update();
+    internal void Redraw(bool wake = false) { if (wake) Wake(); Update(); }
     internal string SongText => CoverTitle.Text;
     /// <summary>Set by the checks, so that a test never takes the keyboard away from whoever is using the PC.</summary>
     internal static bool Quiet;
@@ -74,6 +77,9 @@ public partial class LyricsWindow : Window
         if (Quiet) ShowActivated = ShowInTaskbar = false;
         CoverArt.RenderTransform = OldArt.RenderTransform = _artMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         Halo.RenderTransform = _haloMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
+        Back.RenderTransform = OldBack.RenderTransform = _backMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
+        media.Volume.Changed += ShowVolume;
+        VolumeSlider.ValueChanged += (_, a) => { if (!_volumeLoading) _media.Volume.Set(a.NewValue / 100); };
         Flow.SetPlaying(media.SteadyPlaying);
         Flow.CoverSeconds = settings.CoverSeconds;
         _style = settings.Style;
@@ -94,7 +100,7 @@ public partial class LyricsWindow : Window
             Native.DarkFrame(this);
             HwndSource.FromHwnd(Native.Handle(this))!.AddHook(Hook);
         };
-        Loaded += (_, _) => { Place(); ShowClock(); if (media.Track is null) _noSong.Start(); else ShowSong(); ShowArt(); OnState(); ShowOffset(); Wake(); if (ShowActivated) { Activate(); Focus(); } };
+        Loaded += (_, _) => { Place(); ShowClock(); if (media.Track is null) _noSong.Start(); else ShowSong(); ShowArt(); OnState(); ShowOffset(); ShowVolume(); Wake(); if (ShowActivated) { Activate(); Focus(); } };
         Closed += (_, _) => Cleanup();
     }
 
@@ -105,6 +111,7 @@ public partial class LyricsWindow : Window
         _noSong.Stop();
         _media.SteadyChanged -= OnSteady;
         _media.ArtChanged -= ShowArt;
+        _media.Volume.Changed -= ShowVolume;
         _media.StateChanged -= OnState;
         _media.TrackChanged -= OnTrack;
         _settings.Changed -= OnSettingsChanged;
@@ -175,7 +182,8 @@ public partial class LyricsWindow : Window
         var t = _media.Track;
         CoverTitle.Text = t?.Title ?? "Nothing playing";
         CoverArtist.Text = t is null ? "Start a song in any music app" : t.Artist;
-        CoverPrevious.IsEnabled = CoverPlay.IsEnabled = CoverNext.IsEnabled = t is not null;
+        CoverPrevious.IsEnabled = CoverPlay.IsEnabled = CoverNext.IsEnabled = SidePrevious.IsEnabled = SidePlay.IsEnabled = SideNext.IsEnabled = t is not null;
+        OnState();
         if (t is null) (_songKey, CoverLyrics.IsEnabled, CoverLyrics.Content) = (null, false, "Lyrics");
     }
 
@@ -189,6 +197,7 @@ public partial class LyricsWindow : Window
     {
         Flow.CoverSeconds = _settings.CoverSeconds;
         ShowOffset();
+        ShowBackdrop();
         if (_style == _settings.Style) return;
         _style = _settings.Style;
         Refresh();
@@ -204,13 +213,16 @@ public partial class LyricsWindow : Window
     void OnState()
     {
         bool playing = _media.IsPlaying && !_suspended;
-        CoverPlay.Content = PlayButton.Content = _media.IsPlaying ? "\uE769" : "\uE768";
+        CoverPlay.Content = SidePlay.Content = _media.IsPlaying ? "\uE769" : "\uE768";
+        CoverBack.IsEnabled = CoverForward.IsEnabled = SideBack.IsEnabled = SideForward.IsEnabled = _media.CanSeek && _media.Track is not null;
+        foreach (var b in new[] { CoverBack, SideBack }) b.ToolTip = _media.CanSeek ? "Back 15 seconds" : null;
+        foreach (var b in new[] { CoverForward, SideForward }) b.ToolTip = _media.CanSeek ? "Forward 15 seconds" : null;
         Native.KeepAwake(playing);
         Refresh();
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || _colors.Active || (_shift > 0 && _leaving is not null));
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && _leaving is not null));
     double Goal => _page == Page.Lyrics ? 1 : 0;
 
     /// <summary>Per-frame drawing only happens while something moves.</summary>
@@ -234,6 +246,7 @@ public partial class LyricsWindow : Window
         _scene = new Scene('?', 0);
         _plan = null;
         SizeCover();
+        ShowBackdrop();
         Update();
     }
 
@@ -293,6 +306,7 @@ public partial class LyricsWindow : Window
             dc.PushOpacityMask(new RadialGradientBrush([new(Color.FromArgb(255, 0, 0, 0), 0.36), new(Color.FromArgb(130, 0, 0, 0), 0.54), new(Color.FromArgb(52, 0, 0, 0), 0.7), new(Color.FromArgb(14, 0, 0, 0), 0.85), new(Color.FromArgb(0, 0, 0, 0), 1)]));
             dc.DrawRectangle(new ImageBrush(art.Blurred) { Stretch = Stretch.UniformToFill }, null, new Rect(0, 0, 256, 256));
         });
+        ShowBackdrop();
         if (IsLoaded) Refresh();
     }
 
@@ -316,7 +330,7 @@ public partial class LyricsWindow : Window
         if (page != _page)
         {
             _page = page;
-            Controls.Visibility = page == Page.Lyrics ? Visibility.Visible : Visibility.Hidden;
+            Side.Visibility = Controls.Visibility = page == Page.Lyrics ? Visibility.Visible : Visibility.Hidden;
             CoverLayer.IsHitTestVisible = page == Page.Cover;
             if (IsKeyboardFocusWithin) Focus();          // so that the space bar never presses a button that has gone
         }
@@ -332,6 +346,7 @@ public partial class LyricsWindow : Window
         CoverLayer.Visibility = _shift < 1 ? Visibility.Visible : Visibility.Hidden;
         CoverLayer.Opacity = 1 - Smooth(_shift / 0.75);
         LyricsLayer.Opacity = Smooth((_shift - 0.45) / 0.55);
+        AnimateBackdrop(now, dt);
         if (_shift < 1)
         {
             double u = Unit;
@@ -350,6 +365,44 @@ public partial class LyricsWindow : Window
             size.ScaleX = size.ScaleY = scale;
             ((TranslateTransform)g.Children[1]).Y = y;
         }
+    }
+
+    // ---- picture behind the lyrics ----
+
+    async void ShowBackdrop()
+    {
+        var mode = _settings.Background;
+        double w = Root.ActualWidth, h = Root.ActualHeight, scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var art = mode == LyricsBackground.Black ? null : _media.Art;
+        if (w <= 0 || _backOf == (art, mode, w, h)) return;
+        var key = _backOf = (art, mode, w, h);
+        BitmapSource? picture = null;
+        try { if (art is not null) picture = await EmojiArt.Paint(() => Backdrop.Compose(art, mode, w, h, scale)); }
+        catch (Exception ex) { Log.Write("Background", ex); }
+        if (_backOf != key) return;                      // the next song was quicker
+        // Whatever is showing stays underneath while the new picture fades in.
+        if (Back.Source is not null) OldBack.Source = Back.Source;
+        Back.Source = picture;
+        _backSince = MediaSource.Now();
+        if (IsLoaded) Refresh();
+    }
+
+    void AnimateBackdrop(double now, double dt)
+    {
+        BackLayer.Opacity = Smooth((_shift - 0.1) / 0.8);
+        if (_shift == 0) { OldBack.Source = null; Back.Opacity = 1; return; }
+        double p = Smooth((now - _backSince) / BackFade);
+        Back.Opacity = p;
+        OldBack.Opacity = Back.Source is null ? 1 - p : 1;
+        if (p >= 1 && OldBack.Source is not null) OldBack.Source = null;
+        if (Back.Source is null) return;
+        // A very slow zoom and drift; it never shows an edge because the picture is always a little too large.
+        _drift += dt;
+        var size = (ScaleTransform)_backMove.Children[0];
+        var move = (TranslateTransform)_backMove.Children[1];
+        size.ScaleX = size.ScaleY = 1.05 + 0.025 * Math.Sin(_drift * 0.09);
+        move.X = Root.ActualWidth * 0.010 * Math.Sin(_drift * 0.061);
+        move.Y = Root.ActualHeight * 0.010 * Math.Sin(_drift * 0.047 + 1);
     }
 
     // ---- stage ----
@@ -373,7 +426,7 @@ public partial class LyricsWindow : Window
         AnimateLeaving(_rendering ? (now - _leaveStart) / ExitTime : 1);
 
         // A new colour means redrawing the letters, so take a dozen steps per fade rather than sixty.
-        if (!_colors.Active || now - _colorTime > 0.08) (_color, _colorTime) = (Palette.ForText(_colors.Current.A), now);
+        if (!_colors.Active || now - _colorTime > 0.08) (_color, _colorTime) = (Back.Source is null ? Palette.ForText(_colors.Current.A) : Palette.OnPicture(_colors.Current.A), now);
         var color = _color;
         switch (_scene.Kind)
         {
@@ -412,6 +465,7 @@ public partial class LyricsWindow : Window
         var taken = new[]
         {
             new Rect((w - clock) / 2, 0, clock, 62 * u + ClockPanel.ActualHeight + 10 * u),
+            new Rect(0, (h - Side.ActualHeight) / 2, Side.Margin.Left + Side.ActualWidth, Side.ActualHeight),
             new Rect((w - bar) / 2, h - Controls.ActualHeight - Controls.Margin.Bottom - 16 * u, bar, h),
         };
         return new StarPlan(_lyrics!, new Rect(edge, edge, w - edge * 2, h - edge * 2), [.. taken.Select(r => Rect.Inflate(r, drift, drift))], 122 * u, WordVisual.Measure);
@@ -452,7 +506,7 @@ public partial class LyricsWindow : Window
 
     void BuildPhrase(Phrase phrase)
     {
-        double max = Root.ActualWidth * 0.84, size = 150 * Unit;
+        double max = Math.Min(Root.ActualWidth * 0.84, Root.ActualWidth - 2 * (Side.Margin.Left + Side.ActualWidth + 12)), size = 150 * Unit;
         void Measure()
         {
             _words.Clear();
@@ -560,6 +614,18 @@ public partial class LyricsWindow : Window
         if (!_rendering) Update();
     }
 
+    void ShowVolume()
+    {
+        var v = _media.Volume;
+        _volumeLoading = true;
+        VolumeSlider.IsEnabled = v.Level is not null;
+        // While it is being dragged, the slider is ahead of what was last read.
+        if (Mouse.Captured is null && v.Level is { } level) VolumeSlider.Value = level * 100;
+        VolumeSlider.ToolTip = v.OnlyApp ? "Volume of the music app" : "System volume";
+        VolumeIcon.Text = v.Level is 0 ? "\uE74F" : v.Level < 0.34 ? "\uE993" : v.Level < 0.67 ? "\uE994" : "\uE767";
+        _volumeLoading = false;
+    }
+
     void Nudge(double by)
     {
         _settings.SetOffset(_media.Track, _settings.OffsetFor(_media.Track) + by);
@@ -569,19 +635,20 @@ public partial class LyricsWindow : Window
     void Wake()
     {
         Cursor = Cursors.Arrow;
-        Controls.IsHitTestVisible = true;
-        foreach (var e in new[] { Controls, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.15)));
+        Controls.IsHitTestVisible = Side.IsHitTestVisible = true;
+        if (_page == Page.Lyrics) _media.Volume.Refresh();
+        foreach (var e in new FrameworkElement[] { Controls, Side, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.15)));
         _idle.Stop();
         _idle.Start();
     }
 
     void GoIdle()
     {
-        if (Controls.IsMouseOver || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
+        if (Mouse.Captured is not null || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
         _idle.Stop();
         Cursor = Cursors.None;
-        Controls.IsHitTestVisible = false;
-        foreach (var e in new[] { Controls, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.5)));
+        Controls.IsHitTestVisible = Side.IsHitTestVisible = false;
+        foreach (var e in new FrameworkElement[] { Controls, Side, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.5)));
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -601,7 +668,7 @@ public partial class LyricsWindow : Window
             case Key.Escape: Close(); break;
             case Key.Left when _page == Page.Lyrics: Nudge(-0.1); break;
             case Key.Right when _page == Page.Lyrics: Nudge(0.1); break;
-            case Key.Space when !Controls.IsKeyboardFocusWithin && !CoverLayer.IsKeyboardFocusWithin: _media.PlayPause(); break;
+            case Key.Space when !Controls.IsKeyboardFocusWithin && !Side.IsKeyboardFocusWithin && !CoverLayer.IsKeyboardFocusWithin: _media.PlayPause(); break;
             default:
                 if (e.Key == Key.Tab) Wake();
                 base.OnPreviewKeyDown(e);
@@ -613,6 +680,8 @@ public partial class LyricsWindow : Window
     void OnPrevious(object s, RoutedEventArgs e) => _media.Previous();
     void OnPlayPause(object s, RoutedEventArgs e) => _media.PlayPause();
     void OnNext(object s, RoutedEventArgs e) => _media.Next();
+    void OnBack15(object s, RoutedEventArgs e) => _media.SeekBy(-15);
+    void OnForward15(object s, RoutedEventArgs e) => _media.SeekBy(15);
     void OnSooner(object s, RoutedEventArgs e) => Nudge(-0.1);
     void OnLater(object s, RoutedEventArgs e) => Nudge(0.1);
     void OnLyrics(object s, RoutedEventArgs e) => AskLyrics();

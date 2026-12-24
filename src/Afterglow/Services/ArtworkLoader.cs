@@ -31,6 +31,7 @@ public static class ArtworkLoader
 
     public static Artwork FromBitmap(BitmapSource image)
     {
+        if (image.CanFreeze) image.Freeze();              // the background picture is made on another thread
         var small = Pixels(image, 64, 64);
         var colors = Palette.Extract(small);
         // Blurring a tiny copy and letting the GPU stretch it costs nothing per frame.

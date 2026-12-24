@@ -61,6 +61,48 @@
         </Setter>
     </Style>
 
+    <DataTemplate x:Key="Back15">
+        <Viewbox Width="24" Height="24">
+            <Grid Width="24" Height="24">
+                <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 12,3.6 A 8.7,8.7 0 1 1 3.3,12.3" />
+                <Path Fill="White" Data="M 12.6,0.2 L 8,3.6 L 12.6,7 Z" />
+                <TextBlock Text="15" FontFamily="{StaticResource TextFont}" FontSize="8" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,1,0,0" />
+            </Grid>
+        </Viewbox>
+    </DataTemplate>
+    <DataTemplate x:Key="Forward15">
+        <Viewbox Width="24" Height="24">
+            <Grid Width="24" Height="24">
+                <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 12,3.6 A 8.7,8.7 0 1 0 20.7,12.3" />
+                <Path Fill="White" Data="M 11.4,0.2 L 16,3.6 L 11.4,7 Z" />
+                <TextBlock Text="15" FontFamily="{StaticResource TextFont}" FontSize="8" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,1,0,0" />
+            </Grid>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- A slim vertical slider that fills from the bottom. -->
+    <Style x:Key="BarPart" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
+            <Grid Background="Transparent"><Border Width="6" CornerRadius="3" Background="{TemplateBinding Background}" /></Grid>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="GlassVolume" TargetType="Slider">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+            <Track x:Name="PART_Track" Orientation="Vertical">
+                <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource BarPart}" Background="#33FFFFFF" Margin="0,0,0,-3" Command="Slider.IncreaseLarge" /></Track.IncreaseRepeatButton>
+                <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource BarPart}" Background="#E6FFFFFF" Margin="0,-3,0,0" Command="Slider.DecreaseLarge" /></Track.DecreaseRepeatButton>
+                <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+                    <Grid Width="28" Height="16" Background="Transparent"><Ellipse Width="16" Height="16" Fill="White" /></Grid>
+                </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+            </Track>
+            <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="PART_Track" Property="Opacity" Value="0.35" /></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <Style x:Key="IconButton" TargetType="ButtonBase" BasedOn="{StaticResource GlassButton}">
         <Setter Property="Tag"><Setter.Value><CornerRadius>99</CornerRadius></Setter.Value></Setter>
         <Setter Property="FontFamily" Value="{StaticResource IconFont}" />

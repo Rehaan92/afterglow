@@ -119,6 +119,7 @@ sealed class WordVisual : FrameworkElement
             _litDrawn = false;
             Picture(_face, dc =>
             {
+                Shadow(dc);
                 Draw(dc, _glyphs, new SolidColorBrush(color), 0.062);
                 if (_icon is not null) Draw(dc, _icon, new SolidColorBrush(color), 0.012);
             });
@@ -183,7 +184,7 @@ sealed class WordVisual : FrameworkElement
     /// <summary>Draws once into a bitmap at screen resolution and shows that.</summary>
     void Picture(DrawingVisual layer, Action<DrawingContext> draw)
     {
-        double edge = _size * 0.1;                 // outlines and tails may reach past the element
+        double edge = _size * 0.2;                 // shadow, outlines and tails may reach past the element
         var source = new DrawingVisual { Transform = new TranslateTransform(edge, edge) };
         using (var dc = source.RenderOpen()) draw(dc);
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling((Width + edge * 2) * _dpi), (int)Math.Ceiling((Height + edge * 2) * _dpi), 96 * _dpi, 96 * _dpi, PixelFormats.Pbgra32);
@@ -195,6 +196,20 @@ sealed class WordVisual : FrameworkElement
 
     protected override int VisualChildrenCount => 3;
     protected override Visual GetVisualChild(int index) => index switch { 0 => _face, 1 => _lit, _ => _picture };
+
+    /// <summary>A soft dark rim, invisible on black, that lifts the letters off a bright picture.</summary>
+    void Shadow(DrawingContext dc)
+    {
+        var dark = new SolidColorBrush(Color.FromArgb(26, 0, 0, 0));
+        dark.Freeze();
+        foreach (double reach in new[] { 0.34, 0.27, 0.20, 0.14 })
+        {
+            var pen = new Pen(dark, _size * reach) { LineJoin = PenLineJoin.Round };
+            pen.Freeze();
+            dc.DrawGeometry(null, pen, _glyphs);
+            if (_icon is not null) dc.DrawGeometry(null, pen, _icon);
+        }
+    }
 
     void Draw(DrawingContext dc, Geometry g, SolidColorBrush brush, double weight)
     {

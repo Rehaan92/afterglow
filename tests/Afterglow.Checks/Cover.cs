@@ -53,6 +53,7 @@ static class Cover
     sealed class Script : MediaSource
     {
         public override Task StartAsync() => Task.CompletedTask;
+        public override Volume Volume { get; } = new DemoVolume();
         public override void PlayPause() => SetPlaying(!IsPlaying);
         public override void Next() { }
         public override void Previous() { }

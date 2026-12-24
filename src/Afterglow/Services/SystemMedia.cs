@@ -21,9 +21,14 @@ public sealed class SystemMedia : MediaSource
     byte[]? _artBytes;
     int _artRequest;
     bool _refreshing, _again;
+    /// <summary>A player that says it can seek, but refused.</summary>
+    string? _refusesSeek;
+
+    public override Volume Volume { get; }
 
     public SystemMedia()
     {
+        Volume = new SystemVolume(() => _session?.SourceAppUserModelId);
         // Events do nearly all the work. The slow poll covers players that forget to send
         // them, and connections that go quiet after sleep.
         _poll = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Refresh(), _ui);
@@ -89,6 +94,12 @@ public sealed class SystemMedia : MediaSource
         catch { return Status.Closed; }
     }
 
+    bool SeeksIn(Session s)
+    {
+        try { return s.SourceAppUserModelId != _refusesSeek && s.GetPlaybackInfo()?.Controls?.IsPlaybackPositionEnabled == true; }
+        catch { return false; }
+    }
+
     /// <summary>Stay with a playing session; otherwise prefer whichever one is playing.</summary>
     Session? Pick()
     {
@@ -118,6 +129,7 @@ public sealed class SystemMedia : MediaSource
             Attach(null);
             _timeline = default;
             SetPlaying(false);
+            SetCanSeek(false);
             if (Track is not null)
             {
                 _artRequest++;
@@ -136,6 +148,7 @@ public sealed class SystemMedia : MediaSource
         var status = StatusOf(pick);
         // "Changing" appears briefly between songs; keep the last state so nothing flickers.
         if (status != Status.Changing) SetPlaying(status == Status.Playing);
+        SetCanSeek(SeeksIn(pick));
 
         GlobalSystemMediaTransportControlsSessionMediaProperties? props = null;
         try { props = await pick.TryGetMediaPropertiesAsync(); }
@@ -221,6 +234,21 @@ public sealed class SystemMedia : MediaSource
     {
         try { if (_session is not null) await command(_session); }
         catch (Exception ex) { Log.Write("Media command", ex); }
+    }
+
+    protected override async void SeekTo(double seconds)
+    {
+        if (_session is not { } s) return;
+        double before = Position;
+        // Move at once; the player's own report follows a moment later.
+        Clock.Reset(seconds);
+        bool done = false;
+        try { done = await s.TryChangePlaybackPositionAsync((s.GetTimelineProperties().StartTime + TimeSpan.FromSeconds(seconds)).Ticks); }
+        catch (Exception ex) { Log.Write("Seek", ex); }
+        if (done || s != _session) return;
+        _refusesSeek = s.SourceAppUserModelId;
+        Clock.Reset(before);
+        SetCanSeek(false);
     }
 
     public override void PlayPause() => Send(s => s.TryTogglePlayPauseAsync());

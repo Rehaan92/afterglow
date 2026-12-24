@@ -121,10 +121,12 @@ static class Views
         }
         lyrics.AskLyrics();                          // stays on the lyrics while paused, for the drawings below
         await Task.Delay(1300);
+        rig.Settings.Background = LyricsBackground.Black;
         async Task Shot(double t, string name)
         {
             rig.Media.Seek(t);
             rig.Settings.Update();                   // redraws while paused
+            await Task.Delay(400);                   // the background picture is made elsewhere
             for (int i = 0; i < 150 && lyrics.Drawing; i++) await Task.Delay(20);        // frames are rare while the PC is locked
             await Task.Delay(40);
             Save((FrameworkElement)lyrics.Content, Path.Combine(dir, name), 0.75);
@@ -139,6 +141,15 @@ static class Views
         }
         if (!All("stars")) { lyrics.Close(); return; }
         rig.Settings.Style = LyricsStyle.Constellation;
+        rig.Settings.Background = LyricsBackground.AlbumArt;
+        await Shot(17.32, "stars-art.png");
+        rig.Settings.Style = LyricsStyle.Focus;
+        lyrics.Redraw(true);
+        await Shot(8.3, "focus-art.png");
+        rig.Settings.Background = LyricsBackground.BlurredArt;
+        await Shot(8.3, "focus-blurred.png");
+        rig.Settings.Style = LyricsStyle.Constellation;
+        rig.Settings.Background = LyricsBackground.Black;
         await Shot(4.0, "stars-first.png");
         await Shot(10.0, "stars-middle.png");
         await Shot(17.2, "stars-full.png");
