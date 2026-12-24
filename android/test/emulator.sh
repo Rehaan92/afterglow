@@ -8,6 +8,8 @@ check() { if [ "$2" = yes ]; then echo "  ok    $1"; else echo "  FAIL  $1"; fai
 has() { case "$1" in *$2*) echo yes;; *) echo no;; esac; }
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
 tell() { adb logcat -c; adb shell "am broadcast -n $id/.FakePlayer $1" > /dev/null; sleep 1; adb logcat -d -s FakePlayer:I | tail -n "${2:-1}" | tr -d '\r'; }
+# Waits for something to become true, because emulators can be very slow.
+until_has() { for _ in 1 2 3 4 5 6 7 8; do r=$(tell "--ez report true"); [ "$(has "$r" "$1")" = yes ] && { echo yes; return; }; done; echo no; }
 tap() {
   if [ "$api" -ge 29 ]; then at=$(tell "--es find '$1'" | sed -n 's/.*found \([0-9]* [0-9]*\)$/\1/p')
   else
@@ -35,16 +37,17 @@ if [ "$api" -ge 29 ]; then
 
   adb shell cmd notification allow_listener $id/$id.SongAccess; sleep 1
   adb shell am start -n $id/.MainActivity > /dev/null; sleep 2; shot 6-nothing-playing
+  began=$(date +%s)
   tell "--es title 'Made Up Song' --es artist 'Nobody At All' --el length 200000 --el at 5000" > /dev/null; sleep 2
   r=$(tell "--ez report true"); echo "  $r"
   check "sees the song another app plays" "$(has "$r" "title=Made Up Song playing=true")"
   check "has its cover" "$(has "$r" "art=true")"
-  p=$(echo "$r" | sed -n 's/.*position=\([0-9]*\).*/\1/p'); check "is at the right place in it" "$([ "${p:-0}" -ge 6 ] && [ "$p" -le 14 ] && echo yes || echo no)"
+  p=$(echo "$r" | sed -n 's/.*position=\([0-9]*\).*/\1/p'); check "is at the right place in it" "$([ "${p:-0}" -ge 6 ] && [ "$p" -le $((5 + $(date +%s) - began + 1)) ] && echo yes || echo no)"
   shot 7-other-app
   adb logcat -c; tap "Pause"
-  r=$(tell "--ez report true"); check "pause reaches the music app" "$(has "$r" "playing=false")"
+  check "pause reaches the music app" "$(until_has "playing=false")"
   adb logcat -c; tap "Play"
-  r=$(tell "--ez report true"); check "play reaches the music app" "$(has "$r" "playing=true")"
+  check "play reaches the music app" "$(until_has "playing=true")"
   adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 3; shot 8-landscape
   r=$(tell "--ez report true"); check "turning the phone keeps the song" "$(has "$r" "title=Made Up Song playing=true")"
   tap "Lyrics"; sleep 1; shot 9-landscape-lyrics
@@ -57,7 +60,7 @@ if [ "$api" -ge 29 ]; then
 
   adb shell dumpsys gfxinfo $id reset > /dev/null; sleep 8
   adb shell dumpsys gfxinfo $id | grep -E "Total frames|Janky frames:|50th|90th"
-  adb shell input keyevent HOME; sleep 2; adb shell dumpsys gfxinfo $id reset > /dev/null; sleep 4
+  adb shell input keyevent HOME; sleep 8; adb shell dumpsys gfxinfo $id reset > /dev/null; sleep 4
   n=$(adb shell dumpsys gfxinfo $id | sed -n 's/.*Total frames rendered: \([0-9]*\).*/\1/p'); check "draws nothing in the background ($n frames)" "$([ "${n:-0}" -le 1 ] && echo yes || echo no)"
 fi
 

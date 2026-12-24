@@ -255,14 +255,17 @@ class MainActivity : Activity() {
 
     private fun buildLyricsControls() = column().apply {
         gravity = Gravity.CENTER
+        // On its side the phone has little height, so everything goes into one row.
+        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (wide) orientation = LinearLayout.HORIZONTAL
         shift = text("", 15f)
         addView(transport(large = false))
         addView(row().apply {
             addView(pill("Sooner") { Player.shiftLyrics(0.1); showControls(true) }.apply { contentDescription = "Show lyrics sooner" })
-            addView(shift, LinearLayout.LayoutParams(px(72), WRAP_CONTENT))
+            addView(shift, LinearLayout.LayoutParams(px(60), WRAP_CONTENT))
             addView(pill("Later") { Player.shiftLyrics(-0.1); showControls(true) }.apply { contentDescription = "Show lyrics later" })
-            addView(pill("Close") { openLyrics(false) }, LinearLayout.LayoutParams(WRAP_CONTENT, px(48)).apply { marginStart = px(16) })
-        }, gap(12))
+            addView(pill("Close") { openLyrics(false) }, LinearLayout.LayoutParams(WRAP_CONTENT, px(48)).apply { marginStart = px(8) })
+        }, if (wide) LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(24) } else gap(12))
     }
 
     private fun transport(large: Boolean) = row().apply {
@@ -325,7 +328,8 @@ class MainActivity : Activity() {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         background = surface(main)
         minHeight = px(48)
-        setPadding(px(22), 0, px(22), 0)
+        setPadding(px(if (main) 22 else 16), 0, px(if (main) 22 else 16), 0)
+        maxLines = 1
         isFocusable = true
         accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
