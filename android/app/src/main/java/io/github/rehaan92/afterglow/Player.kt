@@ -34,6 +34,7 @@ object Player {
     private val watched = ArrayList<Pair<MediaController, MediaController.Callback>>()
     private var current: MediaController? = null
     private var running = false
+    private var listening = false
     private var lookup = 0
     private var picture = 0
 
@@ -79,7 +80,11 @@ object Player {
         changed()
     }
 
+    /** Song access may have been switched on or off while the app stayed open. */
+    fun recheck() { if (running && demo < 0 && hasAccess != listening) listen() }
+
     fun stop() {
+        listening = false
         running = false
         main.removeCallbacksAndMessages(null)
         lookup++
@@ -89,10 +94,13 @@ object Player {
     }
 
     private fun listen() {
-        if (!hasAccess) { show(null, 0.0); return }
+        listening = false
+        if (!hasAccess) { unwatch(); show(null, 0.0); changed(); return }
         try {
+            manager.removeOnActiveSessionsChangedListener(sessionsChanged)
             manager.addOnActiveSessionsChangedListener(sessionsChanged, access, main)
             watch(manager.getActiveSessions(access))
+            listening = true
         } catch (_: SecurityException) {
             show(null, 0.0)                                            // access was switched off a moment ago
         }
@@ -261,6 +269,7 @@ object Player {
 
     fun playDemo(index: Int = 0) {
         runCatching { manager.removeOnActiveSessionsChangedListener(sessionsChanged) }
+        listening = false
         unwatch()
         current = null
         demo = index

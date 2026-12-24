@@ -95,6 +95,8 @@ class MainActivity : Activity() {
         main.post(tick)
     }
 
+    override fun onResume() { super.onResume(); Player.recheck() }
+
     override fun onStop() {
         super.onStop()
         Player.watchers -= refresh
