@@ -3,6 +3,7 @@ name: Android
 on:
   push:
     branches: [main, android]
+    tags: ['android-v*']
     paths: ['android/**', '.github/workflows/android.yml']
   pull_request:
     paths: ['android/**', '.github/workflows/android.yml']
@@ -25,6 +26,15 @@ jobs:
         run: |
           mkdir -p out; set -o pipefail
           gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee out/build.txt
+      - name: Rehearse signing with a throwaway key
+        working-directory: android
+        run: |
+          set -o pipefail
+          pwsh ./make-key.ps1 -Folder "$RUNNER_TEMP/key" -NoGitHub
+          export AFTERGLOW_KEY_FILE="$RUNNER_TEMP/key/afterglow.p12" AFTERGLOW_KEY_PASSWORD="$(cat "$RUNNER_TEMP/key/password.txt")"
+          gradle --no-daemon assembleRelease
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee out/signing.txt
+          rm app/build/outputs/apk/release/app-release.apk
       - name: Collect
         if: always()
         working-directory: android
@@ -62,6 +72,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'phone-${{ matrix.api }}', path: 'phone-${{ matrix.api }}' }
+
+  # Pushing a tag such as android-v1.0.0 signs the app and publishes it.
+  release:
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    needs: [build, phone]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - name: Sign
+        working-directory: android
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          AFTERGLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEY" ] || { echo "Run android/make-key.ps1 first and add both secrets."; exit 1; }
+          export AFTERGLOW_KEY_FILE="$RUNNER_TEMP/afterglow.p12"
+          echo "$KEY" | base64 -d > "$AFTERGLOW_KEY_FILE"
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../Afterglow.apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Not marked as latest, so the Windows download link keeps pointing to the .exe.
+        run: gh release create "${{ github.ref_name }}" Afterglow.apk --latest=false --title "Afterglow for Android ${GITHUB_REF_NAME#android-v}" --notes-file android/release-notes.md
 
   # Temporary: puts results on a side branch while the app is being developed.
   results:

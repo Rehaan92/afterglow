@@ -11,7 +11,8 @@ tell() { adb logcat -c; adb shell "am broadcast -n $id/.FakePlayer $1" > /dev/nu
 # Waits for something to become true, because emulators can be very slow.
 until_has() { for _ in 1 2 3 4 5 6 7 8; do r=$(tell "--ez report true"); [ "$(has "$r" "$1")" = yes ] && { echo yes; return; }; done; echo no; }
 tap() {
-  if [ "$api" -ge 29 ]; then at=$(tell "--es find '$1'" | sed -n 's/.*found \([0-9]* [0-9]*\)$/\1/p')
+  if [ "$api" -ge 29 ]; then
+    for _ in 1 2 3 4 5; do at=$(tell "--es find '$1'" | sed -n 's/.*found \([0-9]* [0-9]*\)$/\1/p'); [ -n "$at" ] && break; done
   else
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     at=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F "\"$1\"" | head -1 | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' | awk 'NF==4 {print int(($1+$3)/2), int(($2+$4)/2)}')

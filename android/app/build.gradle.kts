@@ -14,6 +14,18 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+    // Only GitHub's release job (and its rehearsal with a throwaway key) signs the app; see android.yml.
+    val keyFile = System.getenv("AFTERGLOW_KEY_FILE")
+    if (keyFile != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keyFile)
+            storeType = "pkcs12"
+            storePassword = System.getenv("AFTERGLOW_KEY_PASSWORD")
+            keyAlias = "afterglow"
+            keyPassword = storePassword
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
