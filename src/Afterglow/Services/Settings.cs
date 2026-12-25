@@ -166,7 +166,7 @@ public sealed class Settings
     }
 }
 
-/// <summary>"Start with Windows", through the current user's Run key (no admin rights).</summary>
+/// <summary>"Start with Windows", through the current user's Run key (no admin rights), or Windows' own switch for Store apps.</summary>
 public static class AutoStart
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "Afterglow";
@@ -174,9 +174,10 @@ public static class AutoStart
 
     public static bool Enabled
     {
-        get { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Name) is string; }
+        get { if (StoreApp.Installed) return StoreApp.StartsWithWindows; using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Name) is string; }
         set
         {
+            if (StoreApp.Installed) { StoreApp.StartsWithWindows = value; return; }
             using var k = Registry.CurrentUser.CreateSubKey(RunKey);
             if (value) k.SetValue(Name, Command); else k.DeleteValue(Name, false);
         }
@@ -185,6 +186,7 @@ public static class AutoStart
     /// <summary>Follows the .exe if it was moved since the option was switched on.</summary>
     public static void Repair()
     {
+        if (StoreApp.Installed) return;
         try { if (Enabled) Enabled = true; } catch (Exception ex) { Log.Write("Startup", ex); }
     }
 }

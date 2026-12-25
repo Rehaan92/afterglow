@@ -26,6 +26,7 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- menu [DIR]     every choice of the tray menu
 //   dotnet run --project tests/Afterglow.Checks -- fonts [DIR]    every font, small and large, in every style
 //   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
+//   Afterglow.Checks store FILE                              inside the Store package only: its folder, start-up switch and media access
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
 static class Program
@@ -55,6 +56,7 @@ static class Program
             case "icons": Run(() => Styles.IconsAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "controls": Run(() => SideControls.WindowAsync(Check)); break;
             case "panel": Run(() => PanelChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "store": Run(() => StoreChecks.RunAsync(Check)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "displays": Run(() => ScreenChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "desktop": Run(() => DesktopChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;

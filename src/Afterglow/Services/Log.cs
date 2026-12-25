@@ -5,7 +5,7 @@ namespace Afterglow.Services;
 public static class Log
 {
     static readonly object Gate = new();
-    public static string DataFolder { get; } = Path.Combine(
+    public static string DataFolder { get; } = StoreApp.Installed ? StoreApp.Folder : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Afterglow");
 
     public static void Write(string where, Exception ex) => Write($"{where}: {ex}");

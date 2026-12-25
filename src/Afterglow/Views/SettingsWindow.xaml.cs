@@ -152,7 +152,7 @@ public partial class SettingsWindow : Window
         {
             Log.Write("Startup", ex);
             Load();
-            MessageBox.Show(this, "This change was blocked, most likely by your security software. Allow Afterglow there and try again, or press Win+R, type shell:startup and put a shortcut to Afterglow in the folder that opens.", "Afterglow");
+            MessageBox.Show(this, StoreApp.Installed ? "Windows has this switched off. Open Windows Settings, choose Apps, then Startup, and switch on Afterglow." : "This change was blocked, most likely by your security software. Allow Afterglow there and try again, or press Win+R, type shell:startup and put a shortcut to Afterglow in the folder that opens.", "Afterglow");
         }
     }
 

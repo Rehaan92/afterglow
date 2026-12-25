@@ -98,7 +98,7 @@ public partial class App : Application
         if (!demo) AutoStart.Repair();
         _ = _media.StartAsync();
         ShowDesktop();
-        if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray")) ShowView();
+        if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray") && !StoreApp.OpenedAtSignIn) ShowView();
         if (Has("--settings")) ShowSettings();
     }
 

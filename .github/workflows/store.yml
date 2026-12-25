@@ -1,0 +1,28 @@
+# Makes and tries the package for the Microsoft Store. It is not published: it waits under the run's artifacts.
+name: Microsoft Store
+on:
+  push:
+    branches: [store]
+    tags: ['store-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Make the package
+        shell: powershell
+        run: |
+          try { ./tools/make-msix.ps1 } catch { "::error title=Store package::$_"; exit 1 }
+      - name: Try it
+        shell: powershell
+        run: |
+          try { ./tools/test-msix.ps1 } catch { "::error title=Store package::$_ $($_.InvocationInfo.PositionMessage -replace '\r?\n', '%0A')"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: Afterglow for the Microsoft Store, path: dist/store/Afterglow.msix }
