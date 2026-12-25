@@ -56,7 +56,7 @@ if [ "$api" -ge 29 ]; then
   adb logcat -c; tap "Play"
   check "play reaches the music app" "$(until_has "playing=true")"
   adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 3; shot 8-landscape
-  r=$(tell "--ez report true"); check "turning the phone keeps the song" "$(has "$r" "title=Made Up Song playing=true")"
+  check "turning the phone keeps the song" "$(until_has "title=Made Up Song playing=true")"
   tap "Lyrics"; sleep 1; shot 9-landscape-lyrics
   adb shell input keyevent BACK; adb shell settings put system user_rotation 0; sleep 3
   tap "Options"; shot 10-options; adb shell input keyevent BACK; sleep 1
