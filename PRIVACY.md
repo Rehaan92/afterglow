@@ -23,8 +23,8 @@ The built-in demo songs are not looked up, so the demo sends nothing. The maker 
 - **Your settings**, including the timing corrections you make for a song. These are stored with the song's title and artist.
 - **Lyrics that were found**, so that a song is not looked up again each time.
 
-On Android, both are removed when you uninstall the app or clear its storage. On Windows, they are in the folder
-`%LOCALAPPDATA%\Afterglow`, which you can delete at any time.
+On Android, both are removed when you uninstall the app or clear its storage. The same goes for the Microsoft Store version when
+you uninstall it. The version from GitHub keeps them in the folder `%LOCALAPPDATA%\Afterglow`, which you can delete at any time.
 
 ## What Afterglow uses on your device
 

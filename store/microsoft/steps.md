@@ -1,0 +1,113 @@
+# Putting Afterglow in the Microsoft Store
+
+Everything to copy is in the grey boxes. The pictures are in this folder. Microsoft changes these pages often, so a button may have a
+slightly different name.
+
+## 1. Make your developer account
+
+1. Go to https://storedeveloper.microsoft.com and choose **Get started**, then an **individual** account. It is free.
+2. Sign in with your personal Microsoft account, not one from a school or a job.
+3. Fill in your details. Microsoft checks who you are with a government ID and a selfie.
+
+If you aren't an adult, ask a parent before you start. They can make the account in their own name.
+
+## 2. Reserve the name
+
+1. In Partner Center choose **Apps and games > New product > MSIX or PWA app**.
+2. Try the name `Afterglow`. If someone has it, try `Afterglow Lyrics`, then `Afterglow: Music Light`.
+3. Open **Product management > Product identity** and send me these three lines. They aren't secret:
+   - Package/Identity/Name
+   - Package/Identity/Publisher (starts with `CN=`)
+   - Package/Properties/PublisherDisplayName
+4. Tell me the name you reserved as well.
+
+I put them into the package, because Microsoft refuses a package with other names. Then you get the file `Afterglow.msix`.
+
+## 3. Fill in the submission
+
+**Pricing and availability:** all markets, free.
+
+**Properties**
+
+| Question | Answer |
+| --- | --- |
+| Category | Music |
+| Does it access, collect or send personal information? | Yes. The title, artist, album and length of the song go to a lyrics service. |
+| Privacy policy | `https://github.com/Rehaan92/afterglow/blob/main/PRIVACY.md` |
+| Website | `https://github.com/Rehaan92/afterglow` |
+| Support | `https://github.com/Rehaan92/afterglow/issues` |
+
+**Age ratings:** answer the questions truthfully. Afterglow shows the lyrics of whatever song someone plays, and some lyrics contain
+strong language. Say so if a question asks about it.
+
+**Packages:** upload `Afterglow.msix`. Leave only **Windows 10/11 Desktop** ticked.
+
+**Store listing > English (United States)**
+
+Description:
+
+```text
+Afterglow turns the song you are playing into light and lyrics.
+
+Play music in the app you already use. A soft light runs around the edges of your screen in the colours of the album, and moves with the bass. Open the full-screen view, and the lyrics appear in time with the song.
+
+FOUR LYRICS STYLES
+• Focus: a few big words at a time
+• Fisheye: three curved words that roll past
+• Chat: lines arrive like messages
+• Constellation: words joined by stars
+
+LIGHT AROUND YOUR SCREEN
+• Colours from the album cover, or your own
+• Several kinds of movement, from still to liquid
+• Clicks go straight through it, so it stays out of your way
+
+MORE
+• A cover page while the music is paused
+• Lyrics over your desktop while you work
+• More than one display, each with its own view
+• Emojis and icons beside words, six fonts, and any text size
+• Everything a right-click away in the tray, next to the clock
+
+GOOD TO KNOW
+• Afterglow does not play or contain music. It follows music apps and websites that show the current song in Windows.
+• Lyrics come from LRCLIB, a free community database. Not every song has lyrics there, and word timing is estimated from the timing of each line.
+• No account and no ads. To find lyrics, the title, artist, album and length of the song are sent to lrclib.net. Nothing else leaves your PC.
+• Afterglow is open source.
+```
+
+What's new in this version: leave it empty for the first one.
+
+| Picture | File |
+| --- | --- |
+| Screenshots | `screen-1.png` to `screen-5.png` |
+| 1:1 app tile icon | `tile.png` |
+
+Search terms: `lyrics`, `music`, `synced lyrics`, `edge light`, `album art`, `ambient`, `now playing`
+
+**Submission options.** Microsoft asks why the app needs the restricted capability `runFullTrust`:
+
+```text
+Afterglow is a desktop app made with WPF and packaged as MSIX. It needs runFullTrust because it draws a click-through light over the desktop, has an icon in the notification area, registers keyboard shortcuts, and measures the level of the sound output so that the light can follow the music. Sound is not recorded, stored or sent. The app does not need administrator rights.
+```
+
+Notes for certification:
+
+```text
+No account is needed. To test:
+1. Play any song in a music app or on a music website that shows media controls in Windows.
+2. Open Afterglow. The full-screen view opens with the song's cover, and the edges of the screen light up in its colours.
+3. The cover turns into the lyrics while the song plays. Ctrl+Alt+S changes the lyrics style. Esc closes the view.
+4. Afterglow stays in the notification area next to the clock. Right-click its icon for every option, or to quit.
+Lyrics come from lrclib.net and exist for most well-known songs.
+```
+
+## 4. Send it in
+
+Choose **Submit for certification**. Microsoft tests it and sends you an email. If they refuse something, send me their message without
+your personal details, and I'll fix it.
+
+## Good to know
+
+- The Store version and the .exe from GitHub are two separate copies, each with its own settings. Use one of them.
+- To send an update, I raise the version number and you upload the new file. Everyone gets it by itself.
