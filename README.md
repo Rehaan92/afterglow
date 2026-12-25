@@ -68,6 +68,10 @@ lyrics styles, the cover page or the desktop features of the Windows version.
    If Android calls it a restricted setting, the first screen of the app explains what to do.
 3. Play a song in any music app and return to Afterglow.
 
+**"App blocked to protect your device":** in some countries, such as India, Brazil and Thailand, Google Play Protect blocks every app from
+outside the Play Store that can ask for notification access, whatever it does with it. Afterglow can't be installed from here on such a
+phone. A Play Store version is planned. Please leave Play Protect switched on.
+
 ## Mac
 
 The Mac app has the edge light, the cover and full-screen lyrics in one style. It follows the Spotify and Apple Music apps, but not music
