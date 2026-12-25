@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main, android]
-    tags: ['android-v*']
+    tags: ['android-v*', 'play-v*']
     paths: ['android/**', '.github/workflows/android.yml']
   pull_request:
     paths: ['android/**', '.github/workflows/android.yml']
@@ -12,6 +12,18 @@ permissions:
   contents: read
 
 jobs:
+  # Says within a minute whether the app can be signed, before the long tests.
+  key:
+    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          AFTERGLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash android/check-key.sh "$RUNNER_TEMP/afterglow.p12"
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -32,7 +44,9 @@ jobs:
           set -o pipefail
           pwsh ./make-key.ps1 -Folder "$RUNNER_TEMP/key" -NoGitHub
           export AFTERGLOW_KEY_FILE="$RUNNER_TEMP/key/afterglow.p12" AFTERGLOW_KEY_PASSWORD="$(cat "$RUNNER_TEMP/key/password.txt")"
-          gradle --no-daemon assembleRelease
+          gradle --no-daemon assembleRelease bundleRelease
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tee out/bundle.txt; ls -l app/build/outputs/bundle/release >> out/bundle.txt
+          rm app/build/outputs/bundle/release/app-release.aab
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee out/signing.txt
           rm app/build/outputs/apk/release/app-release.apk
       - name: Collect
@@ -52,7 +66,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix: { api: [26, 29, 35] }
+      matrix: { api: [26, 29, 35, 36] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -76,7 +90,7 @@ jobs:
   # Pushing a tag such as android-v1.0.0 signs the app and publishes it.
   release:
     if: startsWith(github.ref, 'refs/tags/android-v')
-    needs: [build, phone]
+    needs: [key, build, phone]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: write }
@@ -92,9 +106,8 @@ jobs:
           KEY: ${{ secrets.ANDROID_KEY }}
           AFTERGLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          [ -n "$KEY" ] || { echo "Run android/make-key.ps1 first and add both secrets."; exit 1; }
           export AFTERGLOW_KEY_FILE="$RUNNER_TEMP/afterglow.p12"
-          echo "$KEY" | base64 -d > "$AFTERGLOW_KEY_FILE"
+          bash check-key.sh "$AFTERGLOW_KEY_FILE"
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk ../Afterglow.apk
       - name: Publish
@@ -102,3 +115,44 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # Not marked as latest, so the Windows download link keeps pointing to the .exe.
         run: gh release create "${{ github.ref_name }}" Afterglow.apk --latest=false --title "Afterglow for Android ${GITHUB_REF_NAME#android-v}" --notes-file android/release-notes.md
+
+  # Pushing a tag such as play-v1.0.1 makes the signed file for Google Play. It is not published: it waits under the run's artifacts.
+  play:
+    if: startsWith(github.ref, 'refs/tags/play-v')
+    needs: [key, build, phone]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - name: Sign
+        working-directory: android
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          AFTERGLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export AFTERGLOW_KEY_FILE="$RUNNER_TEMP/afterglow.p12"
+          bash check-key.sh "$AFTERGLOW_KEY_FILE"
+          gradle --no-daemon bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab ../Afterglow.aab
+      - uses: actions/upload-artifact@v4
+        with: { name: Afterglow for Google Play, path: Afterglow.aab }
+
+  # Temporary: puts test results on a side branch while the app is being changed.
+  results:
+    if: always() && github.ref == 'refs/heads/android'
+    needs: [build, phone]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: results }
+      - run: |
+          rm -f results/build/*.apk
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan android-results; git rm -rfq --cached .; git add -f results
+          git commit -qm "Results for ${{ github.sha }}"; git push -qf origin android-results

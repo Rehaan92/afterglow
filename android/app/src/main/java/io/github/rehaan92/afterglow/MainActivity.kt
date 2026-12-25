@@ -32,6 +32,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import java.util.Locale
 
 /** One screen with three faces: first-time setup, the player, and the lyrics view. */
@@ -105,10 +107,24 @@ class MainActivity : Activity() {
         if (!isChangingConfigurations) Player.stop()
     }
 
+    /** Leaves the lyrics, then the demo. */
+    private fun goBack() = if (lyricsOpen) openLyrics(false) else Player.endDemo()
+    private val hasBack get() = lyricsOpen || Player.demo >= 0
+
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (lyricsOpen) openLyrics(false) else if (Player.demo >= 0) Player.endDemo() else super.onBackPressed()
+    override fun onBackPressed() { if (hasBack) goBack() else super.onBackPressed() }       // up to Android 12
+
+    // From Android 13 the app says beforehand whether it wants Back, so that the phone can show where the gesture leads.
+    private var backWatched = false
+    private val backCallback: Any? = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { goBack() } else null
+
+    private fun watchBack() {
+        if (Build.VERSION.SDK_INT < 33 || backWatched == hasBack) return
+        backWatched = hasBack
+        val callback = backCallback as OnBackInvokedCallback
+        if (backWatched) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+        else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
     }
 
     // What is on screen
@@ -119,6 +135,7 @@ class MainActivity : Activity() {
         setup.visibility = if (ready) View.GONE else View.VISIBLE
         player.visibility = if (ready && !lyricsOpen) View.VISIBLE else View.GONE
         if (!ready && lyricsOpen) openLyrics(false)
+        watchBack()
         title.text = song?.title ?: "Nothing playing"
         artist.text = song?.artist ?: "Play a song in any music app"
         if (Player.art !== shownArt || cover.drawable == null) {
@@ -182,8 +199,10 @@ class MainActivity : Activity() {
             addView(text("Afterglow", 32f, bold = true))
             addView(text("Your music as light and lyrics", 17f, 0xCCFFFFFF.toInt()), gap(6))
             addView(text("To see which song is playing, Afterglow needs what Android calls notification access. It is only used for the song: Afterglow doesn't read your notifications.", 16f, 0xCCFFFFFF.toInt()), gap(28))
+            addView(text("To find the lyrics, Afterglow sends the song's title, artist, album and length to lrclib.net. Nothing else leaves your phone.", 16f, 0xCCFFFFFF.toInt()), gap(14))
             addView(pill("Turn on access", main = true) { openAccessSettings() }, gap(24))
             addView(pill("Try the demo first") { Player.playDemo() }, gap(12))
+            addView(pill("Privacy policy") { open(privacyPolicy) }, gap(12))
             if (Build.VERSION.SDK_INT >= 33) {
                 addView(text("If Android says this is a restricted setting, open App info, tap the three dots at the top, choose \u201CAllow restricted settings\u201D, then try again.", 14f, 0xB3FFFFFF.toInt()), gap(32))
                 addView(pill("Open App info") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }, gap(12))
@@ -294,9 +313,12 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Afterglow $version")
             .setMessage("Free and open source under the MIT licence.\n\nTo find lyrics, Afterglow sends the song's title, artist, album and length to lrclib.net. Nothing else leaves your phone.")
             .setPositiveButton("Close", null)
+            .setNegativeButton("Privacy policy") { _, _ -> open(privacyPolicy) }
             .setNeutralButton("Project page") { _, _ -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Rehaan92/afterglow"))) }
             .show()
     }
+
+    private val privacyPolicy get() = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Rehaan92/afterglow/blob/main/PRIVACY.md"))
 
     private fun openAccessSettings() {
         val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
