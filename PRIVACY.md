@@ -1,0 +1,52 @@
+# Afterglow privacy policy
+
+Applies to Afterglow for Windows and Afterglow for Android, made by Rehaan92. Last changed on 25 December 2026.
+
+**In short:** Afterglow has no account, no ads and no tracking. To find lyrics, it sends the details of the song that is
+playing to a public lyrics service. Everything else stays on your device.
+
+## What leaves your device
+
+When a song plays, Afterglow asks [LRCLIB](https://lrclib.net), a free public lyrics database, for its lyrics. The request is
+sent over an encrypted connection and contains:
+
+- the song's title, artist and album
+- the song's length
+
+It contains no name, account, or device identifier. Like any website, LRCLIB can see the internet address (IP address) that the
+request comes from. LRCLIB is run by other people, not by the maker of Afterglow, and what it keeps is up to them.
+
+The built-in demo songs are not looked up, so the demo sends nothing. The maker of Afterglow receives no data from the app.
+
+## What stays on your device
+
+- **Your settings**, including the timing corrections you make for a song. These are stored with the song's title and artist.
+- **Lyrics that were found**, so that a song is not looked up again each time.
+
+On Android, both are removed when you uninstall the app or clear its storage. On Windows, they are in the folder
+`%LOCALAPPDATA%\Afterglow`, which you can delete at any time.
+
+## What Afterglow uses on your device
+
+- **Android, notification access.** This is the permission Android requires before an app may see which song is playing and
+  control it. Afterglow uses it only for that. It does not read, store or send your notifications. You can turn it off at any time
+  in Android's settings.
+- **Windows, media controls.** Afterglow reads the current song from Windows and can play, pause, skip and change the volume
+  when you ask it to.
+- **Windows, sound output.** Afterglow measures how loud and how deep the sound from your speakers is, so that the light can
+  move with the music. The sound is not recorded, stored or sent, and the microphone is not used.
+- **Album covers** are used on the device to pick the colours of the light. They are not sent anywhere.
+
+## Children
+
+Afterglow does not knowingly collect personal information from anyone, including children.
+
+## Changes
+
+If this policy changes, the new version will be on this page, with its date at the top. Earlier versions stay visible in the
+history of the page.
+
+## Contact
+
+Questions about privacy? Open an issue at https://github.com/Rehaan92/afterglow/issues. Issues are public, so please leave
+private details out.
