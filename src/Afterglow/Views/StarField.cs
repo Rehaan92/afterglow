@@ -13,7 +13,7 @@ namespace Afterglow.Views;
 /// </summary>
 sealed class StarField : LyricScene
 {
-    const double ShrinkTime = 0.55, FadeTime = 0.8, EnterTime = 0.38, LineTime = 0.45, Stay = 0.8, ClearTime = 1.5;
+    const double ShrinkTime = 0.50, FadeTime = 0.8, EnterTime = 0.38, LineTime = 0.45, Stay = 0.8, ClearTime = 1.5;
 
     readonly StarPlan _plan;
     readonly int _from, _to;
@@ -47,6 +47,9 @@ sealed class StarField : LyricScene
     }
 
     /// <summary>When the last word has been up long enough and has faded.</summary>
+    internal override double ExitTime => 0.75;
+    internal override bool Lifts => false;
+
     public static double EndOf(StarPlan plan, int index) => plan[plan.SectionOf(index).To - 1].End + Stay + ClearTime;
 
     internal override IEnumerable<(int Index, Rect Where, double Opacity)> Shown => _nodes.Where(n => n.Value.Shown > 0.01).Select(n =>
@@ -81,8 +84,8 @@ sealed class StarField : LyricScene
         double age = t - s.Word.Start;
         if (age <= 0) { n.Shown = 0; n.Box.Visibility = Visibility.Hidden; return; }
 
-        // Small before the fourth word after it arrives, which is what the plan counts on
-        double shrink = Smooth((t - Start(i + 1)) / Math.Min(ShrinkTime, Math.Max(0.05, Start(i + 4) - Start(i + 1))));
+        // Tiny before the second word after it arrives, which is what the plan counts on
+        double shrink = Smooth((t - Start(i + 1)) / Math.Min(ShrinkTime, Math.Max(0.05, Start(i + 1 + StarPlan.StillBig) - Start(i + 1))));
         double fade = 1;
         if (s.FadesAt < _to)
         {
@@ -115,7 +118,7 @@ sealed class StarField : LyricScene
         double turn = n.HasEmoji ? 0 : 0.12 * Math.Sin(t * 0.7 + phase);
         double k = pop * twinkle, c = Math.Cos(turn) * k, d = Math.Sin(turn) * k;
         // Small words keep a slightly larger star, or it would be lost.
-        double keep = 1 + 0.35 * shrink;
+        double keep = 1 + 0.75 * shrink;
         n.LightPlace.Matrix = new Matrix(c * keep, d * keep, -d * keep, c * keep, 0, 0);
         n.Light.Opacity = n.HasEmoji ? 1 : Math.Clamp(0.82 + 0.18 * Math.Sin(t * 2.7 + phase * 5), 0, 1);
     }

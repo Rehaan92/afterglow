@@ -10,11 +10,12 @@ public sealed class StarPlan
 {
     /// <summary>Words that stay on the map, and how small they get.</summary>
     public const int Keep = 10;
-    public const double Small = 0.46;
-    /// <summary>A pause this long clears the map.</summary>
-    public const double SectionGap = 4;
-    /// <summary>Words that may still be shrinking when a new one arrives, in a very fast song.</summary>
-    const int StillBig = 3;
+    public const double Small = 0.25;
+    /// <summary>A pause this long clears the map, and so does a new line once this many words are on it.</summary>
+    public const double SectionGap = 2.6;
+    public const int SectionWords = 24;
+    /// <summary>Words that may still be shrinking when a new one arrives.</summary>
+    public const int StillBig = 1;
 
     public sealed record Star(TimedWord Word, int Index, int Section, Point At, double Size, Rect Big, bool First)
     {
@@ -40,8 +41,9 @@ public sealed class StarPlan
         _words = lyrics.Phrases.SelectMany(p => p.Words).ToList();
         (_area, _taken, _size, _width, _margin) = (area, taken, size, width, size * 0.10);
         int from = 0;
+        var lines = lyrics.Lines.Select(l => l.Words[0].Start).ToHashSet();
         for (int i = 1; i <= _words.Count; i++)
-            if (i == _words.Count || _words[i].Start - _words[i - 1].End > SectionGap) { _sections.Add((from, i)); from = i; }
+            if (i == _words.Count || _words[i].Start - _words[i - 1].End > SectionGap || i - from >= SectionWords && lines.Contains(_words[i].Start)) { _sections.Add((from, i)); from = i; }
     }
 
     public int Count => _words.Count;
@@ -100,12 +102,13 @@ public sealed class StarPlan
         {
             Point at;
             double angle = heading;
-            if (last is null) at = new(_area.X + _area.Width * (0.22 + 0.3 * random.NextDouble()), _area.Y + _area.Height * (0.3 + 0.4 * random.NextDouble()));
+            // Every map begins in the middle; the first try is exactly there.
+            if (last is null) at = new(_area.X + (_area.Width - w) / 2 + size * 0.5 + (random.NextDouble() - 0.5) * n * 0.01 * _area.Width, _area.Y + _area.Height * (0.56 + (random.NextDouble() - 0.5) * n * 0.008));
             else if (attempt >= 3) at = new(_area.X + _area.Width * random.NextDouble(), _area.Y + _area.Height * random.NextDouble());
             else
             {
                 angle = heading + (random.NextDouble() - 0.5) * Math.PI * 2;
-                double reach = _size * (1.5 + (2.6 + attempt * 1.4) * random.NextDouble());
+                double reach = _size * (1.1 + (1.9 + attempt * 1.4) * random.NextDouble());
                 at = last.At + new Vector(Math.Cos(angle) * reach * 1.5, Math.Sin(angle) * reach);
             }
             // The star is half a letter in from the left edge of its box.
@@ -125,10 +128,10 @@ public sealed class StarPlan
                 if (j > 0 && j < k && !other.First && Crosses(stars[j - 1].At, other.At, box)) crossing++;
             }
             if (blocked > 0 && !evict) continue;
-            double score = blocked * 1000 + crossing * 1.2;
+            double score = blocked * 1000 + crossing * 1.2 + (last is null ? n * 0.01 : 0);
             if (last is not null)
             {
-                double far = (at - last.At).Length / (_size * 3.4);
+                double far = (at - last.At).Length / (_size * 2.4);
                 score += Math.Abs(far - 1) + (attempt >= 3 ? far : 0);
                 // Gentle turns, and a slight pull to the middle so that the map doesn't get stuck in a corner
                 score += 0.35 * (1 - Math.Cos(angle - heading));

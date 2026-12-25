@@ -16,6 +16,8 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- cover     the cover page with pauses, skips and missing lyrics, off screen
 //   dotnet run --project tests/Afterglow.Checks -- stars     the constellation on the real window: nothing may ever overlap
 //   dotnet run --project tests/Afterglow.Checks -- fisheye [DIR]  the bent words with fast, long and foreign songs on four screens
+//   dotnet run --project tests/Afterglow.Checks -- chat [DIR]     the message bubbles, map cards and typing dots, likewise
+//   dotnet run --project tests/Afterglow.Checks -- icons [DIR]    every matching icon on one sheet
 //   dotnet run --project tests/Afterglow.Checks -- controls  the side buttons, volume and background picture, off screen
 //   dotnet run --project tests/Afterglow.Checks -- panel     the quick light panel, off screen
 //   dotnet run --project tests/Afterglow.Checks -- screens   awkward words on screens of all shapes, over bright and dark covers
@@ -45,6 +47,8 @@ static class Program
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
             case "screens": Run(() => Stars.ScreensAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "fisheye": Run(() => Styles.FisheyeAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;
+            case "chat": Run(() => Styles.ChatAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;
+            case "icons": Run(() => Styles.IconsAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "controls": Run(() => SideControls.WindowAsync(Check)); break;
             case "panel": Run(() => PanelChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;

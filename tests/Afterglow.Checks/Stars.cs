@@ -22,7 +22,7 @@ static class Stars
                 double u = Math.Max(0.4, Math.Min(h / 1080, w / 1700));
                 var area = new Rect(w * 0.03, h * 0.04, w * 0.94, h * 0.92);
                 Rect[] taken = [new(w / 2 - 330 * u, 0, 660 * u, 260 * u), new(0, h / 2 - 170, 130, 340), new(w / 2 - 260, h - 110, 520, 110)];
-                var plan = new StarPlan(LyricsTimeline.FromLrc(lrc, 400)!, area, taken, 120 * u, s => 0.34 + s.Length * 0.58);
+                var plan = new StarPlan(LyricsTimeline.FromLrc(lrc, 400)!, area, taken, 190 * u, s => 0.34 + s.Length * 0.58);
                 int overlaps = 0, outside = 0, kept = 0, early = 0;
                 double far = 0, total = 0;
                 for (int i = 0; i < plan.Count; i++)
@@ -35,7 +35,7 @@ static class Stars
                         var o = plan.At(j);
                         if (o.FadesAt <= i) { early++; continue; }
                         seen++;
-                        if (s.Big.IntersectsWith(i - j <= 3 ? o.Big : o.Little)) overlaps++;
+                        if (s.Big.IntersectsWith(i - j <= StarPlan.StillBig ? o.Big : o.Little)) overlaps++;
                         for (int k = j + 1; k < i; k++) if (plan.At(k).FadesAt > i && plan.At(k).Little.IntersectsWith(o.Little)) overlaps++;
                     }
                     if (i - plan.SectionOf(i).From >= StarPlan.Keep && seen >= 8) kept++;

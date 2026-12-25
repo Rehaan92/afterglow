@@ -26,6 +26,10 @@ abstract class LyricScene : Canvas
 {
     public abstract void Update(in Moment m);
 
+    /// <summary>Seconds it takes to fade when the next scene has come, and whether it rises meanwhile.</summary>
+    internal virtual double ExitTime => 0.28;
+    internal virtual bool Lifts => true;
+
     protected static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
     protected static double Mix(double a, double b, double p) => a + (b - a) * p;
 

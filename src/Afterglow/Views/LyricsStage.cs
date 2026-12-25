@@ -12,14 +12,14 @@ sealed class LyricsStage : Canvas
     /// <summary>Words start moving slightly early so they have arrived when they are sung.</summary>
     public const double Lead = 0.10;
     /// <summary>Gaps longer than this show the song title (intro) or a resting note.</summary>
-    const double LongGap = 4, ExitTime = 0.28;
+    const double LongGap = 4;
 
     /// <summary>What is on the stage: nothing, a phrase (Index), a sky of stars or a wheel (first word), a conversation, the title card or the resting note.</summary>
     readonly record struct Scene(char Kind, int Index);
     static readonly Scene Empty = new(' ', 0), Title_ = new('T', 0), Rest = new('R', 0);
 
     LyricScene? _current, _leaving;
-    double _leaveStart, _colorTime;
+    double _leaveStart, _leavingFrom, _colorTime;
     Color _color;
     Scene _scene;
     LyricsTimeline? _lyrics;
@@ -27,6 +27,7 @@ sealed class LyricsStage : Canvas
     LyricsStyle _style;
     StarPlan? _plan;
     WheelPlan? _wheel;
+    ChatPlan? _chat;
     StageLayout? _layout;
 
     /// <summary>Asked for again after every Reset.</summary>
@@ -42,14 +43,14 @@ sealed class LyricsStage : Canvas
 
     public void SetLyrics(LyricsTimeline? lyrics)
     {
-        (_lyrics, _plan, _wheel) = (lyrics, null, null);
+        (_lyrics, _plan, _wheel, _chat) = (lyrics, null, null, null);
         Swap(Empty);
     }
 
     /// <summary>Plans everything again for another size, font or style.</summary>
     public void Reset()
     {
-        (_layout, _plan, _wheel) = (null, null, null);
+        (_layout, _plan, _wheel, _chat) = (null, null, null, null);
         _scene = new Scene('?', 0);
     }
 
@@ -73,7 +74,7 @@ sealed class LyricsStage : Canvas
         var next = Choose(t, open);
         if (next != _scene) Swap(next);
         // The time since the last swap drives the fade-out, so finish it at once if nothing will redraw.
-        AnimateLeaving(drawing ? (now - _leaveStart) / ExitTime : 1);
+        AnimateLeaving(drawing ? (now - _leaveStart) / (_leaving?.ExitTime ?? 1) : 1);
 
         // A new colour means redrawing the letters, so take a dozen steps per fade rather than sixty.
         var pair = colors.Current;
@@ -96,6 +97,10 @@ sealed class LyricsStage : Canvas
                 int chunk = _wheel.IndexAt(t);
                 if (chunk >= 0 && t < FisheyeScene.EndOf(_wheel, chunk)) return new Scene('F', _wheel.SectionOf(chunk).From);
                 break;
+            case LyricsStyle.Chat:
+                _chat ??= new ChatPlan(_lyrics, Bare ? "" : _track.Title, Bare ? "" : _track.Artist);
+                if (t < ChatScene.EndOf(_chat)) return new Scene('C', 0);
+                break;
             default:
                 if (_lyrics.Find(t) is >= 0 and int i) return new Scene('P', i);
                 break;
@@ -117,13 +122,14 @@ sealed class LyricsStage : Canvas
         var l = _layout!;
         double edge = 34 * l.Unit, drift = StarField.DriftLimit * l.Unit + 2;
         return new StarPlan(_lyrics!, new Rect(edge, edge, l.Width - edge * 2, l.Height - edge * 2), [.. l.Taken.Select(r => Rect.Inflate(r, drift, drift))],
-            122 * l.Unit * l.TextSize, s => WordArt.Measure(l.Face, s));
+            190 * l.Unit * l.TextSize, s => WordArt.Measure(l.Face, s));
     }
 
     void Swap(Scene next)
     {
         if (_leaving is not null) Children.Remove(_leaving);
         _leaving = _current;
+        _leavingFrom = _leaving?.Opacity ?? 1;
         _leaveStart = MediaSource.Now();
         _scene = next;
         _current = _layout is null || _layout.Width <= 0 ? null : next.Kind switch
@@ -131,6 +137,7 @@ sealed class LyricsStage : Canvas
             'P' => new FocusScene(_layout, _lyrics!.Phrases[next.Index]),
             'S' => new StarField(_plan!, next.Index, _layout),
             'F' => new FisheyeScene(_wheel!, next.Index, _layout),
+            'C' => new ChatScene(_chat!, _layout),
             'T' => new CardScene(_layout, _track?.Title ?? "Nothing playing", _track?.Artist ?? ""),
             'R' => new CardScene(_layout, null, ""),
             _ => null,
@@ -147,7 +154,7 @@ sealed class LyricsStage : Canvas
             _leaving = null;
             return;
         }
-        _leaving.Opacity = 1 - p;
-        _leaving.RenderTransform = new TranslateTransform(0, -p * p * 60 * (_layout?.Unit ?? 1));
+        _leaving.Opacity = _leavingFrom * (1 - p);
+        if (_leaving.Lifts) _leaving.RenderTransform = new TranslateTransform(0, -p * p * 60 * (_layout?.Unit ?? 1));
     }
 }

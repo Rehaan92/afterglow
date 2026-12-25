@@ -76,6 +76,14 @@ public static class EmojiArt
         double edge = Pixels * 0.05, side = Pixels - edge * 2, fit = side / Math.Max(source.Width, source.Height);
         var box = new Rect((Pixels - source.Width * fit) / 2, (Pixels - source.Height * fit) / 2, source.Width * fit, source.Height * fit);
         var plain = Render(dc => dc.DrawImage(source, box));
+        // The font leaves an empty border around every emoji, so look where it really is and fill the picture with that.
+        var ink = Ink(plain);
+        if (ink.Width > 0 && Math.Max(ink.Width, ink.Height) < side * 0.98)
+        {
+            double k = side / Math.Max(ink.Width, ink.Height);
+            box = new Rect((box.X - ink.X - ink.Width / 2) * k + Pixels / 2.0, (box.Y - ink.Y - ink.Height / 2) * k + Pixels / 2.0, box.Width * k, box.Height * k);
+            plain = Render(dc => dc.DrawImage(source, box));
+        }
 
         // Black hearts and grey notes would vanish on a dark screen, so dark emojis get a light rim.
         var px = new byte[Pixels * Pixels * 4];
@@ -95,6 +103,17 @@ public static class EmojiArt
             dc.DrawImage(plain, new Rect(0, 0, Pixels, Pixels));
         });
         return rim;
+    }
+
+    static Rect Ink(BitmapSource picture)
+    {
+        var px = new byte[Pixels * Pixels * 4];
+        picture.CopyPixels(px, Pixels * 4, 0);
+        int l = Pixels, t = Pixels, r = -1, b = -1;
+        for (int y = 0; y < Pixels; y++)
+            for (int x = 0; x < Pixels; x++)
+                if (px[(y * Pixels + x) * 4 + 3] > 20) { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
+        return r < 0 ? new Rect() : new Rect(l, t, r - l + 1, b - t + 1);
     }
 
     static RenderTargetBitmap Render(Action<DrawingContext> draw)

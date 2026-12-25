@@ -112,8 +112,87 @@ static class Styles
         }
     }
 
+    const string Journey = "[00:03.00]Driving down the highway with the windows open wide\n[00:06.00]Nothing in the mirror but the morning and the tide\n[00:09.00]Say my name\n[00:11.00]I was only seventeen when Paris felt like home\n[00:14.00]Every street was singing in a language of its own\n[00:17.00]Oh\n[00:18.00]And the river kept on rolling and the river kept on calling and the river never told us why the morning came so slowly to the shore\n[00:22.00]Take me home\n[00:24.00]\n[00:36.00]Under every satellite the city learns to glow\n[00:40.00]";
+
+    public static async Task ChatAsync(Action<string, bool, string> check, string? dir, int? only)
+    {
+        for (int n = 0; n < Screens.Length; n++)
+        {
+            if (only is not null && only != n) continue;
+            var (w, h, scale) = Screens[n];
+            var rig = await Open(new Settings { Style = LyricsStyle.Chat }, w, h, scale, n);
+            Rect screen = new(0, 0, rig.Root.ActualWidth, rig.Root.ActualHeight), clock = rig.Area("ClockPanel"), side = rig.Area("Side"), bar = rig.Area("Controls");
+            int bad = 0, seen = 0, overlaps = 0, most = 0;
+            string where = "";
+            foreach (var (name, lrc) in Songs.Append(("journey", Journey)))
+            {
+                await rig.Song(lrc);
+                for (double t = 0; t < 40; t += t < 23 ? 0.08 : 0.3)
+                {
+                    rig.At(t);
+                    if (rig.Window.Scene is not ChatScene f) continue;
+                    var shown = f.Shown.Where(s => s.Opacity > 0.05).OrderBy(s => s.Index).ToList();
+                    most = Math.Max(most, shown.Count);
+                    foreach (var (i, r, _) in shown)
+                    {
+                        seen++;
+                        if (!screen.Contains(r) || r.IntersectsWith(clock) || r.IntersectsWith(side) || r.IntersectsWith(bar)) { bad++; where = $"{name}: bubble {i} at {t:0.00} s, {r}"; }
+                    }
+                    for (int k = 1; k < shown.Count; k++) if (shown[k - 1].Where.Bottom > shown[k].Where.Top + 0.5 && Math.Min(shown[k].Opacity, shown[k - 1].Opacity) > 0.7) { overlaps++; where = $"{name}: {shown[k].Index} over {shown[k - 1].Index} at {t:0.00}"; }
+                }
+                if (dir is null) continue;
+                foreach (var (song, at) in new[] { ("demo", 1.6), ("demo", 9.6), ("demo", 25.0), ("journey", 6.8), ("journey", 12.6), ("journey", 21.0), ("journey", 30.0), ("foreign", 5.6), ("fast", 7.4), ("long", 5.6) })
+                    if (song == name && (n == 0 || name == "journey")) { rig.At(at); await rig.Shot(dir, $"chat-{w}-{name}-{at:0}", w > 3000 ? 0.3 : 0.5); }
+            }
+            check($"chat, {w}x{h}: bubbles stay clear of the edges, the clock and the controls", bad == 0 && seen > 1500, $"{seen} places, {bad} bad {where}");
+            check($"chat, {w}x{h}: bubbles never cover each other, about three at a time", overlaps == 0 && most is 3 or 4, $"up to {most}, {overlaps} overlaps {where}");
+            rig.Window.Close();
+        }
+    }
+
+    public static Task IconsAsync(Action<string, bool, string> check, string? dir)
+    {
+        var names = IconShapes.Names.ToList();
+        var v = new DrawingVisual();
+        const int columns = 12, cell = 96;
+        int off = 0;
+        using (var dc = v.RenderOpen())
+        {
+            dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, columns * cell, (names.Count + columns - 1) / columns * cell));
+            for (int i = 0; i < names.Count; i++)
+            {
+                var g = IconShapes.Get(names[i]);
+                if (g.Bounds.Left < -0.6 || g.Bounds.Top < -0.6 || g.Bounds.Right > 24.6 || g.Bounds.Bottom > 24.6 || Math.Max(g.Bounds.Width, g.Bounds.Height) < 17) { off++; Console.WriteLine($"       {names[i]}: {g.Bounds}"); }
+                dc.PushTransform(new MatrixTransform(3, 0, 0, 3, i % columns * cell + 12, i / columns * cell + 12));
+                dc.DrawGeometry(Brushes.LightSkyBlue, null, g);
+                dc.Pop();
+            }
+        }
+        check("every icon fits its square", off == 0, $"{names.Count} icons");
+        if (dir is not null)
+        {
+            var b = new RenderTargetBitmap(columns * cell, (names.Count + columns - 1) / columns * cell, 96, 96, PixelFormats.Pbgra32);
+            b.Render(v);
+            var enc = new PngBitmapEncoder { Frames = { BitmapFrame.Create(b) } };
+            using var f = File.Create(Path.Combine(dir, "icons.png"));
+            enc.Save(f);
+        }
+        return Task.CompletedTask;
+    }
+
     public static void Logic(Action<string, bool, string> check)
     {
+        var chat = new ChatPlan(LyricsTimeline.FromLrc(Journey, 45)!, "Long Way (feat. Nobody)", "The Checks");
+        var maps = chat.Bubbles.Where(b => b.Kind == BubbleKind.Map).ToList();
+        var said = chat.Bubbles.Where(b => b.Kind is BubbleKind.Line or BubbleKind.Map).ToList();
+        check("chat: title and featured artist first, before the singing", chat.Bubbles[0] is { Kind: BubbleKind.Title } && chat.Bubbles[1] is { Kind: BubbleKind.Artist } && chat.Bubbles[0].Words[0].Text == "Long Way" && chat.Bubbles[1].Words[0].Text.EndsWith("feat. Nobody") && chat.Bubbles[1].Start < 3, "");
+        check("chat: lines take turns left and right", said.Count == 9 && said.Zip(said.Skip(1)).All(z => z.First.Right != z.Second.Right), $"{said.Count} lines");
+        check("chat: a map card at most every six lines, with the place that was named", maps.Count == 1 && maps[0].Place is { Label: "Paris", Named: true }, string.Join(", ", maps.Select(m => m.Place!.Label)));
+        check("chat: typing dots only in the long gap", chat.Bubbles.Count(b => b.Kind == BubbleKind.Typing) == 1 && chat.Bubbles.First(b => b.Kind == BubbleKind.Typing) is { Start: > 23 and < 28, End: 36 }, "");
+        TimedWord[] Line(string s) => LrcParser.Estimate(s, 0, 5).ToArray();
+        check("places: names need a capital, clues don't", Places.In(Line("a phoenix from the ashes"), 1) is null && Places.In(Line("lost in New York City tonight"), 1) is { Label: "New York City", Named: true } && Places.In(Line("welcome to L.A."), 1)?.Label == "Los Angeles" && Places.In(Line("drive me home"), 3) is { Named: false, Icon: "car" } && Places.In(Line("I love you"), 3) is null, "");
+        check("icons: emojis with and without their colour mark find the same icon", IconShapes.For("\u2764\uFE0F") == "#heart" && IconShapes.For("\u2764") == "#heart" && IconShapes.For("\U0001F995") is null, "");
+
         foreach (var (name, lrc) in Songs)
         {
             var song = LyricsTimeline.FromLrc(lrc, 60)!;

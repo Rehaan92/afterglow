@@ -183,11 +183,13 @@ public partial class LyricsWindow : Window
     {
         Flow.CoverSeconds = _settings.CoverSeconds;
         ShowOffset();
+        if (_look != Look)
+        {
+            _look = Look;
+            _stage.Reset();
+            Refresh();
+        }
         ShowBackdrop();
-        if (_look == Look) return;
-        _look = Look;
-        _stage.Reset();
-        Refresh();
     }
 
     /// <summary>The settings that change how the lyrics are laid out.</summary>
@@ -309,7 +311,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>With the album art as background, the cover opens into it. Otherwise it shrinks and fades.</summary>
-    bool Opens => _settings.Background == LyricsBackground.AlbumArt && Back.Source is not null && _backOf.Mode == LyricsBackground.AlbumArt;
+    bool Opens => _settings.Background == LyricsBackground.AlbumArt && _settings.Style != LyricsStyle.Chat && Back.Source is not null && _backOf.Mode == LyricsBackground.AlbumArt;
 
     static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
 
@@ -383,7 +385,8 @@ public partial class LyricsWindow : Window
 
     async void ShowBackdrop()
     {
-        var mode = _settings.Background;
+        // A conversation has a black background of its own.
+        var mode = _settings.Style == LyricsStyle.Chat ? LyricsBackground.Black : _settings.Background;
         double w = Root.ActualWidth, h = Root.ActualHeight, scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var art = mode == LyricsBackground.Black ? null : _media.Art;
         if (w <= 0 || _backOf == (art, mode, w, h)) return;
