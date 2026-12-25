@@ -12,6 +12,18 @@ permissions:
   contents: read
 
 jobs:
+  # Says within a minute whether the app can be signed, before the long tests.
+  key:
+    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          AFTERGLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash android/check-key.sh "$RUNNER_TEMP/afterglow.p12"
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -78,7 +90,7 @@ jobs:
   # Pushing a tag such as android-v1.0.0 signs the app and publishes it.
   release:
     if: startsWith(github.ref, 'refs/tags/android-v')
-    needs: [build, phone]
+    needs: [key, build, phone]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: write }
@@ -94,9 +106,8 @@ jobs:
           KEY: ${{ secrets.ANDROID_KEY }}
           AFTERGLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          [ -n "$KEY" ] || { echo "Run android/make-key.ps1 first and add both secrets."; exit 1; }
           export AFTERGLOW_KEY_FILE="$RUNNER_TEMP/afterglow.p12"
-          echo "$KEY" | base64 -d > "$AFTERGLOW_KEY_FILE"
+          bash check-key.sh "$AFTERGLOW_KEY_FILE"
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk ../Afterglow.apk
       - name: Publish
@@ -108,7 +119,7 @@ jobs:
   # Pushing a tag such as play-v1.0.1 makes the signed file for Google Play. It is not published: it waits under the run's artifacts.
   play:
     if: startsWith(github.ref, 'refs/tags/play-v')
-    needs: [build, phone]
+    needs: [key, build, phone]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -123,9 +134,8 @@ jobs:
           KEY: ${{ secrets.ANDROID_KEY }}
           AFTERGLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          [ -n "$KEY" ] || { echo "Run android/make-key.ps1 first and add both secrets."; exit 1; }
           export AFTERGLOW_KEY_FILE="$RUNNER_TEMP/afterglow.p12"
-          echo "$KEY" | base64 -d > "$AFTERGLOW_KEY_FILE"
+          bash check-key.sh "$AFTERGLOW_KEY_FILE"
           gradle --no-daemon bundleRelease
           cp app/build/outputs/bundle/release/app-release.aab ../Afterglow.aab
       - uses: actions/upload-artifact@v4
