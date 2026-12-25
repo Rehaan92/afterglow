@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "io.github.rehaan92.afterglow"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.rehaan92.afterglow"
         minSdk = 26                 // Android 8
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.0.1"
     }
     // Only GitHub's release job (and its rehearsal with a throwaway key) signs the app; see android.yml.
     val keyFile = System.getenv("AFTERGLOW_KEY_FILE")
