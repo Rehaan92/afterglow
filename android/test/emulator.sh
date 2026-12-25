@@ -2,6 +2,9 @@
 # Drives the app on a running emulator the way a person would. Usage: emulator.sh app-debug.apk output-folder
 apk=$1; out=$2; id=io.github.rehaan92.afterglow; failed=0
 mkdir -p "$out"; exec > >(tee "$out/result.txt") 2>&1
+# A failure is also shown on the page of the run, where it can be read without signing in.
+explain() { code=$?; [ $code = 0 ] && return; sleep 1; echo "::error title=Phone test, Android API $api::$(tr -d '\r' < "$out/result.txt" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
+trap explain EXIT
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); echo "Android API $api"
 
 check() { if [ "$2" = yes ]; then echo "  ok    $1"; else echo "  FAIL  $1"; failed=1; fi; }
