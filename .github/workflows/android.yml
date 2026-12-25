@@ -102,19 +102,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # Not marked as latest, so the Windows download link keeps pointing to the .exe.
         run: gh release create "${{ github.ref_name }}" Afterglow.apk --latest=false --title "Afterglow for Android ${GITHUB_REF_NAME#android-v}" --notes-file android/release-notes.md
-
-  # Temporary: puts results on a side branch while the app is being developed.
-  results:
-    if: always() && github.ref == 'refs/heads/android'
-    needs: [build, phone]
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: results }
-      - run: |
-          rm -f results/build/*.apk
-          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git checkout --orphan android-results; git rm -rfq --cached .; git add -f results
-          git commit -qm "Results for ${{ github.sha }}"; git push -qf origin android-results
