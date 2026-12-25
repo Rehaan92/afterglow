@@ -1,0 +1,208 @@
+import AppKit
+
+/// What is playing now, from Spotify, Apple Music or the built-in demo. Used from the main thread.
+public final class Player {
+    public enum Lyrics { case searching, found, none, offline }
+
+    public static let shared = Player()
+    public static func now() -> Double { CACurrentMediaTime() }
+
+    public private(set) var track: Track?
+    public private(set) var art: CGImage?
+    public private(set) var colours = ColourPair.standard
+    public private(set) var timeline: LyricsTimeline?
+    public private(set) var lyrics = Lyrics.none
+    /// The demo song being shown.
+    public private(set) var demo: Int?
+    /// Seconds this song's lyrics are moved; positive shows them sooner.
+    public private(set) var offset = 0.0
+    /// A music app that is open but that Afterglow may not see.
+    public private(set) var refused: String?
+    public let clock = PlaybackClock(now: Player.now)
+    public var watchers: [() -> Void] = []
+    public var lyricsTime: Double { clock.position + offset }
+
+    private var current: MusicApp?
+    private var timer: Timer?
+    private var asked = Set<String>(), allowed = Set<String>()
+    private var lookup = 0, picture = 0
+    private let finder: LyricsFinder
+    private let emojis: EmojiBook?
+    private let saved = UserDefaults.standard
+
+    private init() {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        finder = LyricsFinder(folder: caches.appendingPathComponent("Afterglow/lyrics"))
+        emojis = Bundle.main.url(forResource: "emojis", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap(EmojiBook.init)
+    }
+
+    public func start() {
+        for app in MusicApp.all {
+            // The apps announce every change themselves; the pause lets an app that is quitting finish.
+            DistributedNotificationCenter.default().addObserver(forName: app.changed, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self?.check() }
+            }
+        }
+        let t = Timer(timeInterval: 2.5, repeats: true) { [weak self] _ in self?.check() }        // corrects the song clock and notices new apps
+        t.tolerance = 0.5
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        check()
+    }
+
+    private func check() {
+        if let demo {
+            if clock.position >= Demo.length - 0.05 { playDemo((demo + 1) % Demo.tracks.count) }
+            return
+        }
+        let open = MusicApp.all.filter(\.running)
+        if refused != nil, !open.contains(where: { $0.name == refused }) { refused = nil; changed() }
+        for app in open where !allowed.contains(app.id) && !asked.contains(app.id) { ask(app) }
+        let states = open.filter { allowed.contains($0.id) }.compactMap { app in app.read().map { (app, $0) } }
+        // Follows the app that is playing; when nothing is, stays with the last one.
+        let pick = states.first { $0.0 === current && $0.1.playing } ?? states.first { $0.1.playing } ?? states.first { $0.0 === current } ?? states.first
+        guard let (app, s) = pick else {
+            current = nil
+            if track != nil || clock.playing { clock.setPlaying(false); show(nil, 0); changed() }
+            return
+        }
+        current = app
+        let was = (track, clock.playing)
+        show(s.track, s.duration)
+        clock.setPlaying(s.playing)
+        clock.report(s.position)
+        if was.0 != track { loadArt(app, s.artLink) }
+        if was.0 != track || was.1 != clock.playing { changed() }
+    }
+
+    private func ask(_ app: MusicApp) {
+        asked.insert(app.id)
+        DispatchQueue.global().async {
+            let answer = app.access(ask: true)
+            DispatchQueue.main.async { [self] in
+                switch answer {
+                case .yes: allowed.insert(app.id); refused = nil; check()
+                case .closed, .notAsked: asked.remove(app.id)
+                case .no:
+                    refused = app.name
+                    // It can be switched on later in System Settings, so look again now and then.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [self] in asked.remove(app.id) }
+                }
+                changed()
+            }
+        }
+    }
+
+    private func show(_ next: Track?, _ duration: Double) {
+        let known = clock.duration
+        clock.duration = duration
+        if next == track {
+            // Some songs get their length a moment after the title; it decides which lyrics fit.
+            if next != nil, duration > 0, known <= 0, lyrics != .found { findLyrics() }
+            return
+        }
+        track = next
+        clock.reset()
+        picture += 1
+        art = nil
+        colours = .standard
+        timeline = nil
+        lyrics = .none
+        offset = next.map { saved.double(forKey: "offset " + $0.key) } ?? 0
+        lookup += 1
+        if next != nil { findLyrics() }
+    }
+
+    private func findLyrics() {
+        guard let song = track else { return }
+        lookup += 1
+        let id = lookup, length = clock.duration
+        if let demo { finish(id, demo == 0 ? Demo.lyrics : nil); return }
+        lyrics = .searching
+        Task { @MainActor in
+            do {
+                // People skip through songs; only look up the one they stay on.
+                try await Task.sleep(nanoseconds: 400_000_000)
+                guard id == lookup else { return }
+                finish(id, try await finder.find(song, duration: length))
+            } catch {
+                guard id == lookup else { return }
+                lyrics = .offline
+                changed()
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                if id == lookup { findLyrics() }
+            }
+        }
+    }
+
+    private func finish(_ id: Int, _ lrc: String?) {
+        if id != lookup { return }
+        timeline = LyricsTimeline(lrc: lrc, duration: clock.duration, emojis: emojis)
+        lyrics = timeline == nil ? .none : .found
+        changed()
+    }
+
+    private func loadArt(_ app: MusicApp, _ link: String) {
+        picture += 1
+        let id = picture
+        if let data = app.art() { setArt(Self.image(data)); return }
+        guard let url = URL(string: link), url.scheme == "https" else { return }
+        Task { @MainActor in
+            guard let (data, _) = try? await URLSession.shared.data(from: url), id == picture else { return }
+            setArt(Self.image(data))
+            changed()
+        }
+    }
+
+    private static func image(_ data: Data) -> CGImage? { NSBitmapImageRep(data: data)?.cgImage }
+
+    private func setArt(_ image: CGImage?) {
+        art = image
+        colours = image.map { Palette.extract($0) } ?? .standard
+    }
+
+    // Controls
+
+    public func toggle() {
+        if demo != nil { clock.setPlaying(!clock.playing); changed() } else { act("playpause") }
+    }
+
+    public func skip(_ by: Int) {
+        if let demo { playDemo((demo + by + Demo.tracks.count) % Demo.tracks.count) } else { act(by > 0 ? "next track" : "previous track") }
+    }
+
+    private func act(_ command: String) {
+        current?.tell(command)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.check() }
+    }
+
+    public func shiftLyrics(_ by: Double) {
+        guard let track else { return }
+        offset = ((offset + by) * 10).rounded() / 10
+        if demo == nil { if offset == 0 { saved.removeObject(forKey: "offset " + track.key) } else { saved.set(offset, forKey: "offset " + track.key) } }
+        changed()
+    }
+
+    // Demo
+
+    public func playDemo(_ index: Int = 0) {
+        demo = index
+        show(nil, 0)
+        show(Demo.tracks[index], Demo.length)
+        setArt(Demo.art(index))
+        clock.setPlaying(true)
+        changed()
+    }
+
+    public func seekDemo(_ to: Double) { if demo != nil { clock.reset(to); changed() } }
+
+    public func endDemo() {
+        demo = nil
+        clock.setPlaying(false)
+        show(nil, 0)
+        check()
+        changed()
+    }
+
+    private func changed() { watchers.forEach { $0() } }
+}
