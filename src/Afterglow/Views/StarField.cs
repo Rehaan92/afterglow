@@ -85,7 +85,7 @@ sealed class StarField : LyricScene
         if (age <= 0) { n.Shown = 0; n.Box.Visibility = Visibility.Hidden; return; }
 
         // Tiny before the second word after it arrives, which is what the plan counts on
-        double shrink = Smooth((t - Start(i + 1)) / Math.Min(ShrinkTime, Math.Max(0.05, Start(i + 1 + StarPlan.StillBig) - Start(i + 1))));
+        double shrink = i + 1 >= _to ? 0 : Smooth((t - Start(i + 1)) / Math.Min(ShrinkTime, Math.Max(0.05, Start(i + 1 + StarPlan.StillBig) - Start(i + 1))));
         double fade = 1;
         if (s.FadesAt < _to)
         {
