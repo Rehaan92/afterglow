@@ -10,14 +10,15 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>Afterglow</RootNamespace>
     <AssemblyName>Afterglow</AssemblyName>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>Afterglow</Product>
     <Description>Ambient music display</Description>
     <ApplicationIcon>Assets\afterglow.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);WFO0003;WPF0001</NoWarn>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <TieredPGO>true</TieredPGO>
+    <!-- Measuring and recompiling code while it runs kept a processor core busy for the first 15 seconds, and frames were lost. -->
+    <TieredPGO>false</TieredPGO>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- In test builds too, so that the speed checks measure what people will run. -->

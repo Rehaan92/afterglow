@@ -17,7 +17,8 @@ readonly record struct GlowLook(ColorPair Colors, double Lap, double Thickness, 
 ///
 /// Each pixel is (colour x strength(distance) + white(distance)) x brightness(place on the border). Distances never change, so they are
 /// worked out once; strengths come from a small table per frame; and the arithmetic is done on
-/// 16-bit channels, eight pixels per step.
+/// 16-bit channels, eight pixels per step. Away from the corners a row has either one colour (left and right) or
+/// one strength (top and bottom), so that one value is reused instead of being written out for every pixel.
 /// </summary>
 sealed unsafe class GlowPainter
 {
@@ -31,6 +32,10 @@ sealed unsafe class GlowPainter
 
     ulong[] _strength = [], _white = [];             // by distance; the value repeated for B, G, R and A
     ulong[] _rowStrength = [], _rowWhite = [], _rowColor = [];
+    readonly ulong[] _oneStrength = new ulong[4], _oneWhite = new ulong[4], _oneColor = new ulong[4];     // the same value four times
+
+    /// <summary>Use 256-bit instructions. Processors from before about 2013 lack them.</summary>
+    internal bool Wide = Avx2.IsSupported;
 
     /// <summary>Distance-table index per pixel: the corner blocks of a top or bottom strip, or one row of a side strip.</summary>
     public static ushort[] Distances(GlowStrip s, double corner)
@@ -64,24 +69,55 @@ sealed unsafe class GlowPainter
         int w = s.Width, h = s.Height;
         if (_rowColor.Length < w + 8) (_rowColor, _rowStrength, _rowWhite) = (new ulong[w + 8], new ulong[w + 8], new ulong[w + 8]);
 
-        bool side = IsSide(s);
         int band = Band(s);
-        if (side) Look(s.Distances, 0, w, false, 0);
-        for (int y = 0; y < h; y++)
+        fixed (ulong* color = _rowColor, strength = _rowStrength, white = _rowWhite, oneColor = _oneColor, oneStrength = _oneStrength, oneWhite = _oneWhite)
         {
-            if (y % band == 0) ColorRow(s, y / band);
-            if (!side)
+            if (IsSide(s))
             {
-                int bend = Bend(s);
+                Look(s.Distances, 0, w, false, 0);
+                for (int y = 0; y < h; y++)
+                {
+                    if (y % band == 0) Array.Fill(_oneColor, Pack(OnRing(s.Perimeter[y / band * Nodes(s)])));
+                    Blend(s.Pixels + (long)y * w, 0, w, y & 3, oneColor, 0, strength, white, 1);
+                }
+                return;
+            }
+            // The ends go up to a multiple of four pixels, because the dither pattern repeats every four.
+            int bend = Bend(s), left = Math.Min(w, bend + 3 & ~3), right = Math.Max(left, w - bend & ~3);
+            for (int y = 0; y < h; y++)
+            {
+                if (y % band == 0) ColorRow(s, y / band);
                 double dy = Math.Min(s.Y + y + 0.5, s.Display.Height - (s.Y + y + 0.5));
                 int middle = Math.Min((int)(dy * Steps), _strength.Length - 1);
+                Array.Fill(_oneStrength, _strength[middle]);
+                Array.Fill(_oneWhite, _white[middle]);
+                for (int x = bend; x < left; x++) (strength[x], white[x]) = (_strength[middle], _white[middle]);
+                for (int x = right; x < w - bend; x++) (strength[x], white[x]) = (_strength[middle], _white[middle]);
                 Look(s.Distances, y * bend, bend, false, 0);
-                Array.Fill(_rowStrength, _strength[middle], bend, w - 2 * bend);
-                Array.Fill(_rowWhite, _white[middle], bend, w - 2 * bend);
                 Look(s.Distances, y * bend, bend, true, w - 1);      // the far end mirrors the near one
+                uint* row = s.Pixels + (long)y * w;
+                Blend(row, 0, left, y & 3, color, 1, strength, white, 1);
+                Blend(row, left, right, y & 3, color, 1, oneStrength, oneWhite, 0);
+                Blend(row, right, w, y & 3, color, 1, strength, white, 1);
             }
-            Blend(s.Pixels + (long)y * w, w, y & 3);
         }
+    }
+
+    /// <summary>One pixel worked out directly, to check the fast way against.</summary>
+    internal uint Slowly(GlowStrip s, in GlowLook look, double reach, int x, int y)
+    {
+        double sx = s.X + x + 0.5, sy = s.Y + y + 0.5, w = s.Display.Width, h = s.Display.Height, corner = 14 * s.Display.Scale;
+        double dx = Math.Min(sx, w - sx), dy = Math.Min(sy, h - sy), d = Math.Min(dx, dy);
+        if (dx < corner && dy < corner) d = corner - Math.Sqrt((corner - dx) * (corner - dx) + (corner - dy) * (corner - dy));
+        d = Math.Floor(Math.Max(0, d) * Steps) / Steps;
+        double line = Math.Clamp(1.5 - d / look.Thickness, 0, 1) * look.Line, fade = Math.Clamp(1 - d / reach, 0, 1);
+        double alpha = Math.Clamp(line + look.Halo * Math.Pow(2, -d / look.HaloLength) * fade * fade, 0, 1), white = alpha * line * 0.45;
+        int at = y / Band(s) * Nodes(s) + x / Node;
+        var c = OnRing(s.Perimeter[at]) + (OnRing(s.Perimeter[at + 1]) - OnRing(s.Perimeter[at])) * ((float)(x % Node) / Node);
+        uint pixel = 0;
+        for (int i = 0; i < 4; i++)
+            pixel |= (uint)Math.Min(255, (c[i] * (alpha - white) + c[3] * white + Dither[y & 3, x & 3]) / 256) << 8 * i;
+        return pixel;
     }
 
     void Look(ushort[] map, int from, int count, bool mirrored, int at)
@@ -200,16 +236,25 @@ sealed unsafe class GlowPainter
         return x * x;
     }
 
+    /// <summary>The colour at one place around the border.</summary>
+    Vector128<float> OnRing(float around)
+    {
+        float p = around * RingSize;
+        int i = Math.Clamp((int)p, 0, RingSize - 1);
+        return _ring[i] + (_ring[i + 1] - _ring[i]) * (p - i);
+    }
+
+    static ulong Pack(Vector128<float> color)
+    {
+        var v = Vector128.ConvertToInt32(color).AsUInt32();
+        return Vector128.Narrow(v, v).AsUInt64().ToScalar();
+    }
+
     /// <summary>The colours along one row, exact every few pixels and straight in between.</summary>
     void ColorRow(GlowStrip s, int band)
     {
         int w = s.Width, at = band * Nodes(s);
-        Vector128<float> Next()
-        {
-            float p = s.Perimeter[at++] * RingSize;
-            int i = Math.Clamp((int)p, 0, RingSize - 1);
-            return _ring[i] + (_ring[i + 1] - _ring[i]) * (p - i);
-        }
+        Vector128<float> Next() => OnRing(s.Perimeter[at++]);
         fixed (ulong* color = _rowColor)
         {
             var c = Next();
@@ -218,10 +263,7 @@ sealed unsafe class GlowPainter
                 var next = Next();
                 var step = (next - c) * (1f / Node);
                 for (int i = x, end = Math.Min(x + Node, w); i < end; i++, c += step)
-                {
-                    var v = Vector128.ConvertToInt32(c);
-                    color[i] = Vector128.Narrow(v.AsUInt32(), v.AsUInt32()).AsUInt64().ToScalar();
-                }
+                    color[i] = Pack(c);
                 c = next;
             }
         }
@@ -238,20 +280,43 @@ sealed unsafe class GlowPainter
             Sse2.MultiplyHigh(level, Vector128.Load(white).AsUInt16())), dither), 8);
     }
 
-    void Blend(uint* row, int w, int ditherRow)
+    /// <summary>Four pixels, the same way.</summary>
+    static Vector256<ushort> Four(ulong* color, ulong* strength, ulong* white, Vector256<ushort> dither)
+    {
+        var c = Vector256.Load(color).AsUInt16();
+        var level = Avx2.ShuffleHigh(Avx2.ShuffleLow(c, 0xFF), 0xFF);
+        return Avx2.ShiftRightLogical(Avx2.AddSaturate(Avx2.Add(
+            Avx2.MultiplyHigh(c, Vector256.Load(strength).AsUInt16()),
+            Avx2.MultiplyHigh(level, Vector256.Load(white).AsUInt16())), dither), 8);
+    }
+
+    /// <summary>Draws the pixels from one place in a row up to another; the first must be a multiple of four.</summary>
+    /// <param name="colors">1 if there is a colour for every pixel, 0 if four equal ones serve them all.</param>
+    /// <param name="shades">The same for the strengths and whites.</param>
+    void Blend(uint* row, int from, int to, int ditherRow, ulong* color, int colors, ulong* strength, ulong* white, int shades)
     {
         ulong Spread(int i) => Dither[ditherRow, i] * 0x0001_0001_0001_0001UL;
-        var d0 = Vector128.Create(Spread(0), Spread(1)).AsUInt16();
-        var d1 = Vector128.Create(Spread(2), Spread(3)).AsUInt16();
-        fixed (ulong* color = _rowColor, strength = _rowStrength, white = _rowWhite)
+        Vector128<ushort> d0 = Vector128.Create(Spread(0), Spread(1)).AsUInt16(), d1 = Vector128.Create(Spread(2), Spread(3)).AsUInt16();
+        int x = from;
+        if (Wide)
         {
-            int x = 0;
-            for (; x + 4 <= w; x += 4)
-                Sse2.PackUnsignedSaturate(Two(color + x, strength + x, white + x, d0).AsInt16(), Two(color + x + 2, strength + x + 2, white + x + 2, d1).AsInt16()).AsUInt32().Store(row + x);
-            if (x == w) return;
-            // The row buffers are longer than the row, so reading past its end is safe; writing is not.
-            var rest = Sse2.PackUnsignedSaturate(Two(color + x, strength + x, white + x, d0).AsInt16(), Two(color + x + 2, strength + x + 2, white + x + 2, d1).AsInt16()).AsUInt32();
-            for (int i = 0; x + i < w; i++) row[x + i] = rest[i];
+            var d = Vector256.Create(d0, d1);
+            for (; x + 8 <= to; x += 8)
+            {
+                int c = x * colors, k = x * shades, c2 = (x + 4) * colors, k2 = (x + 4) * shades;
+                var packed = Avx2.PackUnsignedSaturate(Four(color + c, strength + k, white + k, d).AsInt16(), Four(color + c2, strength + k2, white + k2, d).AsInt16());
+                Avx2.Permute4x64(packed.AsUInt64(), 0b11_01_10_00).AsUInt32().Store(row + x);      // packing works on each half separately
+            }
         }
+        Vector128<uint> Next()
+        {
+            int c = x * colors, k = x * shades, c2 = (x + 2) * colors, k2 = (x + 2) * shades;
+            return Sse2.PackUnsignedSaturate(Two(color + c, strength + k, white + k, d0).AsInt16(), Two(color + c2, strength + k2, white + k2, d1).AsInt16()).AsUInt32();
+        }
+        for (; x + 4 <= to; x += 4) Next().Store(row + x);
+        if (x >= to) return;
+        // The row buffers are longer than the row, so reading past its end is safe; writing is not.
+        var rest = Next();
+        for (int i = 0; x + i < to; i++) row[x + i] = rest[i];
     }
 }

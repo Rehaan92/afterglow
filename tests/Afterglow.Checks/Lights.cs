@@ -4,6 +4,42 @@ using Afterglow.Services;
 
 static class Lights
 {
+    /// <summary>
+    /// The painter takes several short cuts. This works some pixels out the long way, and compares the paths for newer and older processors.
+    /// </summary>
+    static unsafe void Pixels(Action<string, bool, string> check)
+    {
+        int differ = 0, wrong = 0, looked = 0;
+        foreach (var (w, h) in new[] { (1920, 1200), (1366, 768), (1083, 1921) })
+        {
+            var d = new Display("fake", "", -20000, -20000, w, h, 1.5, true);
+            int k = 189;
+            foreach (var mode in new[] { GlowMode.Pulse, GlowMode.Chase, GlowMode.Split })
+                foreach (var s in new GlowStrip[] { new(d, 0, 0, w, k), new(d, w - k, k, k, h - 2 * k), new(d, 0, h - k, w, k), new(d, 0, k, k, h - 2 * k) })
+                {
+                    var look = new GlowLook(ColorPair.Default, 0.37, 5, 48, 0.9, 0.7, mode, 0.6, mode == GlowMode.Pulse ? 0 : 1);
+                    var painter = new GlowPainter();
+                    painter.Prepare(look);
+                    painter.Paint(s, look, k);
+                    var fast = new Span<uint>(s.Pixels, s.Width * s.Height).ToArray();
+                    new Span<uint>(s.Pixels, s.Width * s.Height).Clear();
+                    painter.Wide = false;
+                    painter.Paint(s, look, k);
+                    for (int i = 0; i < fast.Length; i++) if (fast[i] != s.Pixels[i]) differ++;
+                    for (int y = 0; y < s.Height; y += 7)
+                        for (int x = 0; x < s.Width; x += x < 200 || x > s.Width - 200 ? 1 : 37)
+                        {
+                            looked++;
+                            uint got = fast[y * s.Width + x], want = painter.Slowly(s, look, k, x, y);
+                            for (int c = 0; c < 32; c += 8) if (Math.Abs((int)(got >> c & 255) - (int)(want >> c & 255)) > 1) { wrong++; break; }
+                        }
+                    s.Dispose();
+                }
+        }
+        check("light: newer and older processors draw the same picture", differ == 0, $"{differ} pixels differ");
+        check("light: the picture matches the long calculation", wrong == 0, $"{wrong} of {looked} wrong");
+    }
+
     public static void Logic(Action<string, bool, string> check)
     {
         foreach (var (w, h, scale) in new[] { (1920, 1200, 1.5), (1366, 768, 1.0), (3440, 1440, 1.0), (1080, 1920, 1.0) })
@@ -35,6 +71,7 @@ static class Lights
         check("light: Split has two heads in two colours, opposite each other", split[299].Level > 0.9 && split[299].Second < 0.1 && split[799].Level > 0.9 && split[799].Second > 0.9, "");
         check("light: no sudden steps", new[] { GlowMode.Chase, GlowMode.Split, GlowMode.Pulse }.All(m => { var r = Ring(Look(m, 0.99, m == GlowMode.Pulse ? 0 : 1)); return r.Zip(r.Skip(1).Append(r[0])).All(z => Math.Abs(z.First.Level - z.Second.Level) < 0.06); }), "");
         check("light: paused is an even border", Ring(Look(GlowMode.Chase, 0.3, 0)).All(x => x.Level == 1), "");
+        Pixels(check);
         double first = 1 - Ring(Look(GlowMode.Pulse, 0, 0)).Average(x => x.Second), half = 1 - Ring(Look(GlowMode.Pulse, 0, 0, 0.5)).Average(x => x.Second);
         check("light: balance 60/40 favours the first colour", first is > 0.57 and < 0.65 && Math.Abs(half - 0.5) < 0.01, $"{first:0.00}");
     }

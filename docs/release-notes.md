@@ -10,3 +10,5 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 - 15 seconds back or forward, and a volume slider, beside the lyrics
 - The edge light can travel: Still, Pulse, Chase or Split
 - A quick light panel: click the tray icon
+
+**1.1.1** runs more smoothly on slower or busy PCs, especially in the first seconds after opening.
