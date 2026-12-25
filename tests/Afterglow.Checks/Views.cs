@@ -69,7 +69,7 @@ static class Views
         return t;
     }
 
-    /// <param name="part">"windows", "lyrics" or "stars", so that the parts can run side by side; empty for all.</param>
+    /// <param name="part">"windows", "lyrics" or "stars", so that the parts can run side by side; empty for all. "store" draws the pictures for the Microsoft Store.</param>
     public static async Task DrawAsync(string dir, string part)
     {
         Directory.CreateDirectory(dir);
@@ -80,6 +80,42 @@ static class Views
         bool All(string name) => part.Length == 0 || part == name;
         if (All("windows")) await Windows();
         if (All("lyrics") || All("stars")) await Full();
+        if (part == "store") await Store();
+
+        async Task Store()
+        {
+            var w = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
+            w.OpenOn(Laptop);
+            w.SetLyrics(await Words(), LyricsState.Found);
+            rig.Media.PlayPause();
+            await Task.Delay(1500);
+            Save((FrameworkElement)w.Content, Path.Combine(dir, "screen-1.png"), 1.5);
+            rig.Media.PlayPause();
+            await Task.Delay(1500);
+            w.AskLyrics();
+            await Task.Delay(1300);
+            rig.Settings.Background = LyricsBackground.AlbumArt;
+            int n = 1;
+            foreach (var (style, at) in new[] { (LyricsStyle.Fisheye, 17.9), (LyricsStyle.Chat, 17.9), (LyricsStyle.Constellation, 17.32), (LyricsStyle.Focus, 8.3) })
+            {
+                rig.Settings.Style = style;
+                w.Redraw(true);
+                rig.Media.Seek(at);
+                rig.Settings.Update();
+                await Task.Delay(400);
+                for (int i = 0; i < 150 && w.Drawing; i++) await Task.Delay(20);
+                HideControls();                      // as they are while a song plays; they come back when the mouse moves
+                await Task.Delay(40);
+                Save((FrameworkElement)w.Content, Path.Combine(dir, $"screen-{++n}.png"), 1.5);
+            }
+            w.Close();
+
+            void HideControls()
+            {
+                foreach (var name in new[] { "Side", "Controls" })
+                    if (w.FindName(name) is UIElement e) { e.BeginAnimation(UIElement.OpacityProperty, null); e.Opacity = 0; } else throw new InvalidOperationException(name + " is gone");
+            }
+        }
 
         async Task Windows()
         {
