@@ -5,6 +5,8 @@ screen that moves with the bass, a full-screen album cover that opens into the l
 
 ### [Download Afterglow.exe](https://github.com/Rehaan92/afterglow/releases/latest/download/Afterglow.exe)
 
+For Android phones (Android 8 or later) there is a simpler version: [download Afterglow.apk](https://github.com/Rehaan92/afterglow/releases/download/android-v1.0.1/Afterglow.apk), then see [Android](#android).
+
 For Macs (macOS 13 or later) there is a simpler version: [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v1.0.0/Afterglow-Mac.zip), then see [Mac](#mac).
 
 ![The lyrics view, with the current word highlighted](docs/lyrics.png)
@@ -55,6 +57,16 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Play or pause in the lyrics view | Space |
 | Enlarge the album art | Click it (click again or Esc to go back) |
 | Player and settings | The light panel, or the tray menu |
+
+## Android
+
+The Android app has the player, full-screen lyrics in one style, and a glow around the edge of the app. It does not have the other
+lyrics styles, the cover page or the desktop features of the Windows version.
+
+1. Open `Afterglow.apk` on your phone. Android asks whether your browser may install apps, because this one does not come from the Play Store.
+2. Afterglow asks for notification access. That is how Android lets an app see which song is playing; it reads no notifications.
+   If Android calls it a restricted setting, the first screen of the app explains what to do.
+3. Play a song in any music app and return to Afterglow.
 
 ## Mac
 
@@ -132,6 +144,7 @@ dotnet run --project tests/Afterglow.Checks -- views out # draws every view to P
 | `src/Afterglow/Services` | Media controls, speaker capture, LRCLIB, settings, hotkeys, tray |
 | `src/Afterglow/Glow` | The edge light |
 | `src/Afterglow/Views` | Cover page and lyrics, player, light panel, settings |
+| `android` | The Android app |
 | `mac` | The Mac app; `mac/build.sh` builds it on a Mac |
 | `tools/make-icon.ps1` | Draws the app icon |
 
