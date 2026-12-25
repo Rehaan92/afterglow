@@ -11,13 +11,14 @@ namespace Afterglow.Views;
 /// One part of a song in the Constellation style: words light up across the screen, each beside a small star,
 /// with a thin line from star to star. Everything follows from the song time, so seeking and pausing just work.
 /// </summary>
-sealed class StarField : Canvas
+sealed class StarField : LyricScene
 {
     const double ShrinkTime = 0.55, FadeTime = 0.8, EnterTime = 0.38, LineTime = 0.45, Stay = 0.8, ClearTime = 1.5;
 
     readonly StarPlan _plan;
     readonly int _from, _to;
     readonly double _unit;
+    readonly TextFace _face;
     readonly Canvas _lines = new(), _stars = new();
     readonly Dictionary<int, Node> _nodes = [];
     readonly SolidColorBrush _lineBrush = new();
@@ -37,9 +38,9 @@ sealed class StarField : Canvas
         public bool HasEmoji;
     }
 
-    public StarField(StarPlan plan, int index, double unit)
+    public StarField(StarPlan plan, int index, StageLayout layout)
     {
-        (_plan, _unit) = (plan, unit);
+        (_plan, _unit, _face) = (plan, layout.Unit, layout.Face);
         (_from, _to) = plan.SectionOf(index);
         Children.Add(_lines);
         Children.Add(_stars);
@@ -48,14 +49,12 @@ sealed class StarField : Canvas
     /// <summary>When the last word has been up long enough and has faded.</summary>
     public static double EndOf(StarPlan plan, int index) => plan[plan.SectionOf(index).To - 1].End + Stay + ClearTime;
 
-    static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
-
-    /// <summary>For the checks: every word on screen, with its place now.</summary>
-    internal IEnumerable<(int Index, Rect Where, double Opacity)> Shown => _nodes.Where(n => n.Value.Shown > 0.01).Select(n =>
+    internal override IEnumerable<(int Index, Rect Where, double Opacity)> Shown => _nodes.Where(n => n.Value.Shown > 0.01).Select(n =>
         (n.Key, n.Value.Box.RenderTransform.TransformBounds(n.Value.Star.Big), n.Value.Shown));
 
-    public void Update(double t, Color color)
+    public override void Update(in Moment m)
     {
+        var (t, color) = (m.T, m.Color);
         if (color != _color || _spark is null)
         {
             _color = color;
@@ -111,7 +110,7 @@ sealed class StarField : Canvas
         n.Word.Paint(_color, 1 - shrink);
 
         if (!n.HasEmoji && s.Word.Icon is { } emoji && EmojiArt.Get(emoji) is { } picture) (n.HasEmoji, n.Light.Source) = (true, picture);
-        double pop = WordVisual.Spring(age - LyricsWindow.Lead);
+        double pop = WordVisual.Spring(age - LyricsStage.Lead);
         double twinkle = n.HasEmoji ? 1 : 1 + 0.16 * Math.Sin(t * 2.1 + phase * 3) * Math.Sin(t * 0.9 + phase);
         double turn = n.HasEmoji ? 0 : 0.12 * Math.Sin(t * 0.7 + phase);
         double k = pop * twinkle, c = Math.Cos(turn) * k, d = Math.Sin(turn) * k;
@@ -144,7 +143,7 @@ sealed class StarField : Canvas
     Node Build(int i)
     {
         var s = _plan.At(i);
-        var word = new WordVisual(s.Word.Text, s.Size, bright: true);
+        var word = new WordVisual(s.Word.Text, s.Size, _face, light: WordLight.Bright);
         var light = new Image { Width = s.Size * 0.9, Height = s.Size * 0.9, Source = _spark, RenderTransformOrigin = new Point(0.5, 0.5) };
         var n = new Node { Star = s, Word = word, Light = light, Box = new Canvas { Visibility = Visibility.Hidden } };
         SetLeft(word, s.At.X + s.Size * 0.5);

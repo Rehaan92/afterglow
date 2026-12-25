@@ -146,7 +146,10 @@ public sealed class LyricsTimeline
 
     public IReadOnlyList<Phrase> Phrases { get; }
 
-    LyricsTimeline(List<Phrase> phrases) => Phrases = phrases;
+    /// <summary>The whole lines, for the styles that need them.</summary>
+    public IReadOnlyList<LyricLine> Lines { get; }
+
+    LyricsTimeline(List<Phrase> phrases, List<LyricLine> lines) => (Phrases, Lines) = (phrases, lines);
 
     public static LyricsTimeline? FromLrc(string? lrc, double duration = 0, EmojiBook? emojis = null, EmojiLevel level = EmojiLevel.Maximum)
     {
@@ -164,7 +167,7 @@ public sealed class LyricsTimeline
             if (i + 1 < groups.Count) end = Math.Min(end, groups[i + 1][0].Start);
             phrases.Add(new Phrase(words[0].Start, end, words));
         }
-        return new LyricsTimeline(phrases);
+        return new LyricsTimeline(phrases, lines);
     }
 
     /// <summary>Splits a line into evenly sized groups so a lone word is not left at the end.</summary>

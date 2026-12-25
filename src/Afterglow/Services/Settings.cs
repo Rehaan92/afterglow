@@ -9,7 +9,7 @@ using Microsoft.Win32;
 namespace Afterglow.Services;
 
 public enum GlowMode { Still, Pulse, Chase, Split }
-public enum LyricsStyle { Focus, Constellation }
+public enum LyricsStyle { Focus, Constellation, Chat, Fisheye }
 public enum LyricsBackground { Black, AlbumArt, BlurredArt }
 
 public sealed class Settings
@@ -35,6 +35,10 @@ public sealed class Settings
     public LyricsStyle Style { get; set; } = LyricsStyle.Focus;
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public LyricsBackground Background { get; set; } = LyricsBackground.AlbumArt;
+    /// <summary>Name of a font in TextFace.All.</summary>
+    public string Font { get; set; } = "Rounded";
+    /// <summary>Size of the lyrics, 1 is normal.</summary>
+    public double TextSize { get; set; } = 1;       // 0.6..1.4
     /// <summary>Also keeps the screen on when the full-screen view is closed.</summary>
     public bool KeepAwake { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -69,6 +73,7 @@ public sealed class Settings
                 s.Intensity = Math.Clamp(s.Intensity, 0.2, 1.5);
                 s.Balance = Math.Clamp(s.Balance, 0.1, 0.9);
                 s.CoverSeconds = Math.Clamp(s.CoverSeconds, 1, 10);
+                s.TextSize = Math.Clamp(s.TextSize, 0.6, 1.4);
                 s.Monitor ??= PrimaryMonitor;
                 s.Offsets ??= [];
                 return s;

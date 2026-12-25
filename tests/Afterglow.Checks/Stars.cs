@@ -77,9 +77,9 @@ static class Stars
             {
                 media.Seek(t);
                 win.Redraw();
-                if (win.Stars is null) continue;
+                if (win.Scene is null) continue;
                 steps++;
-                var shown = win.Stars.Shown.ToList();
+                var shown = win.Scene.Shown.ToList();
                 most = Math.Max(most, shown.Count);
                 foreach (var a in shown)
                 {
@@ -116,7 +116,6 @@ static class Stars
             win.AskLyrics();
             for (int i = 0; i < 250 && (win.Shift < 1 || win.Drawing); i++) await Task.Delay(20);
             var root = (FrameworkElement)win.Content;
-            var stage = (System.Windows.Controls.Canvas)win.FindName("Stage");
             var clock = (FrameworkElement)win.FindName("ClockPanel");
             var side = (FrameworkElement)win.FindName("Side");
             Rect Box(FrameworkElement e) => e.TransformToAncestor(root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
@@ -126,7 +125,7 @@ static class Stars
             for (double t = 1; t < 12; t += 0.1)
             {
                 media.At(t); win.Redraw();
-                var words = stage.Children.OfType<System.Windows.Controls.Canvas>().LastOrDefault()?.Children.OfType<WordVisual>().Where(x => x.Opacity > 0.99).ToList() ?? [];
+                var words = win.Scene?.Children.OfType<WordVisual>().Where(x => x.Opacity > 0.99).ToList() ?? [];
                 foreach (var v in words)
                 {
                     // Where the word is laid out, before its entrance animation.
