@@ -27,10 +27,5 @@ check "no crash report" "$(ls ~/Library/Logs/DiagnosticReports/Afterglow* 2>/dev
 if arch -x86_64 /usr/bin/true 2>/dev/null; then check "the Intel version passes the same checks" "$(arch -x86_64 mac/out/Checks src/Afterglow/Assets/emojis.json | grep -q " 0 failed" && echo yes || echo no)"
 else echo "       (no Rosetta here, so the Intel version was only built)"; fi
 
-# The real Music app with a spoken sound file. If Music won't play it here, that is only noted.
-say -o "$TMPDIR/Afterglow test.aiff" "This is a longer sentence, spoken by the computer, so that the music app has something to play for a while. It goes on, and on, and on, until the test is over."
-perl -e 'alarm 40; exec @ARGV' osascript -e "tell application \"Music\" to play (add (POSIX file \"$TMPDIR/Afterglow test.aiff\"))" 2>&1 | head -2
-sleep 1; shot music
-if [ "$(perl -e 'alarm 10; exec @ARGV' osascript -e 'tell application "Music" to player state as text' 2>/dev/null)" = playing ]; then perl -e 'alarm 30; exec @ARGV' mac/out/Checks music || failed=1
-else echo "       (Music did not play here, so it was not tried)"; fi
+# Not tried here: the real Spotify and Music apps, because macOS wants a person to allow that.
 exit $failed

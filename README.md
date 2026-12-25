@@ -66,6 +66,8 @@ in a browser, because macOS does not let other apps see that.
 3. In **System Settings > Privacy & Security**, scroll down to the message about Afterglow and choose **Open Anyway**.
 4. Play a song, and choose **Allow** when your Mac asks whether Afterglow may control Spotify or Music. That is how it sees the song.
 
+<img src="docs/mac.png" alt="Lyrics on a Mac with the light around the screen" width="420">
+
 Afterglow lives in the menu bar. Control-Option-L opens the lyrics, Control-Option-G switches the light, and Esc closes the lyrics.
 
 ## Good to know

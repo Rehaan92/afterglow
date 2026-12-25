@@ -1,9 +1,14 @@
 import AppKit
 
+/// A button that is exactly as large as asked, without the room macOS leaves for a shadow.
+private final class RoundButton: NSButton {
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+}
+
 /// Fills one screen. Moving the mouse shows the buttons; Esc closes it.
 public final class LyricsWindow: NSWindow {
     let words = LyricsView(frame: .zero)
-    private let bar = NSStackView(), shift = NSTextField(labelWithString: ""), play = NSButton()
+    private let bar = NSStackView(), shift = NSTextField(labelWithString: ""), play: NSButton = RoundButton()
     private var hide: Timer?
     public var closed: () -> Void = {}
 
@@ -31,13 +36,13 @@ public final class LyricsWindow: NSWindow {
     public override var canBecomeMain: Bool { true }
 
     private func buildBar(_ root: NSView) {
-        func button(_ symbol: String, _ name: String, _ size: CGFloat, _ action: Selector, _ b: NSButton = NSButton()) -> NSButton {
+        func button(_ symbol: String, _ name: String, _ size: CGFloat, _ action: Selector, _ b: NSButton = RoundButton()) -> NSButton {
             b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?.withSymbolConfiguration(.init(pointSize: size * 0.4, weight: .semibold))
             b.toolTip = name
             return style(b, size, size, action)
         }
         func label(_ text: String, _ tip: String, _ action: Selector) -> NSButton {
-            let b = NSButton()
+            let b = RoundButton()
             b.title = text; b.font = .systemFont(ofSize: 14, weight: .semibold); b.toolTip = tip
             return style(b, CGFloat(text.count) * 9 + 30, 40, action)
         }

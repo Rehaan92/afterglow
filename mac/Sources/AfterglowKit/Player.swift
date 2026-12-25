@@ -79,10 +79,10 @@ public final class Player {
 
     private func ask(_ app: MusicApp) {
         asked.insert(app.id)
-        DispatchQueue.global().async {
+        DispatchQueue.global().async { [self] in
             var answer = app.access(ask: false)
             if answer == .notAsked {
-                DispatchQueue.main.sync { [self] in asking = true; changed() }
+                DispatchQueue.main.sync { asking = true; changed() }
                 answer = app.access(ask: true)
             }
             DispatchQueue.main.async { [self] in
