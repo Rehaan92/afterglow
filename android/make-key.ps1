@@ -34,14 +34,23 @@ else {
 }
 if ($NoGitHub) { return }
 
-$page = 'https://github.com/Rehaan92/afterglow/settings/secrets/actions/new'
+$page = 'https://github.com/Rehaan92/afterglow/settings/secrets/actions'
 $values = [ordered]@{ ANDROID_KEY = [Convert]::ToBase64String([IO.File]::ReadAllBytes($key)); ANDROID_KEY_PASSWORD = [IO.File]::ReadAllText($passwordFile) }
+$looks = @{ ANDROID_KEY = 'a very long text that fills the whole box and starts with MII'; ANDROID_KEY_PASSWORD = 'one line of 48 letters and numbers' }
+Start-Process $page
 foreach ($name in $values.Keys) {
-    Set-Clipboard $values[$name]
-    Start-Process $page
     ''
-    "On the GitHub page that opened, type the name $name, paste (Ctrl+V) into Secret, and choose Add secret."
-    Read-Host 'Then press Enter here' | Out-Null
+    "---- $name ----"
+    "On GitHub, click the pencil next to $name. If it is not in the list, choose New repository secret and type that name."
+    'Click in the empty Secret box there, then come back here.'
+    do {
+        # Copied only now, so that something copied earlier cannot end up in the box.
+        Read-Host 'Press Enter to copy the value' | Out-Null
+        Set-Clipboard $values[$name]
+        "Copied. Press Ctrl+V in the Secret box on GitHub. You should see $($looks[$name])."
+        $answer = Read-Host 'Saved it on GitHub? Type y and press Enter. To copy it again, just press Enter'
+    } until ($answer -match '^\s*y')
 }
 Set-Clipboard ' '
+''
 'Done. The app can now be signed and published.'
