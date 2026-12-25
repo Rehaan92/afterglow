@@ -1,0 +1,50 @@
+# Builds the Mac app and tries it on two versions of macOS. Pushing a tag such as mac-v1.0.0 also publishes it.
+name: Mac
+on:
+  push:
+    branches: [main]
+    tags: ['mac-v*']
+    paths: ['mac/**', '.github/workflows/mac.yml', 'src/Afterglow/Assets/emojis.json']
+  pull_request:
+    paths: ['mac/**', '.github/workflows/mac.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and check
+        run: |
+          mkdir -p results; set -o pipefail
+          { bash mac/build.sh && mac/out/Checks src/Afterglow/Assets/emojis.json && bash mac/try.sh results; } 2>&1 | tee results/log.txt
+      - name: Say what went wrong
+        if: failure()
+        run: |
+          echo "::error title=${{ matrix.os }}::$(grep -E 'error:|FAIL|rror' results/log.txt | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'Afterglow-Mac-${{ matrix.os }}', path: mac/out/Afterglow-Mac.zip }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/mac-v')
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Afterglow-Mac-macos-15 }
+      # Not marked as latest, so the Windows download link keeps pointing to the .exe.
+      - run: gh release create "$GITHUB_REF_NAME" Afterglow-Mac.zip --latest=false --title "Afterglow for Mac ${GITHUB_REF_NAME#mac-v}" --notes-file mac/release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
