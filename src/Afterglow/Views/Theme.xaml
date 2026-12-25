@@ -134,7 +134,7 @@
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Height" Value="28" />
-        <Setter Property="Margin" Value="1.5,0" />
+        <Setter Property="Margin" Value="1.5" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">

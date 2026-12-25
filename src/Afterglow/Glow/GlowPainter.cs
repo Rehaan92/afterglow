@@ -117,6 +117,7 @@ sealed unsafe class GlowPainter
         if (_thin.Length < w + Node) _thin = new float[w + Node];
         fixed (ulong* color = _rowColor, strength = _rowStrength, white = _rowWhite, oneColor = _oneColor)
         fixed (float* thin = _thin)
+        fixed (ushort* distances = s.Distances)
         {
             if (IsSide(s))
             {
@@ -127,12 +128,17 @@ sealed unsafe class GlowPainter
                     if (c == 0) { new Span<uint>(s.Pixels + (long)y * w, rows * w).Clear(); continue; }
                     Array.Fill(_oneColor, c);
                     float by = Thin(s.Perimeter[y / band * nodes]);
-                    for (int x = 0; x < w; x++)
+                    // Only as far inwards as the light reaches here
+                    int deep = Math.Min(w, (int)(last / by / Steps) + 5 & ~3), start = s.X == 0 ? 0 : w - deep & ~3, stop = s.X == 0 ? deep : w;
+                    new Span<float>(thin + start, stop - start).Fill(by);
+                    Shades(strength, white, start, stop, distances + start, 1, thin);
+                    for (int k = 0; k < rows; k++)
                     {
-                        int d = Math.Min((int)(s.Distances[x] * by), last);
-                        (strength[x], white[x]) = (_strength[d], _white[d]);
+                        uint* side = s.Pixels + (long)(y + k) * w;
+                        new Span<uint>(side, start).Clear();
+                        new Span<uint>(side + stop, w - stop).Clear();
+                        Blend(side, start, stop, y + k & 3, oneColor, 0, strength, white, 1);
                     }
-                    for (int k = 0; k < rows; k++) Blend(s.Pixels + (long)(y + k) * w, 0, w, y + k & 3, oneColor, 0, strength, white, 1);
                 }
                 return;
             }
@@ -157,33 +163,73 @@ sealed unsafe class GlowPainter
                     }
                 }
                 uint* row = s.Pixels + (long)y * w;
-                if (from >= to) { new Span<uint>(row, w).Clear(); continue; }
-                new Span<uint>(row, from).Clear();
-                new Span<uint>(row + to, w - to).Clear();
+                new Span<uint>(row, w).Clear();
                 float middle = (float)(Math.Min(s.Y + y + 0.5, s.Display.Height - (s.Y + y + 0.5)) * Steps);
-                for (int x = from; x < to;)
+                float Near(int x) => x < bend ? s.Distances[y * bend + x] : w - 1 - x < bend ? s.Distances[y * bend + w - 1 - x] : middle;
+                int run = -1;                       // where the lit part being collected began
+                for (int x = from; x < to; x += Node)
                 {
-                    int left = w - 1 - x;
-                    if (x < bend || left < bend || x % Node != 0 || x + Node > w - bend)
+                    int end = Math.Min(x + Node, to);
+                    float near = Math.Min(Near(x), Near(end - 1)), thinnest = Math.Min(thin[x], thin[end - 1]);
+                    if (near * thinnest >= last)
                     {
-                        float near = x < bend ? s.Distances[y * bend + x] : left < bend ? s.Distances[y * bend + left] : middle;
-                        int d = Math.Min((int)(near * thin[x]), last);
-                        (strength[x], white[x]) = (_strength[d], _white[d]);
-                        x++;
+                        // The light does not reach this far in here.
+                        if (run >= 0) { Blend(row, run, x, y & 3, color, 1, strength, white, 1); run = -1; }
                         continue;
                     }
-                    // Between two samples the strength runs straight from one to the other.
-                    int d0 = Math.Min((int)(middle * thin[x]), last), d1 = Math.Min((int)(middle * (x + Node < w ? thin[x + Node] : thin[x])), last);
-                    Ramp(strength + x, _strength[d0], _strength[d1]);
-                    Ramp(white + x, _white[d0], _white[d1]);
-                    x += Node;
+                    if (run < 0) run = x;
+                    if (x >= bend && end <= w - bend && end - x == Node)
+                    {
+                        // Between two samples the strength runs straight from one to the other.
+                        int d0 = Math.Min((int)(middle * thin[x]), last), d1 = Math.Min((int)(middle * (end < w ? thin[end] : thin[x])), last);
+                        Ramp(strength + x, _strength[d0], _strength[d1]);
+                        Ramp(white + x, _white[d0], _white[d1]);
+                        continue;
+                    }
+                    if (end <= bend) { Shades(strength, white, x, end, distances + y * bend + x, 1, thin); continue; }
+                    if (x >= w - bend) { Shades(strength, white, x, end, distances + y * bend + w - 1 - x, -1, thin); continue; }
+                    for (int i = x; i < end; i++)
+                    {
+                        int d = Math.Min((int)(Near(i) * thin[i]), last);
+                        (strength[i], white[i]) = (_strength[d], _white[d]);
+                    }
                 }
-                Blend(row, from, to, y & 3, color, 1, strength, white, 1);
+                if (run >= 0) Blend(row, run, to, y & 3, color, 1, strength, white, 1);
             }
         }
     }
 
     float[] _thin = [];
+
+    /// <summary>Looks up the strengths from one place in a row to another, for distances that are read forwards or backwards.</summary>
+    void Shades(ulong* strength, ulong* white, int from, int to, ushort* distance, int step, float* thin)
+    {
+        int x = from, last = _strength.Length - 1;
+        fixed (ulong* s = _strength, w = _white)
+        {
+            if (Wide)
+            {
+                var end = Vector256.Create(last);
+                var turn = Vector256.Create(7, 6, 5, 4, 3, 2, 1, 0);
+                for (; x + 8 <= to; x += 8, distance += 8 * step)
+                {
+                    var near = Avx2.ConvertToVector256Int32(step > 0 ? distance : distance - 7);
+                    if (step < 0) near = Avx2.PermuteVar8x32(near, turn);
+                    var d = Avx2.Min(Avx.ConvertToVector256Int32WithTruncation(Avx.Multiply(Avx.ConvertToVector256Single(near), Avx.LoadVector256(thin + x))), end);
+                    Vector128<int> a = d.GetLower(), b = d.GetUpper();
+                    Avx.Store(strength + x, Avx2.GatherVector256(s, a, 8));
+                    Avx.Store(strength + x + 4, Avx2.GatherVector256(s, b, 8));
+                    Avx.Store(white + x, Avx2.GatherVector256(w, a, 8));
+                    Avx.Store(white + x + 4, Avx2.GatherVector256(w, b, 8));
+                }
+            }
+            for (; x < to; x++, distance += step)
+            {
+                int d = Math.Min((int)(*distance * thin[x]), last);
+                (strength[x], white[x]) = (s[d], w[d]);
+            }
+        }
+    }
 
     /// <summary>Sixteen values in a straight line from one to another.</summary>
     static void Ramp(ulong* to, ulong a, ulong b)
@@ -285,7 +331,9 @@ sealed unsafe class GlowPainter
     {
         var a = Vector128.Create(k.Colors.A.B, k.Colors.A.G, k.Colors.A.R, 255f) * 257f;
         var b = Vector128.Create(k.Colors.B.B, k.Colors.B.G, k.Colors.B.R, 255f) * 257f;
-        for (int i = 0; i < RingSize; i++)
+        // The curves of Liquid take longer to work out, so every fourth point is exact and the rest lie straight in between.
+        int step = k.Mode == GlowMode.Liquid ? 4 : 1;
+        for (int i = 0; i < RingSize; i += step)
         {
             var (level, second) = Ring((double)i / RingSize, k);
             _ring[i] = (a + (b - a) * (float)second) * (float)level;
@@ -293,6 +341,13 @@ sealed unsafe class GlowPainter
         }
         _ring[RingSize] = _ring[0];
         _thinner[RingSize] = _thinner[0];
+        for (int i = 0; step > 1 && i < RingSize; i += step)
+            for (int j = 1; j < step; j++)
+            {
+                float p = (float)j / step;
+                _ring[i + j] = _ring[i] + (_ring[i + step] - _ring[i]) * p;
+                _thinner[i + j] = _thinner[i] + (_thinner[i + step] - _thinner[i]) * p;
+            }
     }
 
     /// <summary>What to multiply distances with at each place, which is 1 over the thickness there.</summary>
