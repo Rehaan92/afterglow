@@ -14,8 +14,6 @@ public partial class SettingsWindow : Window
     readonly MediaSource _media;
     bool _loading;
 
-    sealed record Choice(string Id, string Text);
-
     public SettingsWindow(Settings settings, MediaSource media, string shortcuts)
     {
         InitializeComponent();
@@ -37,7 +35,6 @@ public partial class SettingsWindow : Window
         BackgroundBox.SelectionChanged += (_, _) => Apply(() => _s.Background = (LyricsBackground)Math.Max(0, BackgroundBox.SelectedIndex));
         AutoColors.Checked += (_, _) => Apply(() => _s.CustomColors = false);
         OwnColors.Checked += (_, _) => Apply(() => _s.CustomColors = true);
-        MonitorBox.SelectionChanged += (_, _) => Apply(() => { if (MonitorBox.SelectedValue is string id) _s.Monitor = id; });
         StartupBox.Click += OnStartup;
 
         settings.Changed += Load;
@@ -73,8 +70,9 @@ public partial class SettingsWindow : Window
         OwnColors.IsChecked = _s.CustomColors;
         Swatch1Fill.Background = new SolidColorBrush(_s.CustomPair.A);
         Swatch2Fill.Background = new SolidColorBrush(_s.CustomPair.B);
-        MonitorBox.SelectedValue = _s.Monitor;
-        if (MonitorBox.SelectedIndex < 0) MonitorBox.SelectedValue = Settings.PrimaryMonitor;
+        var roles = Screens.Roles(_s);
+        foreach (var (row, i) in ScreenRows.Children.OfType<Grid>().Select((r, i) => (r, i)))
+            if (i < roles.Count) row.Children.OfType<ComboBox>().First().SelectedIndex = (int)roles[i].Role;
         try { StartupBox.IsChecked = AutoStart.Enabled; } catch (Exception ex) { Log.Write("Startup", ex); }
 
         var t = _media.Track;
@@ -90,16 +88,23 @@ public partial class SettingsWindow : Window
     public void ShowMonitors()
     {
         _loading = true;
-        var all = Display.All();
-        var items = new List<Choice> { new(Settings.PrimaryMonitor, "Main monitor") };
-        if (all.Count > 1)
+        ScreenRows.Children.Clear();
+        var roles = Screens.Roles(_s);
+        for (int i = 0; i < roles.Count; i++)
         {
-            items.AddRange(all.Select((d, i) => new Choice(d.Id, $"{i + 1}: {d.Name} ({d.Width} × {d.Height})")));
-            items.Add(new(Settings.AllMonitors, "All monitors (lyrics on the main one)"));
+            var (display, role) = roles[i];
+            string name = Screens.Label(i, roles.Count);
+            var row = new Grid { Style = (Style)FindResource("Row"), ToolTip = Screens.Details(display) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(new TextBlock { Style = (Style)FindResource("Label"), Text = name });
+            var box = new ComboBox { ItemsSource = Screens.Names.Select(n => n.Name).ToList(), SelectedIndex = (int)role };
+            System.Windows.Automation.AutomationProperties.SetName(box, name + " shows");
+            box.SelectionChanged += (_, _) => { if (!_loading && box.SelectedIndex >= 0) Screens.Choose(_s, display, (ScreenRole)box.SelectedIndex); };
+            Grid.SetColumn(box, 1);
+            row.Children.Add(box);
+            ScreenRows.Children.Add(row);
         }
-        MonitorBox.ItemsSource = items;
-        MonitorBox.SelectedValue = _s.Monitor;
-        if (MonitorBox.SelectedIndex < 0) MonitorBox.SelectedIndex = 0;
         _loading = false;
     }
 

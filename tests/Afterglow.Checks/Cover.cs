@@ -78,7 +78,7 @@ static class Cover
         var w = new LyricsWindow(media, settings, colors, () => { });
         w.SetLyrics(words, LyricsState.Found);
         w.OpenOn(Far);
-        w.ShowOpened();
+        w.Flow.Opened();
         async Task Wait(double s) => await Task.Delay((int)(s * 1000));
         async Task<double> Until(Func<bool> done, double limit) { double t = MediaSource.Now(); while (!done() && MediaSource.Now() - t < limit) await Task.Delay(10); return MediaSource.Now() - t; }
 

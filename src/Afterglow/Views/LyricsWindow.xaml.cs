@@ -34,7 +34,7 @@ public partial class LyricsWindow : Window
     /// <summary>0 is asleep or cover, 1 is awake or lyrics.</summary>
     double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity, _backSince = double.NegativeInfinity, _drift;
     /// <summary>What the picture behind the lyrics was made from.</summary>
-    (Artwork? Art, LyricsBackground Mode, double Width, double Height) _backOf;
+    (Artwork? Art, LyricsBackground Mode, bool Alone, double Width, double Height) _backOf;
     bool _volumeLoading;
     readonly TranslateTransform _clockMove = new();
     Page _page;
@@ -44,12 +44,31 @@ public partial class LyricsWindow : Window
     Point _lastMouse = new(double.NaN, 0);
     Display? _display;
 
-    public CoverFlow Flow { get; } = new(MediaSource.Now);
+    /// <summary>Several windows can share one, so that they turn together. Whoever shares it also tells it about new songs.</summary>
+    public CoverFlow Flow { get; }
+    readonly bool _ownFlow;
+    ScreenRole _role;
+    /// <summary>What this display shows: the cover and the lyrics, only the picture, or only the cover.</summary>
+    public ScreenRole Role
+    {
+        get => _role;
+        set
+        {
+            _role = value;
+            CoverLyrics.Visibility = value == ScreenRole.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var e in new UIElement[] { SoonerButton, LaterButton, OffsetText, CoverButton }) e.Visibility = value == ScreenRole.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+            _stage.Reset();
+            ShowBackdrop();
+            if (IsLoaded) Refresh();
+        }
+    }
+    bool ArtOnly => _role == ScreenRole.AlbumArt;
     /// <summary>What is on screen, or on its way there.</summary>
     public Page Page => _page;
     /// <summary>How far the cover has turned into the lyrics, 0 to 1.</summary>
     internal double Shift => _shift;
     internal bool Drawing => _rendering;
+    internal Display? Where => _display;
     internal double? PhraseStart => _stage.PhraseStart;
     internal LyricScene? Scene => _stage.Current;
     internal void Redraw(bool wake = false) { if (wake) Wake(); Update(); }
@@ -57,13 +76,15 @@ public partial class LyricsWindow : Window
     /// <summary>Set by the checks, so that a test never takes the keyboard away from whoever is using the PC.</summary>
     internal static bool Quiet;
 
-    public LyricsWindow(MediaSource media, Settings settings, ColorFade colors, Action openSettings, AudioPulse? pulse = null)
+    public LyricsWindow(MediaSource media, Settings settings, ColorFade colors, Action openSettings, AudioPulse? pulse = null, CoverFlow? flow = null)
     {
         InitializeComponent();
+        (Flow, _ownFlow) = (flow ?? new CoverFlow(MediaSource.Now), flow is null);
+        Flow.Changed += Refresh;
         _beat = pulse is null ? null : new AudioPulse.Listener(pulse);
         Specks.Children.Add(_specks);
         (_media, _settings, _colors, _openSettings) = (media, settings, colors, openSettings);
-        if (Quiet) ShowActivated = ShowInTaskbar = false;
+        if (Quiet) { ShowActivated = ShowInTaskbar = false; SourceInitialized += (_, _) => Native.AddExStyle(this, true); }
         CoverArt.RenderTransform = OldArt.RenderTransform = _artMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         Halo.RenderTransform = _haloMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         Back.RenderTransform = OldBack.RenderTransform = _backMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
@@ -98,6 +119,7 @@ public partial class LyricsWindow : Window
 
     void Cleanup()
     {
+        Flow.Changed -= Refresh;
         _clock.Stop();
         _idle.Stop();
         _noSong.Stop();
@@ -164,7 +186,7 @@ public partial class LyricsWindow : Window
         ShowSong();
         if (_media.Track.Key == _songKey) return;       // only a detail, such as the album, arrived late
         _songKey = _media.Track.Key;
-        Flow.NewSong();
+        if (_ownFlow) Flow.NewSong();
         Refresh();
     }
 
@@ -203,9 +225,8 @@ public partial class LyricsWindow : Window
     /// <summary>Shows a change now, and starts drawing frames if it needs an animation.</summary>
     void Refresh() { Update(); Render(Moving); }
 
-    public void AskLyrics() { Flow.AskLyrics(); Refresh(); }
-    public void AskCover() { Flow.AskCover(); Refresh(); }
-    public void ShowOpened() { Flow.Opened(); Refresh(); }
+    public void AskLyrics() => Flow.AskLyrics();
+    public void AskCover() => Flow.AskCover();
 
     void OnState()
     {
@@ -316,14 +337,17 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>With the album art as background, the cover opens into it. Otherwise it shrinks and fades.</summary>
-    bool Opens => _settings.Background == LyricsBackground.AlbumArt && _settings.Style != LyricsStyle.Chat && Back.Source is not null && _backOf.Mode == LyricsBackground.AlbumArt;
+    bool Opens => BackMode == LyricsBackground.AlbumArt && Back.Source is not null && _backOf.Mode == LyricsBackground.AlbumArt;
+
+    /// <summary>A conversation has a black background of its own.</summary>
+    LyricsBackground BackMode => ArtOnly ? LyricsBackground.AlbumArt : _settings.Style == LyricsStyle.Chat ? LyricsBackground.Black : _settings.Background;
 
     static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
 
     /// <summary>Moves the page towards where it should be. Both values keep their place, so turning back halfway never jumps.</summary>
     void AnimateCover(double now, double dt)
     {
-        var page = Flow.Page;
+        var page = _role switch { ScreenRole.CoverPage => Page.Cover, ScreenRole.AlbumArt => _media.Art is null ? Page.Cover : Page.Lyrics, _ => Flow.Page };
         if (page != _page)
         {
             _page = page;
@@ -345,7 +369,7 @@ public partial class LyricsWindow : Window
         CoverLayer.Opacity = opens ? 1 - Smooth((_shift - 0.72) / 0.2) : 1 - Smooth(_shift / 0.75);
         // First the picture, then the clock, then the words; backwards, the same in reverse.
         LyricsLayer.Opacity = _shift > 0 ? 1 : 0;
-        double clock = Smooth((_shift - 0.4) / 0.35);
+        double clock = ArtOnly ? 0 : Smooth((_shift - 0.4) / 0.35);
         ClockPanel.Opacity = clock;
         _clockMove.Y = -(1 - clock) * 90 * Unit;
         Stage.Opacity = Smooth((_shift - 0.72) / 0.28);
@@ -390,14 +414,14 @@ public partial class LyricsWindow : Window
 
     async void ShowBackdrop()
     {
-        // A conversation has a black background of its own.
-        var mode = _settings.Style == LyricsStyle.Chat ? LyricsBackground.Black : _settings.Background;
+        var mode = BackMode;
+        bool alone = ArtOnly;
         double w = Root.ActualWidth, h = Root.ActualHeight, scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var art = mode == LyricsBackground.Black ? null : _media.Art;
-        if (w <= 0 || _backOf == (art, mode, w, h)) return;
-        var key = _backOf = (art, mode, w, h);
+        if (w <= 0 || _backOf == (art, mode, alone, w, h)) return;
+        var key = _backOf = (art, mode, alone, w, h);
         BitmapSource? picture = null;
-        try { if (art is not null) picture = await EmojiArt.Paint(() => Backdrop.Compose(art, mode, w, h, scale)); }
+        try { if (art is not null) picture = await EmojiArt.Paint(() => Backdrop.Compose(art, mode, w, h, scale, alone)); }
         catch (Exception ex) { Log.Write("Background", ex); }
         if (_backOf != key) return;                      // the next song was quicker
         // Whatever is showing stays underneath while the new picture fades in.
@@ -446,7 +470,7 @@ public partial class LyricsWindow : Window
         // Slow frames still count in full, so the page turns in the same time on a busy PC; only a real freeze is cut short.
         AnimateCover(seen, Math.Clamp(seen - _last, 0, 0.3));
         _last = seen;
-        if (_shift == 0)
+        if (_shift == 0 || ArtOnly)
         {
             _stage.Clear();
             return;

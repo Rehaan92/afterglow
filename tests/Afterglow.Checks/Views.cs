@@ -183,20 +183,20 @@ static class Views
         check("strips cover the edges exactly", Covers(glow, [Laptop]), "");
 
         Display.Pretend = [Laptop, Second];
-        rig.Settings.Monitor = Settings.AllMonitors;
-        rig.Settings.Update();
+        glow.DisplaysChanged();
+        check("a new display stays dark until it is set up", glow.Strips.Count == 4 && Covers(glow, [Laptop]), "");
+        Screens.Choose(rig.Settings, Second, ScreenRole.EdgeOnly);
         await Task.Delay(300);
         check("two monitors with different scaling", glow.Strips.Count == 8 && Covers(glow, [Laptop, Second]), "");
-        rig.Settings.Monitor = "unplugged";
-        rig.Settings.Update();
+        Display.Pretend = [Laptop];
+        glow.DisplaysChanged();
         await Task.Delay(200);
-        check("unplugged monitor falls back to the main one", glow.Strips.Count == 4 && Covers(glow, [Laptop]), "");
+        check("unplugged display: the light stays on the other one", glow.Strips.Count == 4 && Covers(glow, [Laptop]), "");
 
         // Windows outside every monitor are drawn in software, so speed is measured on the real one:
         // the glow is made too faint to notice and only a sliver of the lyrics window is on screen.
         Display.Pretend = [real];
         rig.Settings.Intensity = 0.004;
-        rig.Settings.Monitor = Settings.PrimaryMonitor;
         glow.DisplaysChanged();
         await Task.Delay(700);
         await Measure("glow", () => glow.Frames, check, 5);

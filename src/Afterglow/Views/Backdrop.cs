@@ -27,11 +27,12 @@ public static class Backdrop
         return Math.Clamp(1 - Math.Pow(0.075 / Math.Max(bright, 0.001), 1 / 2.2), 0.30, 0.72);
     }
 
-    public static BitmapSource Compose(Artwork art, LyricsBackground mode, double w, double h, double scale)
+    /// <param name="alone">No words will be on it, so it can be brighter.</param>
+    public static BitmapSource Compose(Artwork art, LyricsBackground mode, double w, double h, double scale, bool alone = false)
     {
         scale = Math.Min(scale, 2560 / Math.Max(w, h));
         var all = new Rect(0, 0, w, h);
-        double shade = Shade(art.Blurred), side = CoverSide(w, h);
+        double shade = alone ? 0.06 : Shade(art.Blurred), side = CoverSide(w, h);
         static SolidColorBrush Black(double a) => new(Color.FromArgb((byte)(a * 255), 0, 0, 0));
         var v = new DrawingVisual();
         RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
@@ -60,8 +61,8 @@ public static class Backdrop
             }
             dc.DrawRectangle(Black(shade), null, all);
             // A little darker behind the clock and towards the corners
-            dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(105, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), new Point(0, 0), new Point(0, 0.42)), null, all);
-            dc.DrawRectangle(new RadialGradientBrush([new(Color.FromArgb(0, 0, 0, 0), 0.55), new(Color.FromArgb(90, 0, 0, 0), 1)]) { RadiusX = 0.75, RadiusY = 0.75 }, null, all);
+            if (!alone) dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(105, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), new Point(0, 0), new Point(0, 0.42)), null, all);
+            if (!alone) dc.DrawRectangle(new RadialGradientBrush([new(Color.FromArgb(0, 0, 0, 0), 0.55), new(Color.FromArgb(90, 0, 0, 0), 1)]) { RadiusX = 0.75, RadiusY = 0.75 }, null, all);
         }
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(w * scale), (int)Math.Ceiling(h * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(v);

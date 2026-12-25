@@ -15,7 +15,9 @@ public enum LyricsBackground { Black, AlbumArt, BlurredArt }
 
 public sealed class Settings
 {
-    public const string PrimaryMonitor = "primary", AllMonitors = "all";
+    const int Latest = 2;
+    /// <summary>Which version of Afterglow saved this: 0 before 1.2.</summary>
+    public int Version { get; set; }
 
     public bool Glow { get; set; } = true;
     public double Thickness { get; set; } = 3;      // 1..10
@@ -29,7 +31,11 @@ public sealed class Settings
     public bool CustomColors { get; set; }
     public string Color1 { get; set; } = "#8B7BFF";
     public string Color2 { get; set; } = "#38D6E8";
-    public string Monitor { get; set; } = PrimaryMonitor;
+    /// <summary>What each display shows, by Display.Key. Use the Screens class.</summary>
+    public Dictionary<string, ScreenRole> Screens { get; set; } = [];
+    /// <summary>The single choice of versions before 1.2.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Monitor { get; set; }
     /// <summary>Seconds the cover page shows before the lyrics.</summary>
     public double CoverSeconds { get; set; } = 2;   // 1..10
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -58,6 +64,9 @@ public sealed class Settings
 
     [JsonIgnore] public bool InMemoryOnly { get; set; }
     public event Action? Changed;
+    /// <summary>A display was just set to show something that fills it.</summary>
+    public event Action? ScreenChosen;
+    internal void Chosen() => ScreenChosen?.Invoke();
 
     [JsonIgnore]
     public ColorPair CustomPair => new(ParseColor(Color1) ?? ColorPair.Default.A, ParseColor(Color2) ?? ColorPair.Default.B);
@@ -80,13 +89,23 @@ public sealed class Settings
                 s.Balance = Math.Clamp(s.Balance, 0.1, 0.9);
                 s.CoverSeconds = Math.Clamp(s.CoverSeconds, 1, 10);
                 s.TextSize = Math.Clamp(s.TextSize, 0.6, 1.4);
-                s.Monitor ??= PrimaryMonitor;
                 s.Offsets ??= [];
+                s.Screens ??= [];
+                s.Upgrade();
                 return s;
             }
         }
         catch (Exception ex) { Log.Write("Settings", ex); }
         return new Settings();
+    }
+
+    internal void Upgrade()
+    {
+        if (Version >= Latest) return;
+        Services.Screens.Migrate(this);
+        // Chase was the default before Liquid existed.
+        if (Mode == GlowMode.Chase) Mode = GlowMode.Liquid;
+        Version = Latest;
     }
 
     /// <summary>Announces a change now and writes it to disk shortly after.</summary>
@@ -105,6 +124,7 @@ public sealed class Settings
         if (InMemoryOnly) return;
         try
         {
+            Version = Latest;
             Directory.CreateDirectory(Log.DataFolder);
             // Write beside, then swap, so a crash can't leave half a file.
             File.WriteAllText(File_ + ".tmp", JsonSerializer.Serialize(this, Json));

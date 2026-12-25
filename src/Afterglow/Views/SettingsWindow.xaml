@@ -56,12 +56,9 @@
             </Button>
         </StackPanel>
 
-        <TextBlock Style="{StaticResource Head}" Text="Display" />
-        <Grid Style="{StaticResource Row}">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
-            <TextBlock Style="{StaticResource Label}" Text="Monitor" />
-            <ComboBox x:Name="MonitorBox" Grid.Column="1" DisplayMemberPath="Text" SelectedValuePath="Id" AutomationProperties.Name="Monitor" />
-        </Grid>
+        <TextBlock Style="{StaticResource Head}" Text="Displays" />
+        <TextBlock Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,8" Text="What each display shows. Afterglow remembers this for every display you connect." />
+        <StackPanel x:Name="ScreenRows" />
         <CheckBox x:Name="StartupBox" Content="Start with Windows (in the tray)" Margin="0,6,0,0" />
 
         <TextBlock Style="{StaticResource Head}" Text="Cover page" />

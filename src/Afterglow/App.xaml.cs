@@ -23,7 +23,7 @@ public partial class App : Application
     Tray _tray = null!;
     Hotkeys _hotkeys = null!;
     PlayerWindow? _player;
-    LyricsWindow? _lyricsWindow;
+    ScreenSet _view = null!;
     SettingsWindow? _settingsWindow;
     LightPanel? _panel;
     string _shortcuts = "";
@@ -60,8 +60,10 @@ public partial class App : Application
         _colors = new ColorFade(MediaSource.Now, ColorPair.Default);
         _lyricsService = new LyricsService();
         _glow = new GlowController(_settings, _media, _pulse, _colors);
+        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse);
+        _view.OpenChanged += OnView;
         _tray = new Tray(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown,
-            () => _tray.SetState(_settings.Glow, _lyricsWindow?.Page));
+            () => _tray.SetState(_settings.Glow, _view.Page));
 
         _hotkeys = new Hotkeys();
         var taken = new List<string>();
@@ -82,6 +84,8 @@ public partial class App : Application
         _media.DurationChanged += () => LookUp(600);
         _settings.Changed += PickColors;
         _settings.Changed += Remake;
+        _settings.Changed += _view.SettingsChanged;
+        _settings.ScreenChosen += _view.Show;
         LoadEmojis();
 
         SystemEvents.PowerModeChanged += OnPower;
@@ -105,7 +109,7 @@ public partial class App : Application
 
     void OnPlaying()
     {
-        if (_media.SteadyPlaying && _lyricsWindow is not null) _glow.Flare();
+        if (_media.SteadyPlaying && _view.IsOpen) _glow.Flare();
         _glow.Refresh();
     }
 
@@ -115,6 +119,7 @@ public partial class App : Application
         _tray.SetSong(t is null ? null : t.Artist.Length > 0 ? $"{t.Title}, {t.Artist}" : t.Title);
         _glow.Refresh();
         // The same song again only means that a detail, such as the album, arrived late.
+        if (t is not null && t.Key != _songKey) _view.Flow.NewSong();
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
         _songKey = t?.Key;
         // Players report the new length a moment after the new title, and LRCLIB matches on it.
@@ -145,7 +150,7 @@ public partial class App : Application
     {
         if (lyrics is null) _made = default;
         (_lyrics, _lyricsState) = (lyrics, state);
-        _lyricsWindow?.SetLyrics(lyrics, state);
+        _view.SetLyrics(lyrics, state);
     }
 
     async void LookUp(int delayMs)
@@ -190,7 +195,7 @@ public partial class App : Application
     }
 
     /// <summary>The screen stays on for the full-screen view, or for any music if the user asked for that.</summary>
-    void KeepAwake() => Native.KeepAwake(_media.IsPlaying && !_locked && !_asleep && (_settings.KeepAwake || _lyricsWindow is not null));
+    void KeepAwake() => Native.KeepAwake(_media.IsPlaying && !_locked && !_asleep && (_settings.KeepAwake || _view.IsOpen));
 
     void ShowPlayer()
     {
@@ -212,48 +217,30 @@ public partial class App : Application
 
     void ToggleLyrics()
     {
-        if (_lyricsWindow?.Page == Page.Lyrics) { _lyricsWindow.Close(); return; }
-        bool opened = _lyricsWindow is null;
-        View().AskLyrics();
+        if (_view.Page == Page.Lyrics) { _view.Close(); return; }
+        bool opened = !_view.IsOpen;
+        _view.AskLyrics();
         // Without lyrics there is only the cover to show, so a second press closes that.
-        if (!opened && _lyricsWindow!.Page == Page.Cover) _lyricsWindow.Close();
+        if (!opened && _view.Page == Page.Cover) _view.Close();
     }
 
     void ToggleCover()
     {
-        if (_lyricsWindow is { Page: Page.Cover } w && (w.Flow.Pinned || !_media.SteadyPlaying)) { w.Close(); return; }
-        View().AskCover();
+        if (_view.Page == Page.Cover && (_view.Flow.Pinned || !_media.SteadyPlaying)) { _view.Close(); return; }
+        _view.AskCover();
     }
 
-    /// <summary>Opening the app shows the cover, which moves on to the lyrics by itself when a song plays.</summary>
-    void ShowView()
-    {
-        if (_lyricsWindow is null) View().ShowOpened(); else _lyricsWindow.Activate();
-    }
+    void ShowView() => _view.Show();
 
-    /// <summary>The full-screen view, opened if need be.</summary>
-    LyricsWindow View()
+    /// <summary>The full-screen view has opened or closed.</summary>
+    void OnView()
     {
-        if (_lyricsWindow is not null) return _lyricsWindow;
-        var w = _lyricsWindow = new LyricsWindow(_media, _settings, _colors, ShowSettings, _pulse);
-        w.Closed += (_, _) =>
-        {
-            _lyricsWindow = null;
-            _glow.RestWhenPaused = false;
-            _glow.Refresh();
-            KeepAwake();
-            if (_settingsWindow is not null) _settingsWindow.Topmost = false;
-        };
-        w.SetLyrics(_lyrics, _lyricsState);
-        w.OpenOn(LyricsDisplay());
-        _glow.RestWhenPaused = true;
+        _glow.RestWhenPaused = _view.IsOpen;
         _glow.Refresh();
         KeepAwake();
-        if (_lookupOffline) LookUp(0);
-        return w;
+        if (_settingsWindow is not null) _settingsWindow.Topmost = _view.IsOpen;
+        if (_view.IsOpen && _lookupOffline) LookUp(0);
     }
-
-    Display LyricsDisplay() => Display.For(_settings.Monitor)[0];
 
     void ShowSettings()
     {
@@ -263,7 +250,7 @@ public partial class App : Application
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
         }
-        _settingsWindow.Topmost = _lyricsWindow is not null;      // the full-screen view is always on top too
+        _settingsWindow.Topmost = _view.IsOpen;      // the full-screen view is always on top too
         if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
         _settingsWindow.Activate();
     }
@@ -299,7 +286,7 @@ public partial class App : Application
         bool off = _locked || _asleep;
         _glow.Suspended = off;
         if (off) _glow.StopNow(); else _glow.Refresh();
-        if (_lyricsWindow is not null) _lyricsWindow.Suspended = off;
+        _view.Suspended = off;
         KeepAwake();
     }
 
@@ -310,7 +297,7 @@ public partial class App : Application
         {
             _displayDelay!.Stop();
             _glow.DisplaysChanged();
-            _lyricsWindow?.DisplaysChanged(LyricsDisplay());
+            _view.DisplaysChanged();
             _settingsWindow?.ShowMonitors();
             _panel?.ShowDisplays();
         }, Dispatcher);

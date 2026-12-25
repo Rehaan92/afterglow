@@ -82,13 +82,18 @@ static class PanelChecks
         check("wheel and brightness choose the colour", ok, $"{s.Color1} {s.Color2}");
         Draw("panel-colours.png");
 
-        var row = Get<Panel>("DisplayRow");
-        ok = row.Children.Count == 4; ((RadioButton)row.Children[3]).IsChecked = true; await Task.Delay(200);
-        ok &= s.Monitor == Settings.AllMonitors && glow.Strips.Count == 8; ((RadioButton)row.Children[2]).IsChecked = true; await Task.Delay(200);
-        ok &= s.Monitor == "fake2" && glow.Strips.All(x => x.Display == second);
-        check("display choice: one, another or all", ok, "");
+        var rows = Get<Panel>("DisplayRows");
+        RadioButton Role(int display, ScreenRole r) => (RadioButton)((Panel)rows.Children[display]).Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().First().Children[(int)r];
+        int chosen = 0; s.ScreenChosen += () => chosen++;
+        ok = rows.Children.Count == 2 && Role(0, ScreenRole.Lyrics).IsChecked == true && Role(1, ScreenRole.Off).IsChecked == true && glow.Strips.Count == 4;
+        Role(1, ScreenRole.EdgeOnly).IsChecked = true; await Task.Delay(200); ok &= glow.Strips.Count == 8 && chosen == 0;
+        Role(1, ScreenRole.Lyrics).IsChecked = true; ok &= chosen == 1 && Screens.Roles(s).All(r => r.Role == ScreenRole.Lyrics);
+        Role(0, ScreenRole.Off).IsChecked = true; await Task.Delay(200); ok &= glow.Strips.Count == 4 && glow.Strips.All(x => x.Display == second);
+        check("displays: each has its own choice, and the light follows", ok, "");
         Display.Pretend = [laptop]; p.ShowDisplays();
-        check("monitor unplugged: falls back to the main one", row.Children.Count == 1 && ((RadioButton)row.Children[0]).IsChecked == true, "");
+        check("display unplugged: its row goes, the other keeps its choice", rows.Children.Count == 1 && Role(0, ScreenRole.Off).IsChecked == true, "");
+        Display.Pretend = [laptop, second]; p.ShowDisplays();
+        check("plugged in again: it shows what it did before", rows.Children.Count == 2 && Role(1, ScreenRole.Lyrics).IsChecked == true, "");
 
         p.Toggle(0, 0); ok = !p.IsVisible; p.Toggle(laptop.X + 1700, laptop.Y + 1180); ok &= !p.IsVisible;      // the same click
         await Task.Delay(450); p.Toggle(laptop.X + 1700, laptop.Y + 1180); ok &= p.IsVisible;

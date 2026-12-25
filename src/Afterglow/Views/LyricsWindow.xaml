@@ -68,11 +68,11 @@
         </StackPanel>
 
         <StackPanel x:Name="Controls" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,56" Opacity="0" Visibility="Hidden">
-            <Button Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Content="Lyrics sooner" ToolTip="0.1 s sooner (left arrow)" Click="OnSooner" />
+            <Button x:Name="SoonerButton" Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Content="Lyrics sooner" ToolTip="0.1 s sooner (left arrow)" Click="OnSooner" />
             <TextBlock x:Name="OffsetText" Width="76" TextAlignment="Center" VerticalAlignment="Center" Foreground="White" FontSize="15"
                        FontFamily="{StaticResource TextFont}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
-            <Button Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Content="Lyrics later" ToolTip="0.1 s later (right arrow)" Click="OnLater" />
-            <Button Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Margin="32,0,0,0" Content="Cover" ToolTip="Show the cover page (Ctrl+Alt+C)" Click="OnCover" />
+            <Button x:Name="LaterButton" Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Content="Lyrics later" ToolTip="0.1 s later (right arrow)" Click="OnLater" />
+            <Button x:Name="CoverButton" Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Margin="32,0,0,0" Content="Cover" ToolTip="Show the cover page (Ctrl+Alt+C)" Click="OnCover" />
             <Button Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Margin="8,0,0,0" Content="Exit (Esc)" Click="OnExit" />
         </StackPanel>
     </Grid>

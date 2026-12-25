@@ -74,10 +74,7 @@
                         <Slider x:Name="Bright2" Style="{StaticResource GlassSlider}" Width="124" Margin="0,8,0,0" Minimum="10" Maximum="100" IsMoveToPointEnabled="True" ToolTip="Brightness" AutomationProperties.Name="Brightness of the second colour" />
                     </StackPanel>
                 </UniformGrid>
-                <DockPanel x:Name="DisplayPanel" Style="{StaticResource Row}">
-                    <TextBlock Style="{StaticResource Label}" Text="Display" />
-                    <UniformGrid x:Name="DisplayRow" Rows="1" />
-                </DockPanel>
+                <StackPanel x:Name="DisplayRows" />
 
                 <Border Height="1" Background="#1FFFFFFF" Margin="0,8" />
                 <DockPanel Style="{StaticResource Row}">

@@ -93,8 +93,8 @@ public partial class LightPanel : Window
         // A grey or black has no hue, so the wheel keeps its own idea of the colour unless it was changed elsewhere.
         if (Hex(Wheel1, Bright1) != _s.Color1) Show(Wheel1, Bright1, _s.CustomPair.A);
         if (Hex(Wheel2, Bright2) != _s.Color2) Show(Wheel2, Bright2, _s.CustomPair.B);
-        foreach (RadioButton b in DisplayRow.Children) b.IsChecked = (string)b.CommandParameter == _s.Monitor;
-        if (!DisplayRow.Children.OfType<RadioButton>().Any(b => b.IsChecked == true)) Check(DisplayRow, 0);
+        var roles = Screens.Roles(_s);
+        for (int i = 0; i < Math.Min(roles.Count, DisplayRows.Children.Count); i++) Check(((Panel)DisplayRows.Children[i]).Children.OfType<UniformGrid>().First(), (int)roles[i].Role);
         _loading = false;
 
         static void Show(ColorWheel wheel, Slider bright, Color c)
@@ -109,19 +109,22 @@ public partial class LightPanel : Window
     public void ShowDisplays()
     {
         _loading = true;
-        var all = Display.All();
-        DisplayRow.Children.Clear();
-        void Add(string id, string text, string tip)
+        DisplayRows.Children.Clear();
+        var roles = Screens.Roles(_s);
+        for (int i = 0; i < roles.Count; i++)
         {
-            var b = new RadioButton { Style = (Style)FindResource("Segment"), GroupName = "Display", Content = text, ToolTip = tip, CommandParameter = id };
-            b.Checked += (_, _) => Apply(() => _s.Monitor = id);
-            DisplayRow.Children.Add(b);
-        }
-        Add(Settings.PrimaryMonitor, "Main", "Main monitor");
-        if (all.Count > 1)
-        {
-            for (int i = 0; i < all.Count; i++) Add(all[i].Id, (i + 1).ToString(CultureInfo.CurrentCulture), $"{all[i].Name} ({all[i].Width} × {all[i].Height})");
-            Add(Settings.AllMonitors, "All", "All monitors (lyrics on the main one)");
+            var display = roles[i].Display;
+            var row = new DockPanel { Style = (Style)FindResource("Row") };
+            row.Children.Add(new TextBlock { Style = (Style)FindResource("Label"), Text = roles.Count == 1 ? "Display" : $"Display {i + 1}", ToolTip = Screens.Details(display) });
+            var choices = new UniformGrid { Rows = 1 };
+            foreach (var (role, name, brief) in Screens.Names)
+            {
+                var b = new RadioButton { Style = (Style)FindResource("Segment"), GroupName = "Display" + i, Content = brief, ToolTip = name };
+                b.Checked += (_, _) => { if (!_loading) Screens.Choose(_s, display, role); };
+                choices.Children.Add(b);
+            }
+            row.Children.Add(choices);
+            DisplayRows.Children.Add(row);
         }
         _loading = false;
         Load();

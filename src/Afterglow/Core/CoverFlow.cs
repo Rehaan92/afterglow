@@ -23,11 +23,14 @@ public sealed class CoverFlow(Func<double> now)
         if (playing) _since = now(); else _asked = false;
     }
 
-    public void NewSong() => (_since, _asked, Lyrics) = (now(), false, LyricsState.Looking);
-    public void AskLyrics() => (_asked, Pinned) = (true, false);
-    public void AskCover() => (_asked, Pinned) = (false, _playing);
+    /// <summary>Something was asked for. Windows that are not drawing just now need to know.</summary>
+    public event Action? Changed;
+
+    public void NewSong() { (_since, _asked, Lyrics) = (now(), false, LyricsState.Looking); Changed?.Invoke(); }
+    public void AskLyrics() { (_asked, Pinned) = (true, false); Changed?.Invoke(); }
+    public void AskCover() { (_asked, Pinned) = (false, _playing); Changed?.Invoke(); }
     /// <summary>The view was opened by itself, for example when the app starts.</summary>
-    public void Opened() => (_since, _asked, Pinned) = (now(), false, false);
+    public void Opened() { (_since, _asked, Pinned) = (now(), false, false); Changed?.Invoke(); }
 
     public Page Page =>
         Lyrics is LyricsState.None or LyricsState.Offline ? Page.Cover

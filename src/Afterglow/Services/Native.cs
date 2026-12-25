@@ -82,6 +82,9 @@ static class Native
 /// <summary>A monitor, in physical pixels.</summary>
 public sealed record Display(string Id, string Name, int X, int Y, int Width, int Height, double Scale, bool Primary)
 {
+    /// <summary>Stays the same when Windows numbers the displays differently, for example after docking.</summary>
+    public string Key { get; init; } = Id;
+
     /// <summary>Lets the checks pretend other monitors exist.</summary>
     internal static List<Display>? Pretend { get; set; }
 
@@ -96,19 +99,13 @@ public sealed record Display(string Id, string Name, int X, int Y, int Width, in
             double scale = Native.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1;
             var device = new Native.DISPLAY_DEVICE { Size = Marshal.SizeOf<Native.DISPLAY_DEVICE>() };
             string name = Native.EnumDisplayDevices(info.Device, 0, ref device, 0) ? device.Description : info.Device;
+            // The same question again, with a flag that asks for the path of the device itself
+            var path = new Native.DISPLAY_DEVICE { Size = Marshal.SizeOf<Native.DISPLAY_DEVICE>() };
+            string key = Native.EnumDisplayDevices(info.Device, 0, ref path, 1) && path.Id is { Length: > 0 } id ? id : info.Device;
             var r = info.Monitor;
-            list.Add(new Display(info.Device, name, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, scale, (info.Flags & 1) != 0));
+            list.Add(new Display(info.Device, name, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, scale, (info.Flags & 1) != 0) { Key = key });
             return true;
         }, 0);
         return list.OrderByDescending(d => d.Primary).ThenBy(d => d.X).ToList();
-    }
-
-    /// <summary>Monitors for a saved choice. An unplugged monitor falls back to the main one.</summary>
-    public static List<Display> For(string choice)
-    {
-        var all = All();
-        if (choice == Settings.AllMonitors) return all;
-        var match = all.Where(d => d.Id == choice).ToList();
-        return match.Count > 0 ? match : all.Take(1).ToList();
     }
 }

@@ -54,12 +54,14 @@ public sealed class GlowController : IDisposable
     double Wanted => _settings.Spread * 1.3 + _settings.Thickness * 3;
     /// <summary>The strips grow in steps, so that dragging a slider does not replace the windows all the time.</summary>
     int Room => (int)Math.Ceiling(Wanted / 24) * 24;
-    (string, int) Layout => (_settings.Monitor, Room);
+    (string, int) Layout => (string.Join("|", Lit.Select(d => d.Key)), Room);
+    /// <summary>Every display has the light, unless it is switched off.</summary>
+    IEnumerable<Display> Lit => Screens.Roles(_settings).Where(r => r.Role != ScreenRole.Off).Select(r => r.Display);
 
     /// <summary>Call after anything that may affect the light.</summary>
     public void Refresh()
     {
-        bool allowed = _settings.Glow && !Suspended;
+        bool allowed = _settings.Glow && !Suspended && Lit.Any();
         _wanted = allowed && _media.SteadyPlaying;
         _rest = allowed && RestWhenPaused && _media.Track is not null;
         if (_running && _layout != Layout) Rebuild();
@@ -88,7 +90,7 @@ public sealed class GlowController : IDisposable
         var old = _strips;
         _layout = Layout;
         var strips = new List<GlowStrip>();
-        foreach (var d in Display.For(_settings.Monitor))
+        foreach (var d in Lit)
         {
             int depth = Math.Min(Reach(d), Math.Min(d.Width, d.Height) / 2);
             strips.Add(new GlowStrip(d, 0, 0, d.Width, depth));
