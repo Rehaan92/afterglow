@@ -2,7 +2,7 @@
 name: Mac
 on:
   push:
-    branches: [mac, main]
+    branches: [main]
     tags: ['mac-v*']
     paths: ['mac/**', '.github/workflows/mac.yml', 'src/Afterglow/Assets/emojis.json']
   pull_request:
@@ -22,7 +22,6 @@ jobs:
       matrix: { os: [macos-15, macos-26] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - name: Build and check
@@ -33,13 +32,6 @@ jobs:
         if: failure()
         run: |
           echo "::error title=${{ matrix.os }}::$(grep -E 'error:|FAIL|rror' results/log.txt | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-      # Temporary: puts the pictures on a side branch while the app is being made.
-      - name: Results
-        if: always() && github.ref == 'refs/heads/mac'
-        run: |
-          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git checkout --orphan results; git rm -rfq --cached .; git add -f results
-          git commit -qm "Results for ${{ github.sha }}"; git push -qf origin results:refs/heads/results-${{ matrix.os }}
       - uses: actions/upload-artifact@v4
         with: { name: 'Afterglow-Mac-${{ matrix.os }}', path: mac/out/Afterglow-Mac.zip }
 
