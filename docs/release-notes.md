@@ -3,6 +3,15 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.2**
+- Two new lyrics styles: Chat, with message bubbles and little maps, and Fisheye, a rolling wheel of curved words
+- A better Constellation, with a much larger current word
+- Lyrics over your normal desktop, click-through (Ctrl+Alt+D)
+- Each display can show something different: lyrics, album art, cover page, edge light only, or nothing
+- Liquid, a new edge light that swells and thins in waves
+- Icons in the colour of the lyrics, specks of light over the album art, six fonts and a text size
+- Right-click the tray icon for every style choice, including Shuffle style
+
 **New in 1.1**
 - A full-screen cover page that waits while music is paused, then opens into the lyrics
 - Constellation, a second lyrics style, and the album art behind the lyrics

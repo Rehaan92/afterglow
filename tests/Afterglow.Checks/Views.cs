@@ -149,6 +149,11 @@ static class Views
         rig.Settings.Style = LyricsStyle.Focus;
         lyrics.Redraw(true);
         await Shot(8.3, "focus-art.png");
+        rig.Settings.Style = LyricsStyle.Fisheye;
+        await Shot(17.9, "fisheye-art.png");
+        rig.Settings.Style = LyricsStyle.Chat;
+        await Shot(17.9, "chat.png");
+        rig.Settings.Style = LyricsStyle.Focus;
         rig.Settings.Background = LyricsBackground.BlurredArt;
         await Shot(8.3, "focus-blurred.png");
         rig.Settings.Style = LyricsStyle.Constellation;

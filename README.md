@@ -11,6 +11,10 @@ screen that moves with the bass, a full-screen album cover that opens into the l
 | --- | --- |
 | <img src="docs/constellation.png" alt="Words spread over the screen, joined by thin lines and stars" width="420"> | <img src="docs/cover.png" alt="Large album art with playback buttons" width="420"> |
 
+| Chat lyrics | Fisheye lyrics |
+| --- | --- |
+| <img src="docs/chat.png" alt="Lyrics as message bubbles on the left and right" width="420"> | <img src="docs/fisheye.png" alt="Three curved words, the middle one large in a coloured box" width="420"> |
+
 | The quick light panel | The player |
 | --- | --- |
 | <img src="docs/panel.png" alt="Light settings with two colour wheels" width="260"> | <img src="docs/player.png" alt="The player window" width="260"> |
@@ -35,11 +39,14 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 
 | Do this | How |
 | --- | --- |
-| Light colours, animation, display and lyrics style | Click the tray icon |
+| Light colours, animation, displays and lyrics style | Click the tray icon |
+| Every style choice in one menu | Right-click the tray icon |
 | Light on or off | Ctrl+Alt+G, or the light panel |
 | Cover page | Ctrl+Alt+C, or the tray menu |
 | Lyrics on or off | Ctrl+Alt+L, the Lyrics button, or the tray menu |
-| Focus or Constellation lyrics | Ctrl+Alt+S, or the light panel |
+| Next lyrics style: Focus, Constellation, Chat, Fisheye | Ctrl+Alt+S, or the tray menu |
+| Lyrics over the normal desktop | Ctrl+Alt+D, or the tray menu |
+| What each display shows | **Displays** in the tray menu, or Settings |
 | Previous, play, next, 15 s back or forward, volume | Move the mouse in the lyrics view |
 | Leave the full-screen view | Esc |
 | Shift this song's lyrics by 0.1 s | Left and Right arrows in the lyrics view, or Settings |
@@ -53,8 +60,13 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
   album and length are sent there to find them; nothing else is. Found lyrics are kept on your PC and work
   offline. Songs without timed lyrics stay on the cover page.
 - **Word timing** is usually estimated, because most songs are only timed line by line.
-- **Emojis** appear beside about 1,400 words and phrases. Choose Off, Some or Maximum in Settings, where you can
-  also open the list and change it.
+- **Emojis and icons** appear beside about 1,400 words and phrases. The icon style can be colour emojis, simple icons
+  in the colour of the lyrics, or a mix. Choose Off, Some or Maximum in Settings, where you can also open the list and change it.
+- **Several displays**: each one can show the lyrics, the album art, the cover page, only the edge light, or nothing.
+  Afterglow remembers this for every display. If the only display with the lyrics is unplugged, they move to the main one.
+- **Desktop lyrics** let every click through. Their opacity, size and position are in Settings.
+- **The maps in Chat** are drawn by Afterglow. No map service is used, and Afterglow never asks for your location.
+- **Shuffle style** picks a different lyrics style for each song.
 - **15 seconds back or forward** is greyed out when the music app does not allow it.
 - **The volume slider** changes only the music app where Windows can tell which one it is, otherwise the whole PC.
 - **Sound** is measured from what your speakers are playing. The microphone is never used and nothing is recorded.
@@ -62,7 +74,7 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 - **Start with Windows** may be blocked by security software. If so, allow Afterglow there, or press Win+R,
   type `shell:startup`, and put a shortcut to `Afterglow.exe` in the folder that opens.
 - Settings, saved lyrics and a small error log are in `%LOCALAPPDATA%\Afterglow`. Delete that folder to start fresh.
-- To remove Afterglow, switch off "Start with Windows", choose Exit, and delete the .exe and that folder.
+- To remove Afterglow, switch off "Start with Windows", choose Quit, and delete the .exe and that folder.
 
 ## Build it
 
@@ -72,7 +84,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). I
 dotnet publish src/Afterglow -c Release -o dist
 ```
 
-That creates `dist\Afterglow.exe`. Exit Afterglow first if it is running, or the file can't be replaced.
+That creates `dist\Afterglow.exe`. Quit Afterglow first if it is running, or the file can't be replaced.
 
 ## Test it
 
@@ -83,6 +95,13 @@ dotnet run --project tests/Afterglow.Checks -- lyrics    # one real LRCLIB looku
 dotnet run --project tests/Afterglow.Checks -- cover     # the cover page: pauses, skips, missing lyrics
 dotnet run --project tests/Afterglow.Checks -- stars     # Constellation: words may never overlap
 dotnet run --project tests/Afterglow.Checks -- screens   # long words on screens of all shapes
+dotnet run --project tests/Afterglow.Checks -- fisheye   # curved words with fast, long and foreign songs
+dotnet run --project tests/Afterglow.Checks -- chat      # bubbles, map cards and typing dots
+dotnet run --project tests/Afterglow.Checks -- fonts     # every font, small and large, in every style
+dotnet run --project tests/Afterglow.Checks -- icons     # icon styles
+dotnet run --project tests/Afterglow.Checks -- displays  # two displays, unplugging and plugging in
+dotnet run --project tests/Afterglow.Checks -- desktop   # lyrics over the desktop
+dotnet run --project tests/Afterglow.Checks -- menu      # the tray menu
 dotnet run --project tests/Afterglow.Checks -- controls  # side buttons, volume, background picture
 dotnet run --project tests/Afterglow.Checks -- panel     # the quick light panel
 dotnet run --project tests/Afterglow.Checks -- speed     # frame rate, CPU use, multiple monitors
