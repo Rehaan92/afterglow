@@ -30,11 +30,12 @@
 
                 <DockPanel Style="{StaticResource Row}">
                     <TextBlock Style="{StaticResource Label}" Text="Animation" />
-                    <UniformGrid x:Name="ModeRow" Rows="1">
+                    <UniformGrid x:Name="ModeRow" Rows="2" Columns="3">
                         <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Still" ToolTip="A steady light" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Pulse" ToolTip="The whole border reacts to the bass" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Chase" ToolTip="A bright light travels around the screen" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Split" ToolTip="Two lights travel on opposite sides" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Liquid" ToolTip="One light flows around the screen, swelling and thinning in waves" />
                     </UniformGrid>
                 </DockPanel>
                 <DockPanel Style="{StaticResource Row}">

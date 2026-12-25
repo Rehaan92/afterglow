@@ -28,6 +28,8 @@ public partial class LyricsWindow : Window
     readonly TransformGroup _artMove, _haloMove, _backMove;
     readonly DispatcherTimer _clock = new(DispatcherPriority.Background), _idle = new(DispatcherPriority.Background);
     readonly LyricsStage _stage;
+    readonly ParticleField _specks = new();
+    readonly AudioPulse.Listener? _beat;
     (LyricsStyle, string, double) _look;
     /// <summary>0 is asleep or cover, 1 is awake or lyrics.</summary>
     double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity, _backSince = double.NegativeInfinity, _drift;
@@ -55,9 +57,11 @@ public partial class LyricsWindow : Window
     /// <summary>Set by the checks, so that a test never takes the keyboard away from whoever is using the PC.</summary>
     internal static bool Quiet;
 
-    public LyricsWindow(MediaSource media, Settings settings, ColorFade colors, Action openSettings)
+    public LyricsWindow(MediaSource media, Settings settings, ColorFade colors, Action openSettings, AudioPulse? pulse = null)
     {
         InitializeComponent();
+        _beat = pulse is null ? null : new AudioPulse.Listener(pulse);
+        Specks.Children.Add(_specks);
         (_media, _settings, _colors, _openSettings) = (media, settings, colors, openSettings);
         if (Quiet) ShowActivated = ShowInTaskbar = false;
         CoverArt.RenderTransform = OldArt.RenderTransform = _artMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
@@ -104,6 +108,7 @@ public partial class LyricsWindow : Window
         _media.TrackChanged -= OnTrack;
         _settings.Changed -= OnSettingsChanged;
         Render(false);
+        _beat?.Stop();
         Mouse.OverrideCursor = null;
     }
 
@@ -402,8 +407,14 @@ public partial class LyricsWindow : Window
         if (IsLoaded) Refresh();
     }
 
+    Color _specksColor = Colors.White;
+    double _specksAt;
+
     void AnimateBackdrop(double now, double dt)
     {
+        bool specks = _shift > 0 && Back.Source is not null && _settings.Particles != ParticleLevel.Off;
+        Specks.Visibility = specks ? Visibility.Visible : Visibility.Hidden;
+        if (specks && _media.SteadyPlaying && !_suspended) _beat?.Start(); else _beat?.Stop();
         BackLayer.Opacity = Opens ? Smooth((_shift - 0.08) / 0.42) : Smooth((_shift - 0.1) / 0.8);
         if (_shift == 0) { OldBack.Source = null; Back.Opacity = 1; return; }
         double p = Smooth((now - _backSince) / BackFade);
@@ -411,6 +422,12 @@ public partial class LyricsWindow : Window
         OldBack.Opacity = Back.Source is null ? 1 - p : 1;
         if (p >= 1 && OldBack.Source is not null) OldBack.Source = null;
         if (Back.Source is null) return;
+        if (specks)
+        {
+            Specks.Opacity = OldBack.Source is null || _shift < 1 ? p : 1;
+            _specks.Update(Root.ActualWidth, Root.ActualHeight, _settings.Particles, _specksColor, dt, _beat?.Next(dt) ?? 0);
+            if (!_colors.Active || now - _specksAt > 0.12) (_specksColor, _specksAt) = (Palette.ForText(_colors.Current.A), now);
+        }
         // A very slow zoom and drift; it never shows an edge because the picture is always a little too large.
         _drift += dt;
         var size = (ScaleTransform)_backMove.Children[0];

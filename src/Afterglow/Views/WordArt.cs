@@ -80,9 +80,9 @@ sealed class WordArt
         }
         if (picture)
         {
-            double side = size * 0.86;
+            double side = size * 0.94;
             PictureBox = new Rect(Box.Right + size * 0.08, Middle - side / 2, side, side);
-            Width += size * 0.12 + side;
+            Width += size * 0.10 + side;
         }
     }
 
@@ -92,7 +92,7 @@ sealed class WordArt
     /// <summary>Width of a word in letter sizes, without building it.</summary>
     public static double Measure(TextFace face, string text, bool picture = false) =>
         new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face.Typeface, 100 * face.Fit, Brushes.White, 1.0).WidthIncludingTrailingWhitespace / 100
-        + 0.34 + (face.Space > 0 && Spaced(text) ? face.Space * Math.Max(0, text.Length - 1) : 0) + (picture ? 0.98 : 0);
+        + 0.34 + (face.Space > 0 && Spaced(text) ? face.Space * Math.Max(0, text.Length - 1) : 0) + (picture ? 1.04 : 0);
 
     public void DrawFace(DrawingContext dc, Color color, bool shadow = true)
     {

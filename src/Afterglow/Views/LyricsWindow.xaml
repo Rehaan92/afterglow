@@ -13,6 +13,7 @@
         <Grid x:Name="BackLayer" IsHitTestVisible="False" Opacity="0">
             <Image x:Name="OldBack" Stretch="Fill" RenderTransformOrigin="0.5,0.5" />
             <Image x:Name="Back" Stretch="Fill" RenderTransformOrigin="0.5,0.5" />
+            <Canvas x:Name="Specks" />
         </Grid>
 
         <Grid x:Name="LyricsLayer" IsHitTestVisible="False" Opacity="0">

@@ -23,7 +23,7 @@ static class PanelChecks
         Display laptop = new("fake1", "Laptop", -20000, -20000, 1920, 1200, 1.5, true), second = new("fake2", "Second", -25000, -20000, 1366, 768, 1, false);
         Display.Pretend = [laptop, second];
         var s = new Settings { InMemoryOnly = true };
-        check("defaults: Chase, 60/40, Focus, album art", s is { Mode: GlowMode.Chase, Balance: 0.6, Style: LyricsStyle.Focus, Background: LyricsBackground.AlbumArt, TwoColors: true }, "");
+        check("defaults: Liquid, 60/40, Focus, album art", s is { Mode: GlowMode.Liquid, Balance: 0.6, Style: LyricsStyle.Focus, Background: LyricsBackground.AlbumArt, TwoColors: true }, "");
         int quit = 0, player = 0;
         var p = new LightPanel(s, () => player++, () => { }, () => quit++);
         T Get<T>(string name) where T : class => (T)p.FindName(name);
@@ -57,7 +57,7 @@ static class PanelChecks
         void Segment(string row, int i) => ((RadioButton)Get<Panel>(row).Children[i]).IsChecked = true;
         void Flip(string box) { var c = Get<CheckBox>(box); c.IsChecked = c.IsChecked != true; c.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
         bool ok = true;
-        for (int i = 0; i < 4; i++) { Segment("ModeRow", i); ok &= s.Mode == (GlowMode)i; await Task.Delay(120); ok &= glow.Running; }
+        for (int i = 0; i < 5; i++) { Segment("ModeRow", i); ok &= s.Mode == (GlowMode)i; await Task.Delay(120); ok &= glow.Running; }
         Segment("StyleRow", 1); ok &= s.Style == LyricsStyle.Constellation;
         Segment("BackRow", 2); ok &= s.Background == LyricsBackground.BlurredArt;
         Segment("CountRow", 0); ok &= !s.TwoColors && !Get<FrameworkElement>("BalanceRow").IsEnabled; Segment("CountRow", 1); ok &= s.TwoColors;

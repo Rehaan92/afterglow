@@ -13,7 +13,7 @@ public sealed class GlowController : IDisposable
 {
     /// <summary>How far the light stays up while a song is paused on the cover page.</summary>
     const double RestLevel = 0.36;
-    const double FadeIn = 0.8, FadeOut = 1.0, LapSeconds = 52, ChaseSeconds = 9, SplitSeconds = 13, MinFrame = 0.011;
+    const double FadeIn = 0.8, FadeOut = 1.0, LapSeconds = 52, ChaseSeconds = 9, SplitSeconds = 13, LiquidSeconds = 13, MinFrame = 0.011;
 
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
     [DllImport("kernel32.dll")] static extern nint GetCurrentThread();
@@ -30,10 +30,10 @@ public sealed class GlowController : IDisposable
     readonly GlowPainter _painter = new();
     List<GlowStrip> _strips = [];
     volatile bool _wanted, _rest, _running, _quit, _flareNow;
-    double _fade, _lap, _motion, _flare, _drive, _travel;
+    double _fade, _lap, _motion, _flare, _drive, _travel, _wave;
     (string, int) _layout;
     int _frames;
-    GlowMode _travelMode = GlowMode.Chase;
+    GlowMode _travelMode = GlowMode.Liquid;
 
     public GlowController(Settings settings, MediaSource media, AudioPulse pulse, ColorFade colors)
     {
@@ -166,28 +166,32 @@ public sealed class GlowController : IDisposable
     void Draw(double dt)
     {
         var mode = _settings.Mode;
-        bool travels = mode is GlowMode.Chase or GlowMode.Split;
+        bool travels = mode is GlowMode.Chase or GlowMode.Split or GlowMode.Liquid;
         double bass = mode == GlowMode.Still ? 0.3 * _motion : _pulse.Next(dt) * _motion, fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
         // The speed follows the beat through a slower filter: it surges with the music without jerking.
         _drive += (bass - _drive) * (1 - Math.Exp(-dt / 0.18));
-        double lap = mode switch { GlowMode.Chase => (0.55 + 2.2 * _drive) / ChaseSeconds, GlowMode.Split => (0.55 + 2.2 * _drive) / SplitSeconds, GlowMode.Pulse => 1 / LapSeconds, _ => 0 };
+        double lap = mode switch { GlowMode.Chase => (0.55 + 2.2 * _drive) / ChaseSeconds, GlowMode.Split => (0.55 + 2.2 * _drive) / SplitSeconds, GlowMode.Liquid => (0.65 + 1.5 * _drive) / LiquidSeconds, GlowMode.Pulse => 1 / LapSeconds, _ => 0 };
         _lap = (_lap + dt * _motion * lap) % 1;
         _travel = Math.Clamp(_travel + (travels && _wanted ? dt : -dt) / 0.8, 0, 1);
+        _wave = (_wave + dt * _motion * (0.16 + 0.34 * _drive)) % 1000;
         _flare *= Math.Exp(-dt / 0.9);
         if (_flare < 0.005) _flare = 0;
         var colors = _colors.Current;
         if (!_settings.TwoColors) colors = new ColorPair(colors.A, colors.A);
         if (travels) _travelMode = mode;         // so that leaving Chase fades from Chase
+        // The waves of Liquid reach much further than an even line, and are thin again in between.
+        bool liquid = _travelMode == GlowMode.Liquid;
+        double thick = liquid ? 3.6 : 1, wide = liquid ? 1.9 : 1;
         bool ready = false;
         foreach (var s in _strips)
         {
             double scale = s.Display.Scale;
             var look = new GlowLook(colors, _lap,
-                Thickness: _settings.Thickness * scale * (0.75 + 0.9 * bass + 0.5 * _flare),
-                HaloLength: _settings.Spread * scale * (0.24 + 0.20 * bass + 0.08 * _flare),
+                Thickness: _settings.Thickness * scale * thick * (0.75 + (liquid ? 0.35 : 0.9) * bass + 0.5 * _flare),
+                HaloLength: _settings.Spread * scale * wide * (0.24 + (liquid ? 0.08 : 0.20) * bass + 0.08 * _flare),
                 Line: Math.Min(1, fade * power * (0.72 + 0.4 * bass + 0.4 * _flare)),
                 Halo: fade * power * (0.34 + 0.5 * bass + 0.4 * _flare),
-                Mode: travels ? mode : _travelMode, Balance: _settings.Balance, Travel: _travel);
+                Mode: _travelMode, Balance: _settings.Balance, Travel: _travel, Wave: _wave, Bass: Math.Min(1, bass + 0.5 * _flare));
             if (!ready) { ready = true; _painter.Prepare(look); }
             _painter.Paint(s, look, Math.Min(Wanted * scale, Math.Min(s.Width, s.Height)));
             s.Present();

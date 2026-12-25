@@ -17,12 +17,14 @@ public sealed class AudioPulse : IDisposable
     readonly MMDeviceEnumerator _devices = new();
     readonly DeviceWatcher _watcher;
     Loopback? _capture;
+    /// <summary>Whether anyone is listening.</summary>
     volatile bool _wanted;
-    float _pending;
-    double _level;
+    readonly Listener _first;
+    volatile Listener[] _listeners = [];
 
     public AudioPulse()
     {
+        _first = new Listener(this);
         _watcher = new DeviceWatcher(() => { if (_wanted) Restart(300); });
         try { _devices.RegisterEndpointNotificationCallback(_watcher); }
         catch (Exception ex) { Log.Write("Audio devices", ex); }
@@ -31,18 +33,41 @@ public sealed class AudioPulse : IDisposable
     /// <summary>When set, a steady made-up beat is used in place of real audio.</summary>
     public bool Demo { get; init; }
 
-    public void Start()
+    public void Start() => _first.Start();
+    public void Stop() => _first.Stop();
+    /// <summary>Called once per frame: fast up, slow down.</summary>
+    public double Next(double dt) => _first.Next(dt);
+
+    /// <summary>One user of the sound. Each keeps a level of its own, so that the light and the lyrics don't take beats from each other.</summary>
+    public sealed class Listener(AudioPulse pulse)
     {
-        if (_wanted) return;
-        _wanted = true;
-        if (!Demo) Restart(0);
+        float _pending;
+        double _level;
+        volatile bool _on;
+
+        public void Start() { if (!_on) { _on = true; pulse.Change(this, true); } }
+        public void Stop() { if (_on) { _on = false; pulse.Change(this, false); } }
+        internal void Hear(float level) { if (level > Volatile.Read(ref _pending)) Volatile.Write(ref _pending, level); }
+
+        /// <summary>Called once per frame: fast up, slow down.</summary>
+        public double Next(double dt)
+        {
+            double target = !_on ? 0 : pulse.Demo ? DemoBeat() : Interlocked.Exchange(ref _pending, 0);
+            double time = target > _level ? Attack : Release;
+            return _level += (target - _level) * (1 - Math.Exp(-dt / time));
+        }
     }
 
-    public void Stop()
+    void Change(Listener who, bool on)
     {
-        _wanted = false;
-        Task.Run(() => { lock (_gate) if (!_wanted) Close(); });
+        lock (_listening) _listeners = on ? [.. _listeners, who] : [.. _listeners.Where(l => l != who)];
+        bool wanted = _listeners.Length > 0;
+        if (wanted == _wanted) return;
+        _wanted = wanted;
+        if (Demo) return;
+        if (wanted) Restart(0); else Task.Run(() => { lock (_gate) if (!_wanted) Close(); });
     }
+    readonly object _listening = new();
 
     /// <summary>Rebuilds the capture, e.g. after sleep or when the output device changes.</summary>
     public void Restart(int delayMs) => Task.Run(async () =>
@@ -58,7 +83,7 @@ public sealed class AudioPulse : IDisposable
                 capture.DataAvailable += (_, e) =>
                 {
                     float level = _meter.Process(e.Buffer.AsSpan(0, e.BytesRecorded), capture.WaveFormat);
-                    if (level > Volatile.Read(ref _pending)) Volatile.Write(ref _pending, level);
+                    foreach (var l in _listeners) l.Hear(level);
                 };
                 capture.RecordingStopped += (_, e) => { if (e.Exception is not null && _wanted) Restart(1500); };
                 _capture = capture;
@@ -78,14 +103,6 @@ public sealed class AudioPulse : IDisposable
         var c = _capture;
         _capture = null;
         try { c?.Dispose(); } catch { }
-    }
-
-    /// <summary>Called once per frame: fast up, slow down.</summary>
-    public double Next(double dt)
-    {
-        double target = Demo ? DemoBeat() : Interlocked.Exchange(ref _pending, 0);
-        double time = target > _level ? Attack : Release;
-        return _level += (target - _level) * (1 - Math.Exp(-dt / time));
     }
 
     static double DemoBeat()

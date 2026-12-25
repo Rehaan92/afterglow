@@ -63,7 +63,7 @@ sealed class StarField : LyricScene
             _color = color;
             _spark = Spark(color);
             _lineBrush.Color = Palette.Lerp(color, Colors.White, 0.25);
-            foreach (var n in _nodes.Values) if (!n.HasEmoji) n.Light.Source = _spark;
+            foreach (var n in _nodes.Values) (n.HasEmoji, n.Light.Source) = (false, _spark);
         }
         int index = Math.Clamp(_plan.IndexAt(t), _from, _to - 1);
         int first = Math.Max(_from, index - StarPlan.Keep - 1), last = Math.Min(_to - 1, index + 2);      // the next two are prepared early, which spreads the work out
@@ -112,7 +112,7 @@ sealed class StarField : LyricScene
         n.Word.SetBlur((1 - ease) * s.Size * 0.22);
         n.Word.Paint(_color, 1 - shrink);
 
-        if (!n.HasEmoji && s.Word.Icon is { } emoji && EmojiArt.Get(emoji) is { } picture) (n.HasEmoji, n.Light.Source) = (true, picture);
+        if (!n.HasEmoji && s.Word.Icon is { } emoji && IconArt.Get(emoji, _color) is { } picture) (n.HasEmoji, n.Light.Source) = (true, picture);
         double pop = WordVisual.Spring(age - LyricsStage.Lead);
         double twinkle = n.HasEmoji ? 1 : 1 + 0.16 * Math.Sin(t * 2.1 + phase * 3) * Math.Sin(t * 0.9 + phase);
         double turn = n.HasEmoji ? 0 : 0.12 * Math.Sin(t * 0.7 + phase);

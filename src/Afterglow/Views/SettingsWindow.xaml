@@ -87,8 +87,22 @@
                 <ComboBoxItem Content="Black" /><ComboBoxItem Content="Album art" /><ComboBoxItem Content="Blurred art" />
             </ComboBox>
         </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Particles" />
+            <ComboBox x:Name="ParticleBox" Grid.Column="1" AutomationProperties.Name="Floating particles over the album art">
+                <ComboBoxItem Content="Off" /><ComboBoxItem Content="Light" /><ComboBoxItem Content="Heavy" />
+            </ComboBox>
+        </Grid>
 
-        <TextBlock Style="{StaticResource Head}" Text="Emojis in the lyrics" />
+        <TextBlock Style="{StaticResource Head}" Text="Pictures beside the words" />
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Icon style" />
+            <ComboBox x:Name="IconBox" Grid.Column="1" AutomationProperties.Name="Icon style">
+                <ComboBoxItem Content="Colour emoji" /><ComboBoxItem Content="Matching icons, in the colour of the lyrics" /><ComboBoxItem Content="Mixed" />
+            </ComboBox>
+        </Grid>
         <StackPanel Orientation="Horizontal">
             <ComboBox x:Name="EmojiBox" Width="150" AutomationProperties.Name="Emojis in the lyrics">
                 <ComboBoxItem Content="Off" /><ComboBoxItem Content="Some" /><ComboBoxItem Content="Maximum" />

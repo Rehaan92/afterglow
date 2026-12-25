@@ -60,12 +60,12 @@ static class Views
     }
 
     /// <summary>The demo song with its emojis drawn.</summary>
-    public static async Task<LyricsTimeline> Words(string? lrc = null)
+    public static async Task<LyricsTimeline> Words(string? lrc = null, IconStyle icons = IconStyle.Emoji)
     {
-        var t = LyricsTimeline.FromLrc(lrc ?? DemoMedia.Lyrics, 48, await EmojiArt.LoadBook())!;
+        var t = LyricsTimeline.FromLrc(lrc ?? DemoMedia.Lyrics, 48, await EmojiArt.LoadBook(), EmojiLevel.Maximum, icons)!;
         var all = t.Phrases.SelectMany(p => p.Words).Select(w => w.Icon).OfType<string>().ToList();
         EmojiArt.Prepare(all);
-        while (all.Any(e => EmojiArt.Get(e) is null)) await Task.Delay(20);
+        while (all.Any(e => IconArt.Get(e, Colors.White) is null)) await Task.Delay(20);
         return t;
     }
 
@@ -201,7 +201,7 @@ static class Views
         await Task.Delay(700);
         await Measure("glow", () => glow.Frames, check, 5);
 
-        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
+        var lyrics = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }, pulse));
         lyrics.OpenOn(real with { X = real.X + real.Width - 1 });
         lyrics.SetLyrics(await Words(), LyricsState.Found);
         lyrics.AskLyrics();
@@ -213,6 +213,11 @@ static class Views
         rig.Media.Seek(12);
         await Task.Delay(400);
         await Measure("glow and constellation", () => glow.Frames, check, 5);
+        rig.Settings.Style = LyricsStyle.Fisheye;
+        rig.Settings.Update();
+        rig.Media.Seek(6.8);
+        await Task.Delay(400);
+        await Measure("glow and fisheye", () => glow.Frames, check, 5);
         rig.Settings.Style = LyricsStyle.Focus;
         rig.Settings.Glow = false;
         rig.Settings.Update();
@@ -227,7 +232,20 @@ static class Views
         rig.Media.Seek(8);
         await Task.Delay(400);
         await Measure("constellation alone", () => seen, check, 5);
+        foreach (var style in new[] { LyricsStyle.Fisheye, LyricsStyle.Chat })
+        {
+            rig.Settings.Style = style;
+            rig.Settings.Update();
+            rig.Media.Seek(6.8);
+            await Task.Delay(700);
+            await Measure($"{style} alone".ToLowerInvariant(), () => seen, check, 5);
+        }
         rig.Settings.Style = LyricsStyle.Focus;
+        rig.Settings.Particles = ParticleLevel.Heavy;
+        rig.Settings.Update();
+        rig.Media.Seek(6.8);
+        await Task.Delay(700);
+        await Measure("lyrics with heavy particles", () => seen, check, 4);
         rig.Settings.Update();
         rig.Media.Seek(21.5); await Task.Delay(1500);
         await Measure("resting note", () => seen, check, 2.5);
@@ -283,7 +301,8 @@ static class Views
         var black = new uint[w * h];
         Array.Fill(black, 0xFF000000);
         var painter = new GlowPainter();
-        var look = new GlowLook(colors, 0.33, 6, 50, 1, 0.75, mode, 0.6, mode is GlowMode.Chase or GlowMode.Split ? 1 : 0);
+        var look = new GlowLook(colors, 0.33, 6, 50, 1, 0.75, mode, 0.6, mode is GlowMode.Chase or GlowMode.Split or GlowMode.Liquid ? 1 : 0, 0.3, 0.9);
+        if (mode == GlowMode.Liquid) look = look with { Thickness = 4.5 * 3.6, HaloLength = 80 };
         painter.Prepare(look);
         foreach (var s in strips)
         {

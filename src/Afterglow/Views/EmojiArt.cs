@@ -60,7 +60,7 @@ public static class EmojiArt
     /// <summary>Draws the emojis of a song in advance and forgets those of the last one.</summary>
     public static void Prepare(IEnumerable<string> emojis)
     {
-        var wanted = emojis.Distinct().ToList();
+        var wanted = emojis.Where(e => e[0] != IconShapes.Mark).Distinct().ToList();
         foreach (var old in Ready.Keys.Except(wanted)) Ready.TryRemove(old, out _);
         foreach (var e in wanted) if (!Ready.ContainsKey(e)) Painter.Value.BeginInvoke(() => { try { Ready[e] = Draw(e); } catch (Exception ex) { Log.Write("Emoji", ex); } }, DispatcherPriority.Background);
     }

@@ -8,8 +8,9 @@ using Microsoft.Win32;
 
 namespace Afterglow.Services;
 
-public enum GlowMode { Still, Pulse, Chase, Split }
+public enum GlowMode { Still, Pulse, Chase, Split, Liquid }
 public enum LyricsStyle { Focus, Constellation, Chat, Fisheye }
+public enum ParticleLevel { Off, Light, Heavy }
 public enum LyricsBackground { Black, AlbumArt, BlurredArt }
 
 public sealed class Settings
@@ -21,7 +22,7 @@ public sealed class Settings
     public double Spread { get; set; } = 90;        // 20..220
     public double Intensity { get; set; } = 1;      // 0.2..1.5
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public GlowMode Mode { get; set; } = GlowMode.Chase;
+    public GlowMode Mode { get; set; } = GlowMode.Liquid;
     public bool TwoColors { get; set; } = true;
     /// <summary>Share of the first colour.</summary>
     public double Balance { get; set; } = 0.6;      // 0.1..0.9
@@ -35,6 +36,9 @@ public sealed class Settings
     public LyricsStyle Style { get; set; } = LyricsStyle.Focus;
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public LyricsBackground Background { get; set; } = LyricsBackground.AlbumArt;
+    /// <summary>Specks of light over the picture behind the lyrics.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public ParticleLevel Particles { get; set; } = ParticleLevel.Light;
     /// <summary>Name of a font in TextFace.All.</summary>
     public string Font { get; set; } = "Rounded";
     /// <summary>Size of the lyrics, 1 is normal.</summary>
@@ -43,6 +47,8 @@ public sealed class Settings
     public bool KeepAwake { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public EmojiLevel Emojis { get; set; } = EmojiLevel.Maximum;
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public IconStyle Icons { get; set; } = IconStyle.Mixed;
     /// <summary>Per-song lyric delay in seconds.</summary>
     public Dictionary<string, double> Offsets { get; set; } = [];
 

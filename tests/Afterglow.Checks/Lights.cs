@@ -14,10 +14,12 @@ static class Lights
         {
             var d = new Display("fake", "", -20000, -20000, w, h, 1.5, true);
             int k = 189;
-            foreach (var mode in new[] { GlowMode.Pulse, GlowMode.Chase, GlowMode.Split })
+            foreach (var mode in new[] { GlowMode.Pulse, GlowMode.Chase, GlowMode.Split, GlowMode.Liquid })
                 foreach (var s in new GlowStrip[] { new(d, 0, 0, w, k), new(d, w - k, k, k, h - 2 * k), new(d, 0, h - k, w, k), new(d, 0, k, k, h - 2 * k) })
                 {
-                    var look = new GlowLook(ColorPair.Default, 0.37, 5, 48, 0.9, 0.7, mode, 0.6, mode == GlowMode.Pulse ? 0 : 1);
+                    var look = new GlowLook(ColorPair.Default, 0.37, 5, 48, 0.9, 0.7, mode, 0.6, mode == GlowMode.Pulse ? 0 : 1, 0.7, 0.8);
+                    if (mode == GlowMode.Liquid) look = look with { Thickness = 18, HaloLength = 90 };
+                    int slack = mode == GlowMode.Liquid ? 6 : 1;         // straight lines between the samples, instead of the curve
                     var painter = new GlowPainter();
                     painter.Prepare(look);
                     painter.Paint(s, look, k);
@@ -31,7 +33,7 @@ static class Lights
                         {
                             looked++;
                             uint got = fast[y * s.Width + x], want = painter.Slowly(s, look, k, x, y);
-                            for (int c = 0; c < 32; c += 8) if (Math.Abs((int)(got >> c & 255) - (int)(want >> c & 255)) > 1) { wrong++; break; }
+                            for (int c = 0; c < 32; c += 8) if (Math.Abs((int)(got >> c & 255) - (int)(want >> c & 255)) > slack) { wrong++; break; }
                         }
                     s.Dispose();
                 }
@@ -70,7 +72,17 @@ static class Lights
         var split = Ring(Look(GlowMode.Split, 0.3));
         check("light: Split has two heads in two colours, opposite each other", split[299].Level > 0.9 && split[299].Second < 0.1 && split[799].Level > 0.9 && split[799].Second > 0.9, "");
         check("light: no sudden steps", new[] { GlowMode.Chase, GlowMode.Split, GlowMode.Pulse }.All(m => { var r = Ring(Look(m, 0.99, m == GlowMode.Pulse ? 0 : 1)); return r.Zip(r.Skip(1).Append(r[0])).All(z => Math.Abs(z.First.Level - z.Second.Level) < 0.06); }), "");
-        check("light: paused is an even border", Ring(Look(GlowMode.Chase, 0.3, 0)).All(x => x.Level == 1), "");
+        var liquid = Look(GlowMode.Liquid, 0.3) with { Wave = 0.4 };
+        var flow = Ring(liquid);
+        List<double> Thick(GlowLook k) => Enumerable.Range(0, 1000).Select(i => GlowPainter.Swell(i / 1000.0, k)).ToList();
+        var calm = Thick(liquid);
+        var loud = Thick(liquid with { Bass = 1 });
+        var body = calm.Where((_, i) => flow[i].Level > 0.8).ToList();
+        int waves = body.Zip(body.Skip(1), body.Skip(2)).Count(z => z.Second > z.First && z.Second >= z.Third);
+        check("light: Liquid fades to nothing at both ends", flow.Count(x => x.Level == 0) is > 300 and < 400 && flow.Max(x => x.Level) > 0.98 && flow.Zip(flow.Skip(1).Append(flow[0])).All(z => Math.Abs(z.First.Level - z.Second.Level) < 0.03), $"{flow.Count(x => x.Level == 0) / 10.0:0}% dark");
+        check("light: Liquid swells and thins in waves, and more so with the bass", waves >= 2 && body.Max() > body.Min() * 1.6 && loud.Max() > calm.Max() * 1.25 && calm.Zip(calm.Skip(1)).All(z => Math.Abs(z.First - z.Second) < 0.05), $"{waves} waves, {body.Min():0.00} to {body.Max():0.00}, with bass {loud.Max():0.00}");
+        check("light: Liquid goes from one colour to the other along its length", flow[(300 - 60 + 1000) % 1000].Second < 0.25 && flow[(300 - 560 + 1000) % 1000].Second > 0.9, "");
+        check("light: paused is an even border", Thick(Look(GlowMode.Liquid, 0.3, 0)).All(x => Math.Abs(x - 0.3) < 1e-9) && Ring(Look(GlowMode.Chase, 0.3, 0)).All(x => x.Level == 1), "");
         Pixels(check);
         double first = 1 - Ring(Look(GlowMode.Pulse, 0, 0)).Average(x => x.Second), half = 1 - Ring(Look(GlowMode.Pulse, 0, 0, 0.5)).Average(x => x.Second);
         check("light: balance 60/40 favours the first colour", first is > 0.57 and < 0.65 && Math.Abs(half - 0.5) < 0.01, $"{first:0.00}");

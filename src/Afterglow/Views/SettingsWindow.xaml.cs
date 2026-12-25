@@ -31,6 +31,8 @@ public partial class SettingsWindow : Window
         IntensitySlider.ValueChanged += (_, e) => Apply(() => _s.Intensity = Math.Round(e.NewValue, 2));
         CoverSlider.ValueChanged += (_, e) => Apply(() => _s.CoverSeconds = Math.Round(e.NewValue, 1));
         EmojiBox.SelectionChanged += (_, _) => Apply(() => _s.Emojis = (EmojiLevel)Math.Max(0, EmojiBox.SelectedIndex));
+        IconBox.SelectionChanged += (_, _) => Apply(() => _s.Icons = (IconStyle)Math.Max(0, IconBox.SelectedIndex));
+        ParticleBox.SelectionChanged += (_, _) => Apply(() => _s.Particles = (ParticleLevel)Math.Max(0, ParticleBox.SelectedIndex));
         StyleBox.SelectionChanged += (_, _) => Apply(() => _s.Style = (LyricsStyle)Math.Max(0, StyleBox.SelectedIndex));
         BackgroundBox.SelectionChanged += (_, _) => Apply(() => _s.Background = (LyricsBackground)Math.Max(0, BackgroundBox.SelectedIndex));
         AutoColors.Checked += (_, _) => Apply(() => _s.CustomColors = false);
@@ -63,6 +65,8 @@ public partial class SettingsWindow : Window
         CoverSlider.Value = _s.CoverSeconds;
         CoverValue.Text = _s.CoverSeconds.ToString("0.0", CultureInfo.CurrentCulture) + " s";
         EmojiBox.SelectedIndex = (int)_s.Emojis;
+        IconBox.SelectedIndex = (int)_s.Icons;
+        ParticleBox.SelectedIndex = (int)_s.Particles;
         StyleBox.SelectedIndex = (int)_s.Style;
         BackgroundBox.SelectedIndex = (int)_s.Background;
         AutoColors.IsChecked = !_s.CustomColors;

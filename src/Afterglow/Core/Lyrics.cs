@@ -5,7 +5,7 @@ namespace Afterglow.Core;
 
 public sealed record TimedWord(string Text, double Start, double End, bool SpaceBefore = true)
 {
-    /// <summary>An emoji that appears beside the word, or null.</summary>
+    /// <summary>An emoji or the name of an icon (see IconShapes) that appears beside the word, or null.</summary>
     public string? Icon { get; init; }
 }
 
@@ -151,12 +151,12 @@ public sealed class LyricsTimeline
 
     LyricsTimeline(List<Phrase> phrases, List<LyricLine> lines) => (Phrases, Lines) = (phrases, lines);
 
-    public static LyricsTimeline? FromLrc(string? lrc, double duration = 0, EmojiBook? emojis = null, EmojiLevel level = EmojiLevel.Maximum)
+    public static LyricsTimeline? FromLrc(string? lrc, double duration = 0, EmojiBook? emojis = null, EmojiLevel level = EmojiLevel.Maximum, IconStyle style = IconStyle.Emoji)
     {
         if (string.IsNullOrWhiteSpace(lrc)) return null;
         var lines = LrcParser.Parse(lrc, duration);
         if (lines.Count == 0) return null;
-        if (emojis is not null) lines = emojis.Decorate(lines, level);
+        if (emojis is not null) lines = emojis.Decorate(lines, level, style);
 
         var groups = lines.SelectMany(l => Split(l.Words)).ToList();
         var phrases = new List<Phrase>();

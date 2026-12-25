@@ -7,9 +7,12 @@ namespace Afterglow.Glow;
 
 /// <summary>Everything that changes from frame to frame.</summary>
 /// <param name="Lap">Where the light is around the border, in laps.</param>
-/// <param name="Travel">0 for an even border, 1 when the light of Chase or Split travels.</param>
+/// <param name="Thickness">Of the bright line. For Liquid this and HaloLength are the most that a wave reaches.</param>
+/// <param name="Travel">0 for an even border, 1 when the light of Chase, Split or Liquid travels.</param>
+/// <param name="Wave">How far the waves of Liquid have run along it.</param>
+/// <param name="Bass">Makes the bulges of Liquid larger, 0 to 1.</param>
 readonly record struct GlowLook(ColorPair Colors, double Lap, double Thickness, double HaloLength, double Line, double Halo,
-    GlowMode Mode = GlowMode.Pulse, double Balance = 0.5, double Travel = 0);
+    GlowMode Mode = GlowMode.Pulse, double Balance = 0.5, double Travel = 0, double Wave = 0, double Bass = 0);
 
 /// <summary>
 /// Computes the light: a bright line on a softly rounded edge, a halo that decays inwards, and a
@@ -19,6 +22,9 @@ readonly record struct GlowLook(ColorPair Colors, double Lap, double Thickness, 
 /// worked out once; strengths come from a small table per frame; and the arithmetic is done on
 /// 16-bit channels, eight pixels per step. Away from the corners a row has either one colour (left and right) or
 /// one strength (top and bottom), so that one value is reused instead of being written out for every pixel.
+///
+/// Liquid also changes the thickness along the border. Distances are then divided by the thickness at that place before
+/// the strength is looked up: for whole rows on the sides, and every few pixels, straight in between, along the top and bottom.
 /// </summary>
 sealed unsafe class GlowPainter
 {
@@ -69,6 +75,7 @@ sealed unsafe class GlowPainter
         int w = s.Width, h = s.Height;
         if (_rowColor.Length < w + 8) (_rowColor, _rowStrength, _rowWhite) = (new ulong[w + 8], new ulong[w + 8], new ulong[w + 8]);
 
+        if (look.Mode == GlowMode.Liquid) { Pour(s); return; }
         int band = Band(s);
         fixed (ulong* color = _rowColor, strength = _rowStrength, white = _rowWhite, oneColor = _oneColor, oneStrength = _oneStrength, oneWhite = _oneWhite)
         {
@@ -103,6 +110,89 @@ sealed unsafe class GlowPainter
         }
     }
 
+    /// <summary>Paints a strip of the Liquid light.</summary>
+    void Pour(GlowStrip s)
+    {
+        int w = s.Width, h = s.Height, band = Band(s), nodes = Nodes(s), last = _strength.Length - 1;
+        if (_thin.Length < w + Node) _thin = new float[w + Node];
+        fixed (ulong* color = _rowColor, strength = _rowStrength, white = _rowWhite, oneColor = _oneColor)
+        fixed (float* thin = _thin)
+        {
+            if (IsSide(s))
+            {
+                for (int y = 0; y < h; y += band)
+                {
+                    int rows = Math.Min(band, h - y);
+                    ulong c = Pack(OnRing(s.Perimeter[y / band * nodes]));
+                    if (c == 0) { new Span<uint>(s.Pixels + (long)y * w, rows * w).Clear(); continue; }
+                    Array.Fill(_oneColor, c);
+                    float by = Thin(s.Perimeter[y / band * nodes]);
+                    for (int x = 0; x < w; x++)
+                    {
+                        int d = Math.Min((int)(s.Distances[x] * by), last);
+                        (strength[x], white[x]) = (_strength[d], _white[d]);
+                    }
+                    for (int k = 0; k < rows; k++) Blend(s.Pixels + (long)(y + k) * w, 0, w, y + k & 3, oneColor, 0, strength, white, 1);
+                }
+                return;
+            }
+            int bend = Bend(s), from = w, to = 0;
+            for (int y = 0; y < h; y++)
+            {
+                if (y % band == 0)
+                {
+                    ColorRow(s, y / band);
+                    // The part of the row that has any light in it, in whole steps between samples
+                    (from, to) = (w, 0);
+                    int at = y / band * nodes;
+                    float a = Thin(s.Perimeter[at]);
+                    bool lit = Pack(OnRing(s.Perimeter[at])) != 0;
+                    for (int x = 0; x < w; x += Node)
+                    {
+                        float b = Thin(s.Perimeter[++at]);
+                        bool next = Pack(OnRing(s.Perimeter[at])) != 0;
+                        for (int i = 0; i < Node; i++) thin[x + i] = a + (b - a) * i / Node;
+                        if (lit || next) (from, to) = (Math.Min(from, x), Math.Min(w, x + Node));
+                        (a, lit) = (b, next);
+                    }
+                }
+                uint* row = s.Pixels + (long)y * w;
+                if (from >= to) { new Span<uint>(row, w).Clear(); continue; }
+                new Span<uint>(row, from).Clear();
+                new Span<uint>(row + to, w - to).Clear();
+                float middle = (float)(Math.Min(s.Y + y + 0.5, s.Display.Height - (s.Y + y + 0.5)) * Steps);
+                for (int x = from; x < to;)
+                {
+                    int left = w - 1 - x;
+                    if (x < bend || left < bend || x % Node != 0 || x + Node > w - bend)
+                    {
+                        float near = x < bend ? s.Distances[y * bend + x] : left < bend ? s.Distances[y * bend + left] : middle;
+                        int d = Math.Min((int)(near * thin[x]), last);
+                        (strength[x], white[x]) = (_strength[d], _white[d]);
+                        x++;
+                        continue;
+                    }
+                    // Between two samples the strength runs straight from one to the other.
+                    int d0 = Math.Min((int)(middle * thin[x]), last), d1 = Math.Min((int)(middle * (x + Node < w ? thin[x + Node] : thin[x])), last);
+                    Ramp(strength + x, _strength[d0], _strength[d1]);
+                    Ramp(white + x, _white[d0], _white[d1]);
+                    x += Node;
+                }
+                Blend(row, from, to, y & 3, color, 1, strength, white, 1);
+            }
+        }
+    }
+
+    float[] _thin = [];
+
+    /// <summary>Sixteen values in a straight line from one to another.</summary>
+    static void Ramp(ulong* to, ulong a, ulong b)
+    {
+        const ulong all = 0x0001_0001_0001_0001;
+        int v = (int)(a & 0xFFFF), step = (int)(b & 0xFFFF) - v;
+        for (int i = 0; i < Node; i++) to[i] = (ulong)(v + (step * i >> 4)) * all;
+    }
+
     /// <summary>One pixel worked out directly, to check the fast way against.</summary>
     internal uint Slowly(GlowStrip s, in GlowLook look, double reach, int x, int y)
     {
@@ -110,6 +200,11 @@ sealed unsafe class GlowPainter
         double dx = Math.Min(sx, w - sx), dy = Math.Min(sy, h - sy), d = Math.Min(dx, dy);
         if (dx < corner && dy < corner) d = corner - Math.Sqrt((corner - dx) * (corner - dx) + (corner - dy) * (corner - dy));
         d = Math.Floor(Math.Max(0, d) * Steps) / Steps;
+        if (look.Mode == GlowMode.Liquid)
+        {
+            int node = y / Band(s) * Nodes(s) + x / Node;
+            d *= Thin(s.Perimeter[node]) + (Thin(s.Perimeter[node + 1]) - Thin(s.Perimeter[node])) * ((float)(x % Node) / Node);
+        }
         double line = Math.Clamp(1.5 - d / look.Thickness, 0, 1) * look.Line, fade = Math.Clamp(1 - d / reach, 0, 1);
         double alpha = Math.Clamp(line + look.Halo * Math.Pow(2, -d / look.HaloLength) * fade * fade, 0, 1), white = alpha * line * 0.45;
         int at = y / Band(s) * Nodes(s) + x / Node;
@@ -194,8 +289,39 @@ sealed unsafe class GlowPainter
         {
             var (level, second) = Ring((double)i / RingSize, k);
             _ring[i] = (a + (b - a) * (float)second) * (float)level;
+            if (k.Mode == GlowMode.Liquid) _thinner[i] = (float)(1 / Swell((double)i / RingSize, k));
         }
         _ring[RingSize] = _ring[0];
+        _thinner[RingSize] = _thinner[0];
+    }
+
+    /// <summary>What to multiply distances with at each place, which is 1 over the thickness there.</summary>
+    readonly float[] _thinner = new float[RingSize + 1];
+
+    float Thin(float around)
+    {
+        float p = around * RingSize;
+        int i = Math.Clamp((int)p, 0, RingSize - 1);
+        return _thinner[i] + (_thinner[i + 1] - _thinner[i]) * (p - i);
+    }
+
+    /// <summary>Length of the Liquid light, in laps, and its thickness where it is at rest.</summary>
+    const double Body = 0.66, Calm = 0.30;
+
+    /// <summary>0 at both ends of the Liquid light, 1 in between.</summary>
+    static double Ends(double x) => x is <= 0 or >= 1 ? 0 : Smooth(x / 0.24) * Smooth((1 - x) / 0.42);
+
+    /// <summary>Thickness of the Liquid light at one point of the border, as a share of the most it reaches.</summary>
+    internal static double Swell(double p, in GlowLook k)
+    {
+        double x = Behind(p, k.Lap) / Body, ends = Ends(x);
+        // Three waves of different lengths and speeds never quite repeat.
+        double w = k.Wave * 2 * Math.PI;
+        double wave = 0.5 + 0.26 * Math.Sin(x * 25 + w) + 0.16 * Math.Sin(x * 41 - w * 0.62 + 1.3) + 0.08 * Math.Sin(x * 69 + w * 1.7 + 4);
+        double bulge = Math.Pow(Math.Clamp(0.5 + 0.5 * Math.Sin(x * 19 + w * 0.8 + 2), 0, 1), 3);
+        double thick = (0.13 + 0.50 * wave * wave * (1.6 - 0.6 * wave) + 0.44 * k.Bass * (0.20 + 0.80 * bulge)) * (0.30 + 0.70 * ends);
+        double t = Smooth(k.Travel);
+        return Math.Clamp(Calm + (thick - Calm) * t, 0.05, 1);
     }
 
     static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
@@ -209,7 +335,14 @@ sealed unsafe class GlowPainter
         if (k.Travel <= 0) return (1, evenly);
 
         double level, second;
-        if (k.Mode == GlowMode.Chase)
+        if (k.Mode == GlowMode.Liquid)
+        {
+            double x = Behind(p, k.Lap) / Body;
+            level = Ends(x);
+            // From one colour to the other along its length, with an edge that sways as if the two were mixing
+            second = Smooth((x - k.Balance + 0.30 + 0.05 * Math.Sin(k.Wave * 2 * Math.PI + x * 9)) / 0.60);
+        }
+        else if (k.Mode == GlowMode.Chase)
         {
             double behind = Behind(p, k.Lap), tail = Tail(behind, 0.46);
             level = Dark + (1 - Dark) * tail;

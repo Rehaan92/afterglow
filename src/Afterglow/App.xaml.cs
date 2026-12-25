@@ -31,7 +31,7 @@ public partial class App : Application
     LyricsTimeline? _lyrics;
     LyricsState _lyricsState;
     /// <summary>What the lyrics on screen were made from, so that a new emoji setting shows at once.</summary>
-    (string? Lrc, double Duration, EmojiLevel Level, bool Book) _made;
+    (string? Lrc, double Duration, EmojiLevel Level, IconStyle Icons, bool Book) _made;
     EmojiBook? _emojis;
     string? _songKey;
     CancellationTokenSource? _lookup;
@@ -130,13 +130,13 @@ public partial class App : Application
     /// <summary>Builds the lyrics again when the emoji list has loaded or its setting has changed.</summary>
     void Remake()
     {
-        if (_made.Lrc is not null && (_made.Level, _made.Book) != (_settings.Emojis, _emojis is not null)) SetLyrics(Make(_made.Lrc, _made.Duration), _lyricsState);
+        if (_made.Lrc is not null && (_made.Level, _made.Icons, _made.Book) != (_settings.Emojis, _settings.Icons, _emojis is not null)) SetLyrics(Make(_made.Lrc, _made.Duration), _lyricsState);
     }
 
     LyricsTimeline? Make(string? lrc, double duration)
     {
-        _made = (lrc, duration, _settings.Emojis, _emojis is not null);
-        var made = LyricsTimeline.FromLrc(lrc, duration, _emojis, _settings.Emojis);
+        _made = (lrc, duration, _settings.Emojis, _settings.Icons, _emojis is not null);
+        var made = LyricsTimeline.FromLrc(lrc, duration, _emojis, _settings.Emojis, _settings.Icons);
         if (made is not null) EmojiArt.Prepare(made.Phrases.SelectMany(p => p.Words).Select(w => w.Icon).OfType<string>());
         return made;
     }
@@ -235,7 +235,7 @@ public partial class App : Application
     LyricsWindow View()
     {
         if (_lyricsWindow is not null) return _lyricsWindow;
-        var w = _lyricsWindow = new LyricsWindow(_media, _settings, _colors, ShowSettings);
+        var w = _lyricsWindow = new LyricsWindow(_media, _settings, _colors, ShowSettings, _pulse);
         w.Closed += (_, _) =>
         {
             _lyricsWindow = null;

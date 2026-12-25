@@ -28,7 +28,7 @@ static class Styles
         public FrameworkElement Root => (FrameworkElement)Window.Content;
         public Rect Area(string name) { var e = (FrameworkElement)Window.FindName(name); return e.TransformToAncestor(Root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
         public void At(double t) { Media.At(t); Window.Redraw(); }
-        public async Task Song(string lrc) { Window.SetLyrics(await Views.Words(lrc), LyricsState.Found); Window.AskLyrics(); }
+        public async Task Song(string lrc) { Window.SetLyrics(await Views.Words(lrc, Settings.Icons), LyricsState.Found); Window.AskLyrics(); }
         public async Task Shot(string dir, string name, double scale = 0.5) { Console.WriteLine($"       {name}: {Window.Scene?.GetType().Name} {string.Join(" ", Window.Scene?.Shown.Select(s => $"{s.Index}@{s.Where.Y:0}/{s.Opacity:0.0}") ?? [])} shift {Window.Shift}"); await Task.Delay(350); Window.Redraw(); await Task.Delay(50); Views.Save(Root, Path.Combine(dir, name + ".png"), scale); }
     }
 
@@ -41,6 +41,7 @@ static class Styles
         await media.StartAsync();
         media.Paint(SideControls.Covers[cover % SideControls.Covers.Length].Image);
         media.PlayPause();
+        await Task.Delay(600);           // a pause counts after half a second, and then turns to the cover
         var win = new LyricsWindow(media, settings, new ColorFade(MediaSource.Now, media.Art!.Colors), () => { });
         win.OpenOn(new Display("fake", "", -20000, -20000, w, h, scale, true));
         var rig = new Rig { Window = win, Media = media, Settings = settings };
@@ -150,8 +151,21 @@ static class Styles
         }
     }
 
-    public static Task IconsAsync(Action<string, bool, string> check, string? dir)
+    public static async Task IconsAsync(Action<string, bool, string> check, string? dir)
     {
+        var book = await EmojiArt.LoadBook();
+        List<string> Icons(IconStyle style, EmojiLevel level = EmojiLevel.Maximum) => LyricsTimeline.FromLrc(DemoMedia.Lyrics + "\n[00:41.00]My dinosaur has beautiful eyes", 60, book, level, style)!.Lines.SelectMany(l => l.Words).Select(x => x.Icon).OfType<string>().ToList();
+        var (emoji, matching, mixed) = (Icons(IconStyle.Emoji), Icons(IconStyle.Matching), Icons(IconStyle.Mixed));
+        check("icon styles: only emojis, only icons, or both", emoji.Count > 10 && emoji.All(i => i[0] != '#') && matching.Count > 8 && matching.All(i => i[0] == '#' && IconShapes.Has(i[1..])) && mixed.Any(i => i[0] == '#') && mixed.Any(i => i[0] != '#') && mixed.Count == emoji.Count, $"{emoji.Count} emojis; {string.Join(" ", matching)}");
+        check("icon styles: off means off, and some means fewer", Icons(IconStyle.Mixed, EmojiLevel.Off).Count == 0 && Icons(IconStyle.Matching, EmojiLevel.Some).Count is > 1 and < 9, "");
+        if (dir is not null)
+            foreach (var style in new[] { LyricsStyle.Focus, LyricsStyle.Fisheye, LyricsStyle.Constellation, LyricsStyle.Chat })
+            {
+                var rig = await Open(new Settings { Style = style, Icons = IconStyle.Matching }, 1920, 1200, 1.5, 3);
+                rig.At(17.9);
+                await rig.Shot(dir, $"icons-{style}");
+                rig.Window.Close();
+            }
         var names = IconShapes.Names.ToList();
         var v = new DrawingVisual();
         const int columns = 12, cell = 96;
@@ -177,7 +191,6 @@ static class Styles
             using var f = File.Create(Path.Combine(dir, "icons.png"));
             enc.Save(f);
         }
-        return Task.CompletedTask;
     }
 
     public static void Logic(Action<string, bool, string> check)

@@ -49,7 +49,8 @@ sealed class FisheyeScene : LyricScene
         public required double Side;                 // scale above and below the middle
         public required double Tilt;
         public Color Color;
-        public bool HasPicture;
+        public bool HasPicture, FaceDone, LitDone;
+        public ImageSource? Picture;
         public readonly Sheet[] Face = [.. Enumerable.Range(0, Samples).Select(_ => new Sheet())], Lit = [.. Enumerable.Range(0, Samples).Select(_ => new Sheet())];
         /// <summary>Back to front, because see-through things must be drawn in that order.</summary>
         public readonly Model3DGroup Models = new();
@@ -86,12 +87,15 @@ sealed class FisheyeScene : LyricScene
         double t = m.T;
         _color = m.Color;
         int index = Math.Clamp(_plan.IndexAt(t), _from, _to - 1);
+        bool spare = true;
         int first = Math.Max(_from, index - 2), last = Math.Min(_to - 1, index + 2);
         foreach (int i in _nodes.Keys.Where(i => i < first || i > last).ToList()) Remove(i);
         for (int i = first; i <= last; i++)
         {
-            if (!_nodes.ContainsKey(i)) _nodes[i] = Build(i);
-            Paint(_nodes[i]);
+            if (!_nodes.ContainsKey(i)) (_nodes[i], spare) = (Build(i), false);
+            // The word after the next can't be seen yet, so its two images are made in frames of their own.
+            if (i <= index + 1 || !m.Drawing) while (Paint(_nodes[i])) { }
+            else if (spare) spare = !Paint(_nodes[i]);
         }
 
         double age = t - _plan[index].Start;
@@ -210,16 +214,21 @@ sealed class FisheyeScene : LyricScene
         return node;
     }
 
-    void Paint(Node n)
+    /// <summary>Draws one image that is missing or out of date; false if there was nothing to do.</summary>
+    bool Paint(Node n)
     {
         var picture = n.Icon is null || n.HasPicture && n.Color == _color ? null : IconArt.Get(n.Icon, _color);
-        if (n.Color == _color && picture is null) return;
-        n.Color = _color;
-        n.HasPicture |= picture is not null;
-        var face = n.Art.Image(_dpi, dc => { n.Art.DrawFace(dc, _color); if (picture is not null) dc.DrawImage(picture, n.Art.PictureBox); });
-        var lit = n.Art.Image(_dpi, dc => { n.Art.DrawLit(dc, _color); if (picture is not null) dc.DrawImage(picture, n.Art.PictureBox); });
-        foreach (var s in n.Face) s.Brush.ImageSource = face;
-        foreach (var s in n.Lit) s.Brush.ImageSource = lit;
+        if (n.Color != _color || picture is not null) (n.Color, n.HasPicture, n.Picture, n.FaceDone, n.LitDone) = (_color, picture is not null, picture, false, false);
+        if (n.FaceDone && n.LitDone) return false;
+        bool lit = n.FaceDone;
+        var image = n.Art.Image(_dpi, dc =>
+        {
+            if (lit) n.Art.DrawLit(dc, _color); else n.Art.DrawFace(dc, _color);
+            if (n.Picture is not null) dc.DrawImage(n.Picture, n.Art.PictureBox);
+        });
+        foreach (var s in lit ? n.Lit : n.Face) s.Brush.ImageSource = image;
+        if (lit) n.LitDone = true; else n.FaceDone = true;
+        return true;
     }
 
     void Remove(int i)

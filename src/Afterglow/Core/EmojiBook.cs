@@ -4,6 +4,8 @@ using System.Text.Json;
 namespace Afterglow.Core;
 
 public enum EmojiLevel { Off, Some, Maximum }
+/// <summary>Colour emojis, icons in the colour of the lyrics, or an icon where one exists and an emoji otherwise.</summary>
+public enum IconStyle { Emoji, Matching, Mixed }
 
 /// <summary>Chooses emojis for lyrics from emojis.json: phrases first, then words in any form, then the mood of the line.</summary>
 public sealed class EmojiBook
@@ -89,7 +91,7 @@ public sealed class EmojiBook
     }
 
     /// <summary>Returns the same lines with emojis attached to words.</summary>
-    public List<LyricLine> Decorate(IReadOnlyList<LyricLine> lines, EmojiLevel level)
+    public List<LyricLine> Decorate(IReadOnlyList<LyricLine> lines, EmojiLevel level, IconStyle style = IconStyle.Emoji)
     {
         if (level == EmojiLevel.Off) return [.. lines];
         var used = new Dictionary<string, int>();        // when each emoji was last shown
@@ -101,6 +103,13 @@ public sealed class EmojiBook
             string best = options.MinBy(e => used.GetValueOrDefault(e))!;
             used[best] = ++turn;
             return best;
+        }
+
+        string? Pick(string[] options)
+        {
+            if (style == IconStyle.Emoji) return Next(options);
+            var icons = options.Select(IconShapes.For).OfType<string>().Distinct().ToArray();
+            return icons.Length > 0 ? Next(icons) : style == IconStyle.Mixed ? Next(options) : null;
         }
 
         var result = new List<LyricLine>();
@@ -117,11 +126,12 @@ public sealed class EmojiBook
                 i = at;
                 any = true;
                 if (level == EmojiLevel.Some && words[at].Start - last < SomeGap) continue;
+                if (Pick(options) is not { } icon) continue;
                 last = words[at].Start;
-                words[at] = words[at] with { Icon = Next(options) };
+                words[at] = words[at] with { Icon = icon };
             }
             if (!any && level == EmojiLevel.Maximum && words.Count > 0 && Mood(forms) is { Length: > 0 } mood)
-                words[^1] = words[^1] with { Icon = Next(mood) };
+                words[^1] = words[^1] with { Icon = Pick(mood) };
             result.Add(line with { Words = words });
         }
         return result;
