@@ -22,6 +22,10 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
     /// <summary>What the view shows, or null while it is closed.</summary>
     public Page? Page => IsOpen ? Flow.Page : null;
     public event Action? OpenChanged;
+    /// <summary>The displays that are covered right now, by Display.Key.</summary>
+    public IReadOnlyCollection<string> Covered => _windows.Select(w => w.Key).ToList();
+    /// <summary>The view has opened, closed, or covers other displays.</summary>
+    public event Action? Arranged;
     internal IEnumerable<LyricsWindow> Windows => _windows.Select(w => w.Window);
 
     public bool Suspended { set { _suspended = value; foreach (var w in Windows) w.Suspended = value; } }
@@ -58,6 +62,7 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
         _windows.Clear();
         _changing = _borrow = false;
         OpenChanged?.Invoke();
+        Arranged?.Invoke();
     }
 
     /// <summary>The setup may have changed.</summary>
@@ -109,12 +114,13 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
             var w = new LyricsWindow(media, settings, colors, openSettings, pulse, Flow) { Role = role };
             if (IsOpen) w.ShowActivated = w.ShowInTaskbar = false;
             _windows.Add((display.Key, w));
-            w.Closed += (_, _) => { if (!_changing) { _windows.RemoveAll(x => x.Window == w); if (IsOpen) Close(); else { _borrow = false; OpenChanged?.Invoke(); } } };
+            w.Closed += (_, _) => { if (!_changing) { _windows.RemoveAll(x => x.Window == w); if (IsOpen) Close(); else { _borrow = false; OpenChanged?.Invoke(); Arranged?.Invoke(); } } };
             w.SetLyrics(_lyrics, _state);
             if (_suspended) w.Suspended = true;
             w.OpenOn(display);
         }
         _changing = false;
         if (was != IsOpen) OpenChanged?.Invoke();
+        Arranged?.Invoke();
     }
 }

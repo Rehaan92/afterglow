@@ -49,6 +49,15 @@ public sealed class Settings
     public string Font { get; set; } = "Rounded";
     /// <summary>Size of the lyrics, 1 is normal.</summary>
     public double TextSize { get; set; } = 1;       // 0.6..1.4
+    /// <summary>Shows the lyrics over the normal desktop.</summary>
+    public bool Desktop { get; set; }
+    public double DesktopOpacity { get; set; } = 1;      // 0.2..1
+    public double DesktopSize { get; set; } = 1;         // 0.5..1.8
+    /// <summary>Where the free space goes: 0 is left or top, 1 is right or bottom.</summary>
+    public double DesktopAcross { get; set; } = 0.5;
+    public double DesktopDown { get; set; } = 0.88;
+    /// <summary>Display.Key, or null for the main display.</summary>
+    public string? DesktopDisplay { get; set; }
     /// <summary>Also keeps the screen on when the full-screen view is closed.</summary>
     public bool KeepAwake { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -89,6 +98,10 @@ public sealed class Settings
                 s.Balance = Math.Clamp(s.Balance, 0.1, 0.9);
                 s.CoverSeconds = Math.Clamp(s.CoverSeconds, 1, 10);
                 s.TextSize = Math.Clamp(s.TextSize, 0.6, 1.4);
+                s.DesktopOpacity = Math.Clamp(s.DesktopOpacity, 0.2, 1);
+                s.DesktopSize = Math.Clamp(s.DesktopSize, 0.5, 1.8);
+                s.DesktopAcross = Math.Clamp(s.DesktopAcross, 0, 1);
+                s.DesktopDown = Math.Clamp(s.DesktopDown, 0, 1);
                 s.Offsets ??= [];
                 s.Screens ??= [];
                 s.Upgrade();

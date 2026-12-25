@@ -253,6 +253,27 @@ static class Views
         await Measure("title card", () => seen, check, 1.4);
         lyrics.AskCover(); await Task.Delay(900);
         await Measure("cover page", () => seen, check, 3);
+        lyrics.Hide();
+        lyrics.Suspended = true;
+        // The desktop lyrics on the real screen, too faint to notice
+        rig.Settings.Particles = ParticleLevel.Light;
+        rig.Settings.DesktopOpacity = 0.004;
+        var words = await Words();
+        foreach (var style in new[] { LyricsStyle.Focus, LyricsStyle.Constellation, LyricsStyle.Fisheye, LyricsStyle.Chat })
+        {
+            rig.Settings.Style = style;
+            var over = new DesktopLyrics(rig.Media, rig.Settings, rig.Colors);
+            over.SetLyrics(words);
+            over.Open();
+            rig.Media.Seek(6.8);
+            await Task.Delay(700);
+            await Measure($"desktop lyrics, {style}".ToLowerInvariant(), () => seen, check, 3);
+            check("  and it lets clicks through and never takes the keyboard", !over.IsActive && (GetStyle(new System.Windows.Interop.WindowInteropHelper(over).Handle, -20) & 0x080800A8) == 0x080800A8, "");
+            over.Close();
+        }
+        rig.Settings.Style = LyricsStyle.Focus;
+        lyrics.Suspended = false;
+        lyrics.Show();
         CompositionTarget.Rendering -= tick;
         rig.Settings.Glow = true;
         rig.Settings.Update();

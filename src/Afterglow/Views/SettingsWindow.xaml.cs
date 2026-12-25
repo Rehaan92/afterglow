@@ -29,6 +29,12 @@ public partial class SettingsWindow : Window
         IntensitySlider.ValueChanged += (_, e) => Apply(() => _s.Intensity = Math.Round(e.NewValue, 2));
         CoverSlider.ValueChanged += (_, e) => Apply(() => _s.CoverSeconds = Math.Round(e.NewValue, 1));
         EmojiBox.SelectionChanged += (_, _) => Apply(() => _s.Emojis = (EmojiLevel)Math.Max(0, EmojiBox.SelectedIndex));
+        DesktopBox.Click += (_, _) => Apply(() => _s.Desktop = DesktopBox.IsChecked == true);
+        DesktopOpacitySlider.ValueChanged += (_, e) => Apply(() => _s.DesktopOpacity = Math.Round(e.NewValue) / 100);
+        DesktopSizeSlider.ValueChanged += (_, e) => Apply(() => _s.DesktopSize = Math.Round(e.NewValue) / 100);
+        DesktopAcrossSlider.ValueChanged += (_, e) => Apply(() => _s.DesktopAcross = Math.Round(e.NewValue) / 100);
+        DesktopDownSlider.ValueChanged += (_, e) => Apply(() => _s.DesktopDown = Math.Round(e.NewValue) / 100);
+        DesktopDisplayBox.SelectionChanged += (_, _) => Apply(() => { if (DesktopDisplayBox.SelectedIndex is >= 0 and int i) _s.DesktopDisplay = i == 0 ? null : Display.All().ElementAtOrDefault(i)?.Key; });
         IconBox.SelectionChanged += (_, _) => Apply(() => _s.Icons = (IconStyle)Math.Max(0, IconBox.SelectedIndex));
         ParticleBox.SelectionChanged += (_, _) => Apply(() => _s.Particles = (ParticleLevel)Math.Max(0, ParticleBox.SelectedIndex));
         StyleBox.SelectionChanged += (_, _) => Apply(() => _s.Style = (LyricsStyle)Math.Max(0, StyleBox.SelectedIndex));
@@ -62,6 +68,10 @@ public partial class SettingsWindow : Window
         CoverSlider.Value = _s.CoverSeconds;
         CoverValue.Text = _s.CoverSeconds.ToString("0.0", CultureInfo.CurrentCulture) + " s";
         EmojiBox.SelectedIndex = (int)_s.Emojis;
+        DesktopBox.IsChecked = _s.Desktop;
+        foreach (var (slider, text, value) in new[] { (DesktopOpacitySlider, DesktopOpacityValue, _s.DesktopOpacity), (DesktopSizeSlider, DesktopSizeValue, _s.DesktopSize), (DesktopAcrossSlider, DesktopAcrossValue, _s.DesktopAcross), (DesktopDownSlider, DesktopDownValue, _s.DesktopDown) })
+            (slider.Value, text.Text) = (value * 100, (value * 100).ToString("0", CultureInfo.CurrentCulture) + "%");
+        DesktopDisplayBox.SelectedIndex = Math.Max(0, Display.All().FindIndex(d => d.Key == _s.DesktopDisplay));
         IconBox.SelectedIndex = (int)_s.Icons;
         ParticleBox.SelectedIndex = (int)_s.Particles;
         StyleBox.SelectedIndex = (int)_s.Style;
@@ -105,6 +115,9 @@ public partial class SettingsWindow : Window
             row.Children.Add(box);
             ScreenRows.Children.Add(row);
         }
+        DesktopDisplayBox.ItemsSource = roles.Select((_, i) => Screens.Label(i, roles.Count)).ToList();
+        DesktopDisplayBox.SelectedIndex = Math.Max(0, roles.FindIndex(r => r.Display.Key == _s.DesktopDisplay));
+        DesktopDisplayRow.Visibility = roles.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         _loading = false;
     }
 

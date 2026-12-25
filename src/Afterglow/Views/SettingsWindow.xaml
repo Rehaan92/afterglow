@@ -61,6 +61,38 @@
         <StackPanel x:Name="ScreenRows" />
         <CheckBox x:Name="StartupBox" Content="Start with Windows (in the tray)" Margin="0,6,0,0" />
 
+        <TextBlock Style="{StaticResource Head}" Text="Desktop lyrics" />
+        <CheckBox x:Name="DesktopBox" Content="Show the lyrics over the desktop (Ctrl+Alt+D)" ToolTip="Clicks go through to whatever is underneath." />
+        <Grid x:Name="DesktopDisplayRow" Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Display" />
+            <ComboBox x:Name="DesktopDisplayBox" Grid.Column="1" AutomationProperties.Name="Display for the desktop lyrics" />
+        </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Opacity" />
+            <Slider x:Name="DesktopOpacitySlider" Grid.Column="1" VerticalAlignment="Center" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="Opacity of the desktop lyrics" />
+            <TextBlock x:Name="DesktopOpacityValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Size" />
+            <Slider x:Name="DesktopSizeSlider" Grid.Column="1" VerticalAlignment="Center" Minimum="50" Maximum="180" TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="Size of the desktop lyrics" />
+            <TextBlock x:Name="DesktopSizeValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Left to right" />
+            <Slider x:Name="DesktopAcrossSlider" Grid.Column="1" VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Desktop lyrics, left to right" />
+            <TextBlock x:Name="DesktopAcrossValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Top to bottom" />
+            <Slider x:Name="DesktopDownSlider" Grid.Column="1" VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Desktop lyrics, top to bottom" />
+            <TextBlock x:Name="DesktopDownValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
+
         <TextBlock Style="{StaticResource Head}" Text="Cover page" />
         <Grid Style="{StaticResource Row}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>

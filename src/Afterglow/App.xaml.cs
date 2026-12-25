@@ -24,6 +24,7 @@ public partial class App : Application
     Hotkeys _hotkeys = null!;
     PlayerWindow? _player;
     ScreenSet _view = null!;
+    DesktopLyrics? _desktop;
     SettingsWindow? _settingsWindow;
     LightPanel? _panel;
     string _shortcuts = "";
@@ -62,6 +63,7 @@ public partial class App : Application
         _glow = new GlowController(_settings, _media, _pulse, _colors);
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse);
         _view.OpenChanged += OnView;
+        _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; };
         _tray = new Tray(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown,
             () => _tray.SetState(_settings.Glow, _view.Page));
 
@@ -73,7 +75,7 @@ public partial class App : Application
             taken.Add($"Ctrl+Alt+{key}");
             return $"Ctrl+Alt+{key} {what} (used by another app)";
         }
-        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "switches the lyrics style")}.";
+        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "switches the lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}.";
         if (taken.Count > 0) _tray.Notify($"Another app already uses {string.Join(" and ", taken)}. You can still use the tray menu.");
 
         _media.SteadyChanged += OnPlaying;
@@ -85,6 +87,7 @@ public partial class App : Application
         _settings.Changed += PickColors;
         _settings.Changed += Remake;
         _settings.Changed += _view.SettingsChanged;
+        _settings.Changed += ShowDesktop;
         _settings.ScreenChosen += _view.Show;
         LoadEmojis();
 
@@ -95,6 +98,7 @@ public partial class App : Application
 
         if (!demo) AutoStart.Repair();
         _ = _media.StartAsync();
+        ShowDesktop();
         if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray")) ShowView();
         if (Has("--settings")) ShowSettings();
     }
@@ -151,6 +155,7 @@ public partial class App : Application
         if (lyrics is null) _made = default;
         (_lyrics, _lyricsState) = (lyrics, state);
         _view.SetLyrics(lyrics, state);
+        _desktop?.SetLyrics(lyrics);
     }
 
     async void LookUp(int delayMs)
@@ -207,6 +212,25 @@ public partial class App : Application
     {
         _settings.Glow = !_settings.Glow;
         _settings.Update();
+    }
+
+    void ToggleDesktop()
+    {
+        _settings.Desktop = !_settings.Desktop;
+        _settings.Update();
+    }
+
+    /// <summary>Opens or closes the lyrics over the desktop, as the settings say.</summary>
+    void ShowDesktop()
+    {
+        if (_settings.Desktop == _desktop is not null) return;
+        if (_desktop is not null) { _desktop.Close(); _desktop = null; return; }
+        _desktop = new DesktopLyrics(_media, _settings, _colors);
+        _desktop.SetLyrics(_lyrics);
+        _desktop.Open();
+        _desktop.Covered = _view.Covered;
+        if (_locked || _asleep) _desktop.Suspended = true;
+        if (_lookupOffline) LookUp(0);
     }
 
     void SwitchStyle()
@@ -287,6 +311,7 @@ public partial class App : Application
         _glow.Suspended = off;
         if (off) _glow.StopNow(); else _glow.Refresh();
         _view.Suspended = off;
+        if (_desktop is not null) _desktop.Suspended = off;
         KeepAwake();
     }
 
@@ -298,6 +323,7 @@ public partial class App : Application
             _displayDelay!.Stop();
             _glow.DisplaysChanged();
             _view.DisplaysChanged();
+            if (_desktop is not null) { _desktop.Place(true); _desktop.Covered = _view.Covered; }
             _settingsWindow?.ShowMonitors();
             _panel?.ShowDisplays();
         }, Dispatcher);
