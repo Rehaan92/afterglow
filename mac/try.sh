@@ -23,6 +23,10 @@ sleep 7; shot cover; pkill -x Afterglow; sleep 1
 open -n mac/out/Afterglow.app; sleep 4; shot welcome; pkill -x Afterglow
 check "no crash report" "$(ls ~/Library/Logs/DiagnosticReports/Afterglow* 2>/dev/null | grep -q . && echo no || echo yes)"
 
+# The half of the app for Intel Macs, through Rosetta
+if arch -x86_64 /usr/bin/true 2>/dev/null; then check "the Intel version passes the same checks" "$(arch -x86_64 mac/out/Checks src/Afterglow/Assets/emojis.json | grep -q " 0 failed" && echo yes || echo no)"
+else echo "       (no Rosetta here, so the Intel version was only built)"; fi
+
 # The real Music app with a spoken sound file. If Music won't play it here, that is only noted.
 say -o "$TMPDIR/Afterglow test.aiff" "This is a longer sentence, spoken by the computer, so that the music app has something to play for a while. It goes on, and on, and on, until the test is over."
 perl -e 'alarm 40; exec @ARGV' osascript -e "tell application \"Music\" to play (add (POSIX file \"$TMPDIR/Afterglow test.aiff\"))" 2>&1 | head -2

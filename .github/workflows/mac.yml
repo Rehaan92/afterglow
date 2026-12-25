@@ -1,4 +1,4 @@
-# Builds the Mac app and tries it. Pushing a tag such as mac-v1.0.0 also publishes it.
+# Builds the Mac app and tries it on two versions of macOS. Pushing a tag such as mac-v1.0.0 also publishes it.
 name: Mac
 on:
   push:
@@ -11,9 +11,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mac:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     permissions: { contents: write }
     steps:
@@ -25,19 +32,27 @@ jobs:
       - name: Say what went wrong
         if: failure()
         run: |
-          echo "::error title=Mac::$(grep -E 'error:|FAIL|rror' results/log.txt | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          echo "::error title=${{ matrix.os }}::$(grep -E 'error:|FAIL|rror' results/log.txt | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
       # Temporary: puts the pictures on a side branch while the app is being made.
       - name: Results
         if: always() && github.ref == 'refs/heads/mac'
         run: |
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git checkout --orphan mac-results; git rm -rfq --cached .; git add -f results
-          git commit -qm "Results for ${{ github.sha }}"; git push -qf origin mac-results
+          git checkout --orphan results; git rm -rfq --cached .; git add -f results
+          git commit -qm "Results for ${{ github.sha }}"; git push -qf origin results:refs/heads/results-${{ matrix.os }}
       - uses: actions/upload-artifact@v4
-        with: { name: Afterglow-Mac, path: mac/out/Afterglow-Mac.zip }
-      - name: Publish
-        if: startsWith(github.ref, 'refs/tags/mac-v')
+        with: { name: 'Afterglow-Mac-${{ matrix.os }}', path: mac/out/Afterglow-Mac.zip }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/mac-v')
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Afterglow-Mac-macos-15 }
+      # Not marked as latest, so the Windows download link keeps pointing to the .exe.
+      - run: gh release create "$GITHUB_REF_NAME" Afterglow-Mac.zip --latest=false --title "Afterglow for Mac ${GITHUB_REF_NAME#mac-v}" --notes-file mac/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}
-        # Not marked as latest, so the Windows download link keeps pointing to the .exe.
-        run: gh release create "$GITHUB_REF_NAME" mac/out/Afterglow-Mac.zip --latest=false --title "Afterglow for Mac ${GITHUB_REF_NAME#mac-v}" --notes-file mac/release-notes.md
