@@ -23,6 +23,8 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- screens   awkward words on screens of all shapes, over bright and dark covers
 //   dotnet run --project tests/Afterglow.Checks -- displays  two displays: every role, unplugging, plugging in, and staying in time
 //   dotnet run --project tests/Afterglow.Checks -- desktop [DIR]  the lyrics over the desktop: click-through, place, size, every style
+//   dotnet run --project tests/Afterglow.Checks -- menu [DIR]     every choice of the tray menu
+//   dotnet run --project tests/Afterglow.Checks -- fonts [DIR]    every font, small and large, in every style
 //   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
@@ -56,6 +58,8 @@ static class Program
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "displays": Run(() => ScreenChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "desktop": Run(() => DesktopChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "menu": Run(() => MenuChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => Views.SpeedAsync(Check)); break;
             default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); Styles.Logic(Check); break;

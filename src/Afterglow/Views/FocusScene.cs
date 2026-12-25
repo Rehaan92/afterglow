@@ -10,6 +10,8 @@ sealed class FocusScene : LyricScene
     const double EnterTime = 0.42;
     readonly Phrase _phrase;
     readonly List<WordVisual> _words = [];
+    readonly List<(int Index, Rect Where)> _places;
+    internal override IEnumerable<(int Index, Rect Where, double Opacity)> Shown => _places.Select(p => (p.Index, p.Where, _words[p.Index].Opacity));
 
     public FocusScene(StageLayout l, Phrase phrase)
     {
@@ -43,6 +45,7 @@ sealed class FocusScene : LyricScene
         }
         double Top(int count) => l.MiddleY - count * size * 1.42 / 2;
 
+        _places = [];
         bool rtl = phrase.Words.Any(w => w.Text.Any(WordArt.IsRtl));
         double y = Top(rows.Count);
         foreach (var (items, width) in rows)
@@ -55,6 +58,7 @@ sealed class FocusScene : LyricScene
                 if (k > 0 && phrase.Words[items[k]].SpaceBefore) x += size * 0.04;
                 SetLeft(v, x);
                 SetTop(v, y);
+                _places.Add((items[k], new Rect(x, y, v.Width, v.Height)));
                 x += v.Width;
                 v.Opacity = 0;
                 Children.Add(v);

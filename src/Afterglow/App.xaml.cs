@@ -64,8 +64,7 @@ public partial class App : Application
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse);
         _view.OpenChanged += OnView;
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; };
-        _tray = new Tray(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown,
-            () => _tray.SetState(_settings.Glow, _view.Page));
+        _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page));
 
         _hotkeys = new Hotkeys();
         var taken = new List<string>();
@@ -75,7 +74,7 @@ public partial class App : Application
             taken.Add($"Ctrl+Alt+{key}");
             return $"Ctrl+Alt+{key} {what} (used by another app)";
         }
-        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "switches the lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}.";
+        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "goes to the next lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}.";
         if (taken.Count > 0) _tray.Notify($"Another app already uses {string.Join(" and ", taken)}. You can still use the tray menu.");
 
         _media.SteadyChanged += OnPlaying;
@@ -123,9 +122,13 @@ public partial class App : Application
         _tray.SetSong(t is null ? null : t.Artist.Length > 0 ? $"{t.Title}, {t.Artist}" : t.Title);
         _glow.Refresh();
         // The same song again only means that a detail, such as the album, arrived late.
-        if (t is not null && t.Key != _songKey) _view.Flow.NewSong();
+        if (t is not null && t.Key != _songKey)
+        {
+            if (_settings.Shuffle && _songKey is not null) { _settings.Style = Settings.Another(_settings.Style, Random.Shared); _settings.Update(); }
+            _view.Flow.NewSong();
+        }
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
-        _songKey = t?.Key;
+        if (t is not null) _songKey = t.Key;
         // Players report the new length a moment after the new title, and LRCLIB matches on it.
         LookUp(900);
     }
@@ -235,7 +238,7 @@ public partial class App : Application
 
     void SwitchStyle()
     {
-        _settings.Style = _settings.Style == LyricsStyle.Focus ? LyricsStyle.Constellation : LyricsStyle.Focus;
+        _settings.Style = (LyricsStyle)(((int)_settings.Style + 1) % Enum.GetValues<LyricsStyle>().Length);
         _settings.Update();
     }
 

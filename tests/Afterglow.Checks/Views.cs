@@ -219,6 +219,14 @@ static class Views
         await Task.Delay(400);
         await Measure("glow and fisheye", () => glow.Frames, check, 5);
         rig.Settings.Style = LyricsStyle.Focus;
+        rig.Settings.Update();
+        rig.Media.Seek(6.5);
+        var other = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }, pulse, lyrics.Flow));
+        other.OpenOn(real with { X = real.X - real.Width + 1 });
+        other.SetLyrics(await Words(), LyricsState.Found);
+        await Task.Delay(1200);
+        await Measure("glow, and lyrics on two displays", () => glow.Frames, check, 5);
+        other.Close();
         rig.Settings.Glow = false;
         rig.Settings.Update();
         int seen = 0;

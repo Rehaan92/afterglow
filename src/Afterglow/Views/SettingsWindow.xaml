@@ -109,6 +109,18 @@
                 <ComboBoxItem Content="Focus: a few words at a time" /><ComboBoxItem Content="Constellation: words joined by stars" /><ComboBoxItem Content="Chat: lines as messages" /><ComboBoxItem Content="Fisheye: a wheel of curved words" />
             </ComboBox>
         </Grid>
+        <CheckBox x:Name="ShuffleBox" Content="Shuffle: a different style for each song" />
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Font" />
+            <ComboBox x:Name="FontBox" Grid.Column="1" AutomationProperties.Name="Font of the lyrics" />
+        </Grid>
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Label}" Text="Text size" />
+            <Slider x:Name="TextSizeSlider" Grid.Column="1" VerticalAlignment="Center" Minimum="60" Maximum="140" TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="Text size of the lyrics" />
+            <TextBlock x:Name="TextSizeValue" Grid.Column="2" Style="{StaticResource Value}" />
+        </Grid>
         <Grid Style="{StaticResource Row}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Label}" Text="Background" />

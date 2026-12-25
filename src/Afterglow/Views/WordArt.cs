@@ -29,7 +29,7 @@ sealed class WordArt
     /// <summary>Where the emoji or icon goes; empty without one.</summary>
     public Rect PictureBox { get; } = Rect.Empty;
     /// <summary>Middle of the letters, from the top.</summary>
-    public double Middle => Box.Y + Box.Height / 2;
+    public double Middle { get; }
 
     /// <param name="note">A symbol from Windows' icon font.</param>
     /// <param name="maxWidth">When given, the text is centred in this width, on up to two lines.</param>
@@ -70,7 +70,11 @@ sealed class WordArt
         _glyphs.Freeze();
         // From just above the capitals to just below the tails of g and p.
         Box = new Rect(0, size * 0.19, width + pad * 2, Height - size * 0.22);
+        Middle = Box.Y + Box.Height / 2;
         Width = Box.Width;
+        // Some fonts, such as a handwritten one, have longer tails. Their words get a deeper box.
+        double tails = _glyphs.IsEmpty() ? 0 : _glyphs.Bounds.Bottom + size * (face.Outline / 2 + 0.05);
+        if (tails > Box.Bottom) Box = new Rect(Box.X, Box.Y, Box.Width, Math.Min(tails, Height + Edge) - Box.Y);
         if (note is not null)
         {
             var it = new FormattedText(note, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Icons, size * 0.72, Brushes.White, 1.0);

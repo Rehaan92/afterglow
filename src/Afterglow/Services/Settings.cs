@@ -40,6 +40,8 @@ public sealed class Settings
     public double CoverSeconds { get; set; } = 2;   // 1..10
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public LyricsStyle Style { get; set; } = LyricsStyle.Focus;
+    /// <summary>Picks a different style for each song.</summary>
+    public bool Shuffle { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public LyricsBackground Background { get; set; } = LyricsBackground.AlbumArt;
     /// <summary>Specks of light over the picture behind the lyrics.</summary>
@@ -144,6 +146,13 @@ public sealed class Settings
             File.Move(File_ + ".tmp", File_, true);
         }
         catch (Exception ex) { Log.Write("Settings", ex); }
+    }
+
+    /// <summary>Any style but the one before.</summary>
+    internal static LyricsStyle Another(LyricsStyle now, Random random)
+    {
+        int count = Enum.GetValues<LyricsStyle>().Length;
+        return (LyricsStyle)(((int)now + 1 + random.Next(count - 1)) % count);
     }
 
     public double OffsetFor(Track? t) => t is null ? 0 : Offsets.GetValueOrDefault(t.Key);

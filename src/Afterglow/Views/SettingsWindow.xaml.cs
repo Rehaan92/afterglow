@@ -20,6 +20,7 @@ public partial class SettingsWindow : Window
         (_s, _media) = (settings, media);
         ShortcutText.Text = shortcuts;
         MaxHeight = SystemParameters.WorkArea.Height;
+        FontBox.ItemsSource = TextFace.All.Select(f => f.Name).ToList();
         ShowMonitors();
         Load();
 
@@ -29,6 +30,9 @@ public partial class SettingsWindow : Window
         IntensitySlider.ValueChanged += (_, e) => Apply(() => _s.Intensity = Math.Round(e.NewValue, 2));
         CoverSlider.ValueChanged += (_, e) => Apply(() => _s.CoverSeconds = Math.Round(e.NewValue, 1));
         EmojiBox.SelectionChanged += (_, _) => Apply(() => _s.Emojis = (EmojiLevel)Math.Max(0, EmojiBox.SelectedIndex));
+        ShuffleBox.Click += (_, _) => Apply(() => _s.Shuffle = ShuffleBox.IsChecked == true);
+        FontBox.SelectionChanged += (_, _) => Apply(() => _s.Font = FontBox.SelectedItem as string ?? "Rounded");
+        TextSizeSlider.ValueChanged += (_, e) => Apply(() => _s.TextSize = Math.Round(e.NewValue) / 100);
         DesktopBox.Click += (_, _) => Apply(() => _s.Desktop = DesktopBox.IsChecked == true);
         DesktopOpacitySlider.ValueChanged += (_, e) => Apply(() => _s.DesktopOpacity = Math.Round(e.NewValue) / 100);
         DesktopSizeSlider.ValueChanged += (_, e) => Apply(() => _s.DesktopSize = Math.Round(e.NewValue) / 100);
@@ -68,6 +72,10 @@ public partial class SettingsWindow : Window
         CoverSlider.Value = _s.CoverSeconds;
         CoverValue.Text = _s.CoverSeconds.ToString("0.0", CultureInfo.CurrentCulture) + " s";
         EmojiBox.SelectedIndex = (int)_s.Emojis;
+        ShuffleBox.IsChecked = _s.Shuffle;
+        FontBox.SelectedItem = TextFace.Find(_s.Font).Name;
+        TextSizeSlider.Value = _s.TextSize * 100;
+        TextSizeValue.Text = (_s.TextSize * 100).ToString("0", CultureInfo.CurrentCulture) + "%";
         DesktopBox.IsChecked = _s.Desktop;
         foreach (var (slider, text, value) in new[] { (DesktopOpacitySlider, DesktopOpacityValue, _s.DesktopOpacity), (DesktopSizeSlider, DesktopSizeValue, _s.DesktopSize), (DesktopAcrossSlider, DesktopAcrossValue, _s.DesktopAcross), (DesktopDownSlider, DesktopDownValue, _s.DesktopDown) })
             (slider.Value, text.Text) = (value * 100, (value * 100).ToString("0", CultureInfo.CurrentCulture) + "%");

@@ -65,6 +65,46 @@ static class Styles
         return (double)bright / all;
     }
 
+    public static async Task FontsAsync(Action<string, bool, string> check, string? dir)
+    {
+        var rig = await Open(new Settings { Icons = IconStyle.Mixed }, 1920, 1200, 1.5, 3);
+        var songs = new[] { (Songs[1].Lrc, new[] { 2.1, 5.3, 9.7 }), (Songs[2].Lrc, new[] { 1.8, 3.4, 5.5, 10.2 }) };
+        var screen = new Rect(-2, -2, rig.Root.ActualWidth + 4, rig.Root.ActualHeight + 4);
+        foreach (var style in Enum.GetValues<LyricsStyle>())
+        {
+            int bad = 0, places = 0;
+            foreach (var face in TextFace.All)
+                foreach (double size in new[] { 0.6, 1.4 })
+                {
+                    (rig.Settings.Style, rig.Settings.Font, rig.Settings.TextSize) = (style, face.Name, size);
+                    foreach (var (lrc, times) in songs)
+                    {
+                        await rig.Song(lrc);
+                        rig.Settings.Update();
+                        foreach (double t in times)
+                        {
+                            rig.At(t);
+                            foreach (var (_, where, opacity) in rig.Window.Scene?.Shown ?? [])
+                            {
+                                if (opacity < 0.3) continue;
+                                places++;
+                                if (style == LyricsStyle.Chat ? where.Left < screen.Left || where.Right > screen.Right : !screen.Contains(where)) { bad++; if (bad < 4) Console.WriteLine($"       {face.Name} x{size} at {t}: {where}"); }
+                            }
+                        }
+                        await Task.Delay(5);
+                    }
+                    if (dir is not null && size == 1.4 && style is LyricsStyle.Focus or LyricsStyle.Fisheye && dir is not null)
+                    {
+                        (rig.Settings.TextSize, _) = (1.0, 0);
+                        await rig.Song(DemoMedia.Lyrics); rig.Settings.Update(); rig.At(17.9); await Task.Delay(420); rig.Window.Redraw();
+                        Views.Save(rig.Root, Path.Combine(dir, $"font-{style}-{face.Name}.png"), 0.25);
+                    }
+                }
+            check($"six fonts, small and large, {style}: everything stays on the screen", bad == 0 && places > 60, $"{places} places, {bad} bad");
+        }
+        rig.Window.Close();
+    }
+
     public static readonly (int W, int H, double Scale)[] Screens = [(1920, 1200, 1.5), (1366, 768, 1.0), (1080, 1920, 1.0), (3440, 1440, 1.0)];
 
     /// <param name="only">One of the screens, so that they can be tested side by side.</param>

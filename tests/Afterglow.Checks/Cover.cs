@@ -166,9 +166,13 @@ static class Cover
                 await Press(3); check("pressed again, it closes", Open() is null, "");
                 await Press(2); check("Ctrl+Alt+L opens the lyrics directly", Open()?.Page == Page.Lyrics, "");
                 await Task.Delay(2600);
-                bool focus = Open()?.Scene is not StarField; await Press(4); await Task.Delay(300); bool stars = Open()?.Scene is StarField; await Press(4); await Task.Delay(300);
-                check("Ctrl+Alt+S switches between Focus and Constellation", focus && stars && Open()?.Scene is not StarField, $"{focus} {stars}");
+                var seen = new List<string>();
+                for (int i = 0; i < 4; i++) { await Press(4); await Task.Delay(300); seen.Add(Open()?.Scene?.GetType().Name ?? "none"); }
+                check("Ctrl+Alt+S goes through all four styles", seen[0] == nameof(StarField) && seen[1] == nameof(ChatScene) && seen[2] == nameof(FisheyeScene) && seen[3] != nameof(FisheyeScene), string.Join(", ", seen));
                 await Press(2); check("pressed again, they close", Open() is null, "");
+                DesktopLyrics? Over() => app.Windows.OfType<DesktopLyrics>().FirstOrDefault();
+                await Press(5); bool over = Over() is { IsVisible: true }; await Press(5);
+                check("Ctrl+Alt+D shows the lyrics over the desktop, and hides them", over && Over() is null, "");
                 app.TogglePanel(); await Task.Delay(300);
                 bool open = app.Windows.OfType<LightPanel>().Any(w => w.IsVisible);
                 app.TogglePanel(); await Task.Delay(300);
