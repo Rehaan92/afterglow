@@ -101,11 +101,13 @@ final class LyricsView: NSView {
         }
     }
 
+    private static let painter = CIContext(options: [.cacheIntermediates: false])
+
     /// The cover, small and soft; stretched over the screen nobody can tell.
     private static func blurred(_ image: CGImage) -> CGImage? {
         let small = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: 200 / CGFloat(image.width), y: 200 / CGFloat(image.height)))
         let soft = small.clampedToExtent().applyingGaussianBlur(sigma: 9).cropped(to: CGRect(x: 0, y: 0, width: 200, height: 200))
-        return CIContext().createCGImage(soft, from: soft.extent)
+        return painter.createCGImage(soft, from: soft.extent)
     }
 
     // Movement
@@ -187,7 +189,7 @@ final class LyricsView: NSView {
                 box.cornerRadius = size * 0.2
                 func picture(_ c: NSColor) -> CALayer {
                     let l = CALayer()
-                    l.contents = Self.drawing(word.text, font, c, group.bounds.size, scale)
+                    l.contents = Self.drawing(word.text, font, c, group.bounds.size, scale, capitals: true)
                     l.frame = group.bounds
                     return l
                 }
@@ -207,15 +209,15 @@ final class LyricsView: NSView {
         }
     }
 
-    /// Text in the middle of a picture of the given size.
-    static func drawing(_ text: String, _ font: NSFont, _ colour: NSColor, _ size: CGSize, _ scale: CGFloat) -> CGImage? {
+    /// Text in the middle of a picture of the given size; with `capitals`, the middle of the capital letters.
+    static func drawing(_ text: String, _ font: NSFont, _ colour: NSColor, _ size: CGSize, _ scale: CGFloat, capitals: Bool = false) -> CGImage? {
         guard let c = CGContext(data: nil, width: max(1, Int((size.width * scale).rounded(.up))), height: max(1, Int((size.height * scale).rounded(.up))), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.scaleBy(x: scale, y: scale)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
         let s = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: colour])
         let z = s.size()
-        s.draw(at: NSPoint(x: (size.width - z.width) / 2, y: (size.height - z.height) / 2))
+        s.draw(at: NSPoint(x: (size.width - z.width) / 2, y: capitals ? (size.height - font.capHeight) / 2 + font.descender : (size.height - z.height) / 2))
         NSGraphicsContext.restoreGraphicsState()
         return c.makeImage()
     }

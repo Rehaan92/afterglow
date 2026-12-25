@@ -5,6 +5,8 @@ screen that moves with the bass, a full-screen album cover that opens into the l
 
 ### [Download Afterglow.exe](https://github.com/Rehaan92/afterglow/releases/latest/download/Afterglow.exe)
 
+For Macs (macOS 13 or later) there is a simpler version: [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v1.0.0/Afterglow-Mac.zip), then see [Mac](#mac).
+
 ![The lyrics view, with the current word highlighted](docs/lyrics.png)
 
 | Constellation lyrics | The cover page |
@@ -53,6 +55,18 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Play or pause in the lyrics view | Space |
 | Enlarge the album art | Click it (click again or Esc to go back) |
 | Player and settings | The light panel, or the tray menu |
+
+## Mac
+
+The Mac app has the edge light, the cover and full-screen lyrics in one style. It follows the Spotify and Apple Music apps, but not music
+in a browser, because macOS does not let other apps see that.
+
+1. Open `Afterglow-Mac.zip` and drag Afterglow to your Applications folder.
+2. Open it. macOS says it can't check the app, because it isn't signed with a paid Apple certificate. Choose **Done**.
+3. In **System Settings > Privacy & Security**, scroll down to the message about Afterglow and choose **Open Anyway**.
+4. Play a song, and choose **Allow** when your Mac asks whether Afterglow may control Spotify or Music. That is how it sees the song.
+
+Afterglow lives in the menu bar. Control-Option-L opens the lyrics, Control-Option-G switches the light, and Esc closes the lyrics.
 
 ## Good to know
 
@@ -116,9 +130,10 @@ dotnet run --project tests/Afterglow.Checks -- views out # draws every view to P
 | `src/Afterglow/Services` | Media controls, speaker capture, LRCLIB, settings, hotkeys, tray |
 | `src/Afterglow/Glow` | The edge light |
 | `src/Afterglow/Views` | Cover page and lyrics, player, light panel, settings |
+| `mac` | The Mac app; `mac/build.sh` builds it on a Mac |
 | `tools/make-icon.ps1` | Draws the app icon |
 
 ## Licence
 
-Free to use, change and share under the [MIT licence](LICENSE). Built with
+Free to use, change and share under the [MIT licence](LICENSE). What the app sends and stores is in the [privacy policy](PRIVACY.md). Built with
 [NAudio](https://github.com/naudio/NAudio) and [Emoji.Wpf](https://github.com/samhocevar/emoji.wpf); see [third-party notices](THIRD-PARTY-NOTICES.txt).

@@ -18,6 +18,8 @@ public final class Player {
     public private(set) var offset = 0.0
     /// A music app that is open but that Afterglow may not see.
     public private(set) var refused: String?
+    /// macOS is showing its question about a music app right now.
+    public private(set) var asking = false
     public let clock = PlaybackClock(now: Player.now)
     public var watchers: [() -> Void] = []
     public var lyricsTime: Double { clock.position + offset }
@@ -78,8 +80,13 @@ public final class Player {
     private func ask(_ app: MusicApp) {
         asked.insert(app.id)
         DispatchQueue.global().async {
-            let answer = app.access(ask: true)
+            var answer = app.access(ask: false)
+            if answer == .notAsked {
+                DispatchQueue.main.sync { [self] in asking = true; changed() }
+                answer = app.access(ask: true)
+            }
             DispatchQueue.main.async { [self] in
+                asking = false
                 switch answer {
                 case .yes: allowed.insert(app.id); refused = nil; check()
                 case .closed, .notAsked: asked.remove(app.id)

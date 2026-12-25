@@ -24,6 +24,9 @@ public final class LyricsWindow: NSWindow {
         setFrame(screen.frame, display: false)
     }
 
+    /// Over the menu bar and the Dock, or level with other windows.
+    var onTop = false { didSet { level = onTop ? NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1) : .normal } }
+
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { true }
 
@@ -77,7 +80,8 @@ public final class LyricsWindow: NSWindow {
 
     public override func mouseMoved(with event: NSEvent) { wake() }
 
-    private func wake() {
+    /// Shows the buttons for a moment.
+    func wake() {
         fade(1)
         hide?.invalidate()
         hide = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in

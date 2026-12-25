@@ -46,6 +46,7 @@ public enum SelfCheck {
         let t = LyricsTimeline(lrc: Demo.lyrics, duration: 48, emojis: book)!
         check("shows a few words at a time", t.phrases.allSatisfy { (1...4).contains($0.words.count) } && zip(t.phrases, t.phrases.dropFirst()).allSatisfy { $0.end <= $1.start + 1e-9 })
         check("finds the phrase", t.find(0) == nil && t.find(3.01) == 0 && t.find(26) == nil)
+        check("leaves no word alone", t.phrases.allSatisfy { $0.words.count > 1 }, t.phrases.map { $0.words.map(\.text).joined(separator: " ") }.joined(separator: " / "))
         check("adds emojis now and then", (2...9).contains(t.phrases.flatMap(\.words).filter { $0.emoji != nil }.count))
 
         let two = Palette.extract((0..<4096).map { $0 % 5 == 0 ? RGB(0.08, 0.24, 0.9) : RGB(0.88, 0.12, 0.12) })
@@ -72,6 +73,22 @@ public enum SelfCheck {
             let p = app.problem()
             check("macOS understands the script for \(app.name)", p == nil, p ?? "")
         }
+    }
+
+    /// Reads the real Music app, pauses it and reads it again. A song has to be playing.
+    public static func music() -> Bool {
+        let app = MusicApp.all[1]
+        guard app.running else { print("       (Music is not open)"); return true }
+        let first = app.read()
+        check("reads the song from Music", first?.playing == true && (first?.duration ?? 0) > 1, "\(first.map { "\($0.track.title), \($0.duration) s, at \($0.position)" } ?? "no answer")")
+        Thread.sleep(forTimeInterval: 1.5)
+        let second = app.read()
+        check("its clock moves", (second?.position ?? 0) > (first?.position ?? 0) + 0.8, "\(second?.position ?? 0)")
+        app.tell("playpause")
+        Thread.sleep(forTimeInterval: 0.6)
+        check("pauses it", app.read()?.playing == false)
+        print("       cover: \(app.art()?.count ?? 0) bytes")
+        return failed == 0
     }
 
     private static func online() async {

@@ -154,7 +154,7 @@ public final class LyricsTimeline {
         var used = 0.0
         for w in words {
             let length = Double(w.text.count + 1)
-            if groups.isEmpty || groups[groups.count - 1].count >= maxWords || used + length / 2 > target { groups.append([]); used = 0 }
+            if groups.isEmpty || groups[groups.count - 1].count >= maxWords || (used + length / 2 > target && groups.count < Int(parts)) { groups.append([]); used = 0 }
             groups[groups.count - 1].append(w)
             used += length
         }

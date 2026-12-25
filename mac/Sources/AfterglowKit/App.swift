@@ -23,14 +23,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         makeGlows()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.screensChanged() }
         addKeys()
+        // Someone who switches to another app wants to see it.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            if (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier != getpid() { self?.lyrics?.onTop = false }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
+            guard let self, let w = self.lyrics, w === n.object as? NSWindow else { return }
+            w.onTop = !self.player.asking
+        }
         player.watchers.append { [weak self] in self?.refresh() }
 
         let flags = CommandLine.arguments
         if flags.contains("--demo") { player.playDemo(); openLyrics() }
+        if flags.contains("--paused") { player.seekDemo(10); player.toggle() }
         let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
-        player.start()
-        if flags.contains("--demo") || atLogin { return }
-        if saved.bool(forKey: "welcomed") { openLyrics() } else { welcome() }
+        if !flags.contains("--demo"), !atLogin { if saved.bool(forKey: "welcomed") { openLyrics() } else { welcome() } }
+        player.start()          // after the welcome, which explains the question that macOS asks now
     }
 
     private func welcome() {
@@ -54,6 +62,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func makeGlows() { glows = NSScreen.screens.map(GlowWindow.init) }
 
     private func screensChanged() {
+        // Moving the Dock counts as a change too, but only the screens themselves matter here.
+        if glows.map(\.frame) == NSScreen.screens.map(\.frame) { return }
         glows.forEach { $0.orderOut(nil) }
         makeGlows()
         if lyrics != nil { lyrics?.close(); openLyrics() }
@@ -62,6 +72,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func refresh() {
         for g in glows { g.show(glowOn && player.clock.playing, player.colours) }
+        if player.asking { lyrics?.onTop = false }          // or the question would be hidden behind the lyrics
         lyrics?.refresh()
     }
 
@@ -70,12 +81,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
         let w = LyricsWindow(screen: screen)
-        w.closed = { [weak self] in self?.lyrics = nil; NSApp.presentationOptions = [] }
+        w.closed = { [weak self] in self?.lyrics = nil }
         lyrics = w
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.presentationOptions = [.autoHideDock, .autoHideMenuBar]
+        w.onTop = !player.asking
         w.makeKeyAndOrderFront(nil)
         w.refresh()
+        w.wake()
     }
 
     @objc private func toggleLyrics() { if let lyrics { lyrics.close() } else { openLyrics() } }
@@ -117,12 +129,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         catch {
             let a = NSAlert(error: error)
             a.informativeText = "You can also add Afterglow yourself in System Settings > General > Login Items."
+            lyrics?.onTop = false
             NSApp.activate(ignoringOtherApps: true)
             a.runModal()
         }
     }
 
     @objc private func about() {
+        lyrics?.onTop = false
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: "Your music as light and lyrics.\nFree and open source, under the MIT licence.\nLyrics from LRCLIB.", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])])
     }
