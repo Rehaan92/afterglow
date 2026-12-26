@@ -72,6 +72,7 @@ static class Lights
         var split = Ring(Look(GlowMode.Split, 0.3));
         check("light: Split has two heads in two colours, opposite each other", split[299].Level > 0.9 && split[299].Second < 0.1 && split[799].Level > 0.9 && split[799].Second > 0.9, "");
         check("light: no sudden steps", new[] { GlowMode.Chase, GlowMode.Split, GlowMode.Pulse }.All(m => { var r = Ring(Look(m, 0.99, m == GlowMode.Pulse ? 0 : 1)); return r.Zip(r.Skip(1).Append(r[0])).All(z => Math.Abs(z.First.Level - z.Second.Level) < 0.06); }), "");
+        Flashes(check);
         var liquid = Look(GlowMode.Liquid, 0.3) with { Wave = 0.4 };
         var flow = Ring(liquid);
         List<double> Thick(GlowLook k) => Enumerable.Range(0, 1000).Select(i => GlowPainter.Swell(i / 1000.0, k)).ToList();
@@ -86,5 +87,48 @@ static class Lights
         Pixels(check);
         double first = 1 - Ring(Look(GlowMode.Pulse, 0, 0)).Average(x => x.Second), half = 1 - Ring(Look(GlowMode.Pulse, 0, 0, 0.5)).Average(x => x.Second);
         check("light: balance 60/40 favours the first colour", first is > 0.57 and < 0.65 && Math.Abs(half - 0.5) < 0.01, $"{first:0.00}");
+    }
+
+    /// <summary>Beat Flash with made-up songs: on the beat, soft, and never more than twice in any second.</summary>
+    static void Flashes(Action<string, bool, string> check)
+    {
+        (List<double> Starts, double Step, double Top) Song(Func<double, double> bass, double fps, double seconds = 60)
+        {
+            var f = new BeatFlash();
+            var starts = new List<double>();
+            double dt = 1 / fps, level = 0, last = 0, low = 0, step = 0, top = 0; bool up = false;
+            for (double t = 0; t < seconds; t += dt)
+            {
+                double b = bass(t);
+                level += (b - level) * (1 - Math.Exp(-dt / (b > level ? 0.012 : 0.28)));       // as the light hears it
+                double x = f.Next(level, dt);
+                step = Math.Max(step, Math.Abs(x - last) / dt / 60);
+                if (!up && x > low + 0.1) { up = true; starts.Add(t); } else if (up && x < last) { up = false; low = x; }
+                if (!up) low = Math.Min(low, x);
+                (last, top) = (x, Math.Max(top, x));
+            }
+            return (starts, step, top);
+        }
+        static double Kick(double t, double bpm) { double p = t * bpm / 60 % 1 * 60 / bpm; return p < 0.05 ? 1 : 0.1; }
+        static int Most(List<double> s) => s.Count == 0 ? 0 : s.Max(a => s.Count(b => b >= a && b < a + 0.98));
+        bool limit = true, there = true, on = true; double step = 0; string at = "";
+        foreach (double fps in new[] { 30.0, 60, 75 }) foreach (double bpm in new[] { 60.0, 90, 100, 120, 128, 140, 174, 200 })
+        {
+            var (s, d, top) = Song(t => Kick(t, bpm), fps);
+            limit &= Most(s) <= 2;
+            there &= s.Count >= 50 && top > 0.95;
+            double beat = 60 / bpm;
+            on &= s.All(x => x % beat < 0.11 || beat - x % beat < 0.02);
+            step = Math.Max(step, d);
+            at += $" {fps}/{bpm}: {s.Count}";
+        }
+        check("flash: never more than two in a second, at any tempo", limit, at);
+        check("flash: every strong beat it may show, and always on the beat", there && on, $"{there} {on} {at}");
+        check("flash: it rises and sinks softly", step < 0.35, $"{step:0.00} a frame");
+        var random = new Random(5);
+        double noise = 0, until = 0;
+        var wild = Song(t => { if (t > until) { until = t + random.NextDouble() * 0.15; noise = random.NextDouble() < 0.5 ? 1 : 0; } return noise; }, 60, 300);
+        check("flash: not even with wild noise", Most(wild.Starts) <= 2 && wild.Starts.Count > 50, $"{Most(wild.Starts)} of {wild.Starts.Count}");
+        check("flash: a long deep note is one beat, and quiet bass is none", Song(t => t > 1 ? 0.9 : 0, 60).Starts.Count == 1 && Song(t => Kick(t, 100) * 0.3, 60).Starts.Count == 0, "");
     }
 }

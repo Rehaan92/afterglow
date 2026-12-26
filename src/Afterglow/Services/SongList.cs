@@ -20,6 +20,8 @@ public sealed class SongHistory
     readonly Dictionary<string, BitmapSource> _covers = [];
     /// <summary>Files are written on another thread, one after the other, so that an older list never replaces a newer one.</summary>
     Task _writing = Task.CompletedTask;
+    /// <summary>Done when everything is on disk.</summary>
+    internal Task Saved => _writing;
     public event Action? Changed;
 
     void Write(Action what) => _writing = _writing.ContinueWith(_ =>

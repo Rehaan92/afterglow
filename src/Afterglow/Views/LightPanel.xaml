@@ -36,7 +36,13 @@
                         <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Chase" ToolTip="A bright light travels around the screen" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Split" ToolTip="Two lights travel on opposite sides" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Liquid" ToolTip="One light flows around the screen, swelling and thinning in waves" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Mode" Content="Beat Flash" ToolTip="The whole border glows softly on strong beats, at most twice a second" />
                     </UniformGrid>
+                </DockPanel>
+                <DockPanel x:Name="FlashRow" Style="{StaticResource Row}">
+                    <CheckBox x:Name="FlashBox" DockPanel.Dock="Right" Style="{StaticResource Switch}" AutomationProperties.Name="Flash on strong beats" ToolTip="Flash on strong beats" Margin="8,0,0,0" />
+                    <TextBlock Style="{StaticResource Label}" Text="Strength" />
+                    <Slider x:Name="FlashSlider" Style="{StaticResource GlassSlider}" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10" IsMoveToPointEnabled="True" AutomationProperties.Name="Strength of the flash" />
                 </DockPanel>
                 <DockPanel Style="{StaticResource Row}">
                     <TextBlock Style="{StaticResource Label}" Text="Colours" />

@@ -32,6 +32,8 @@ public partial class LightPanel : Window
         Segments(CountRow, i => _s.TwoColors = i == 1);
         Segments(StyleRow, i => _s.Style = (LyricsStyle)i);
         Segments(BackRow, i => _s.Background = (LyricsBackground)i);
+        FlashBox.Click += (_, _) => Apply(() => _s.FlashOn = FlashBox.IsChecked == true);
+        FlashSlider.ValueChanged += (_, e) => Apply(() => _s.FlashStrength = Math.Round(e.NewValue / 100, 2));
         ThicknessSlider.ValueChanged += (_, e) => Apply(() => _s.Thickness = Math.Round(e.NewValue, 1));
         SpreadSlider.ValueChanged += (_, e) => Apply(() => _s.Spread = Math.Round(e.NewValue));
         BalanceSlider.ValueChanged += (_, e) => Apply(() => _s.Balance = Math.Round(e.NewValue / 100, 2));
@@ -84,6 +86,9 @@ public partial class LightPanel : Window
         Check(CountRow, _s.TwoColors ? 1 : 0);
         Check(StyleRow, (int)_s.Style);
         Check(BackRow, (int)_s.Background);
+        FlashRow.Visibility = _s.Mode == GlowMode.Flash ? Visibility.Visible : Visibility.Collapsed;
+        FlashBox.IsChecked = FlashSlider.IsEnabled = _s.FlashOn;
+        FlashSlider.Value = _s.FlashStrength * 100;
         ThicknessSlider.Value = _s.Thickness;
         SpreadSlider.Value = _s.Spread;
         BalanceSlider.Value = _s.Balance * 100;

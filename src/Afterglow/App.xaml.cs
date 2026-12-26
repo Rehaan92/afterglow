@@ -377,6 +377,7 @@ public partial class App : Application
             SystemEvents.DisplaySettingsChanged -= OnDisplays;
             NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
             _settings.SaveNow();
+            _songs.History.Saved.Wait(1500);
             _hotkeys.Dispose();
             _glow.Dispose();
             _pulse.Dispose();

@@ -80,11 +80,11 @@ static class OrbitChecks
             history.Played(T("Song 26"));
             check("a song that plays again moves to the front instead of being there twice", history.Songs.Count == 40 && history.Songs[0].Title == "Song 26" && history.Songs.Count(s => s.Title == "Song 26") == 1, "");
             history.Painted(T("Another"), covers[0]);
-            await Task.Delay(700);
+            await history.Saved;
             var again = new SongHistory(songs);
             check("they are still there after a restart, with their covers", again.Songs.Select(s => s.Title).SequenceEqual(history.Songs.Select(s => s.Title)) && again.CoverOf(again.Songs[0]) is { PixelWidth: >= 100 } && again.CoverOf(again.Songs[1]) is not null && again.CoverOf(again.Songs[2]) is null, "");
             again.Clear();
-            await Task.Delay(500);
+            await again.Saved;
             check("\"Clear the list\" keeps only the song that plays, on disk too", new SongHistory(songs).Songs.Count == 1 && Directory.GetFiles(Path.Combine(songs, "covers")).Length == 1, $"{Directory.GetFiles(Path.Combine(songs, "covers")).Length} covers");
             File.WriteAllText(Path.Combine(songs, "songs.json"), "[{\"Title\":\"A\",\"Cover\":\"..\\\\..\\\\x.jpg\"},null,{\"Title\":nope");
             check("a damaged file does no harm", new SongHistory(songs).Songs.Count == 0, "");
@@ -192,7 +192,13 @@ static class OrbitChecks
             win.Close();
             foreach (var (w, h, scale, style) in new[] { (1366, 768, 1.0, LyricsStyle.Fisheye), (2160, 3840, 2.0, LyricsStyle.Chat), (3440, 1440, 1.25, LyricsStyle.Constellation) })
             {
+                settings.Clock = w switch { 1366 => ClockPlace.TopRight, 2160 => ClockPlace.BottomRight, _ => ClockPlace.BottomLeft };
                 win = await Open(w, h, scale, style);
+                var clock = (FrameworkElement)win.FindName("CornerClock");
+                var root = (FrameworkElement)win.Content;
+                var at = clock.TransformToAncestor(root).TransformBounds(new Rect(0, 0, clock.ActualWidth, clock.ActualHeight));
+                bool right = settings.Clock != ClockPlace.BottomLeft, top = settings.Clock != ClockPlace.BottomRight;
+                check($"{w}: the small clock is in its corner, and not on the song list", clock.IsVisible && ((FrameworkElement)win.FindName("ClockPanel")).Visibility == Visibility.Hidden && (right ? at.Right > root.ActualWidth * 0.95 && at.Right <= root.ActualWidth : at.Left < root.ActualWidth * 0.05) && (top ? at.Bottom < root.ActualHeight * 0.16 : at.Top > root.ActualHeight * 0.88), $"{at:0}");
                 Save(win, $"{w}-{style}");
                 win.Close();
             }

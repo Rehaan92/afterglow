@@ -57,7 +57,7 @@ static class PanelChecks
         void Segment(string row, int i) => ((RadioButton)Get<Panel>(row).Children[i]).IsChecked = true;
         void Flip(string box) { var c = Get<CheckBox>(box); c.IsChecked = c.IsChecked != true; c.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
         bool ok = true;
-        for (int i = 0; i < 5; i++) { Segment("ModeRow", i); ok &= s.Mode == (GlowMode)i; await Task.Delay(120); ok &= glow.Running; }
+        for (int i = 0; i < 6; i++) { Segment("ModeRow", i); ok &= s.Mode == (GlowMode)i; await Task.Delay(120); ok &= glow.Running; }
         Segment("StyleRow", 1); ok &= s.Style == LyricsStyle.Constellation;
         Segment("BackRow", 2); ok &= s.Background == LyricsBackground.BlurredArt;
         Segment("CountRow", 0); ok &= !s.TwoColors && !Get<FrameworkElement>("BalanceRow").IsEnabled; Segment("CountRow", 1); ok &= s.TwoColors;

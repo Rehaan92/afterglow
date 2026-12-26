@@ -159,11 +159,22 @@ public sealed partial class EditPanel : UserControl
         Add(back, "Particles", Choice(Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
 
         BuildRing(Part("Visualizer"));
+        var clock = Part("Clock");
+        Add(clock, "Show", Choice(Clocks, () => _s.Clock, v => _s.Clock = v, 3));
+        var away = Note("The song list is in the bottom left corner, so the clock is shown above, on the left.");
+        clock.Children.Add(away);
+        _loads.Add(() => away.Visibility = _s.Clock == ClockPlace.BottomLeft && _s.Orbit ? Visibility.Visible : Visibility.Collapsed);
         if (_songs is not null) BuildSongs(Part("Song list"), _songs);
 
         var edge = Part("Edge light");
         Add(edge, "Edge light", Toggle("Edge light", () => _s.Glow, v => _s.Glow = v));
         Add(edge, "Animation", Choice(GlowModes, () => _s.Mode, v => _s.Mode = v, 3));
+        var flash = new StackPanel();
+        Add(flash, "Flash", Toggle("Flash on strong beats", () => _s.FlashOn, v => _s.FlashOn = v));
+        Add(flash, "Strength", Slide("Strength of the flash", 0, 100, 5, () => _s.FlashStrength * 100, v => _s.FlashStrength = v / 100, v => $"{v:0}%"));
+        flash.Children.Add(Note("The border glows softly on strong beats, never more than twice a second."));
+        edge.Children.Add(flash);
+        _loads.Add(() => flash.Visibility = _s.Mode == GlowMode.Flash ? Visibility.Visible : Visibility.Collapsed);
         Add(edge, "Brightness", Slide("Brightness of the edge light", 20, 150, 5, () => _s.Intensity * 100, v => _s.Intensity = v / 100, v => $"{v:0}%"));
         Add(edge, "Thickness", Slide("Thickness of the edge light", 1, 10, 0.5, () => _s.Thickness, v => _s.Thickness = v, v => $"{v:0.#} px"));
         Add(edge, "Glow spread", Slide("Spread of the edge light", 20, 220, 5, () => _s.Spread, v => _s.Spread = v, v => $"{v:0} px"));
@@ -171,7 +182,8 @@ public sealed partial class EditPanel : UserControl
 
     internal static readonly (string, LyricsStyle)[] LyricsStyles = [.. Enum.GetValues<LyricsStyle>().Select(v => (v.ToString(), v))];
     internal static readonly (string, LyricsBackground)[] Backgrounds = [("Black", LyricsBackground.Black), ("Album art", LyricsBackground.AlbumArt), ("Blurred art", LyricsBackground.BlurredArt), ("Space", LyricsBackground.Space), ("My photo", LyricsBackground.Photo)];
-    internal static readonly (string, GlowMode)[] GlowModes = [.. Enum.GetValues<GlowMode>().Select(v => (v.ToString(), v))];
+    internal static readonly (string, GlowMode)[] GlowModes = [.. Enum.GetValues<GlowMode>().Select(v => (v == GlowMode.Flash ? "Beat Flash" : v.ToString(), v))];
+    static readonly (string, ClockPlace)[] Clocks = [("Large", ClockPlace.Large), ("Top left", ClockPlace.TopLeft), ("Top right", ClockPlace.TopRight), ("Off", ClockPlace.Off), ("Bottom left", ClockPlace.BottomLeft), ("Bottom right", ClockPlace.BottomRight)];
 
     /// <summary>The middle of the lyrics now, whether chosen or given by the style.</summary>
     Point Place() => _stage()?.LyricsPlace is { } r ? new Point(_s.LyricsX ?? r.X + r.Width / 2, _s.LyricsY ?? r.Y + r.Height / 2) : new Point(_s.LyricsX ?? 0.5, _s.LyricsY ?? 0.57);

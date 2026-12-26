@@ -29,6 +29,10 @@
             <TextBlock x:Name="TimeText" FontFamily="{StaticResource DisplayFont}" FontWeight="Bold" Foreground="#F2FFFFFF" HorizontalAlignment="Center"
                        LineStackingStrategy="BlockLineHeight" Typography.NumeralAlignment="Tabular" />
         </StackPanel>
+        <StackPanel x:Name="CornerClock">
+            <TextBlock x:Name="CornerTime" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" Foreground="#E6FFFFFF" LineStackingStrategy="BlockLineHeight" Typography.NumeralAlignment="Tabular" />
+            <TextBlock x:Name="CornerDate" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" Foreground="#A8FFFFFF" />
+        </StackPanel>
         </Grid>
         </Grid>
         <!-- A paused song on the lyrics screen of two-screen mode. -->

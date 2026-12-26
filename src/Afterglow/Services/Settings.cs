@@ -8,7 +8,9 @@ using Microsoft.Win32;
 
 namespace Afterglow.Services;
 
-public enum GlowMode { Still, Pulse, Chase, Split, Liquid }
+public enum GlowMode { Still, Pulse, Chase, Split, Liquid, Flash }
+/// <summary>Where the time is shown over the lyrics: large at the top, or small in a corner.</summary>
+public enum ClockPlace { Large, TopLeft, TopRight, BottomLeft, BottomRight, Off }
 public enum LyricsStyle { Focus, Constellation, Chat, Fisheye, Poster }
 public enum ParticleLevel { Off, Light, Heavy }
 public enum RingColor { Album, White, MyColour }
@@ -67,6 +69,10 @@ public sealed class Settings
     /// <summary>The user's own photos, copied into the app's folder, and the one that is shown.</summary>
     public List<string> Photos { get; set; } = [];
     [Look] public string? Photo { get; set; }
+    /// <summary>For Beat Flash: whether it flashes at all, and how much, 0..1.</summary>
+    [Look] public bool FlashOn { get; set; } = true;
+    [Look] public double FlashStrength { get; set; } = 0.6;
+    [Look, JsonConverter(typeof(JsonStringEnumConverter))] public ClockPlace Clock { get; set; }
     /// <summary>The songs around a small moon in the corner.</summary>
     [Look] public bool Orbit { get; set; }
     /// <summary>The user's own Client ID from Spotify's dashboard. Not a secret; the key itself is kept elsewhere, encrypted.</summary>
@@ -159,6 +165,7 @@ public sealed class Settings
         SpaceBrightness = Math.Clamp(SpaceBrightness, 0.4, 1.6);
         SpaceBlur = Math.Clamp(SpaceBlur, 0, 1);
         Photos ??= [];
+        FlashStrength = Math.Clamp(FlashStrength, 0, 1);
         SpotifyClientId ??= "";
         if (RingDisc is { } disc && !disc.IsPlanet()) RingDisc = SpaceBody.Moon;
         RingSize = Math.Clamp(RingSize, 0.5, 2);

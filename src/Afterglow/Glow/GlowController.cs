@@ -34,6 +34,9 @@ public sealed class GlowController : IDisposable
     (string, int) _layout;
     int _frames;
     GlowMode _travelMode = GlowMode.Liquid;
+    readonly BeatFlash _beats = new();
+    /// <summary>How much of the light belongs to Beat Flash, so that switching to and from it is not a flash itself.</summary>
+    double _flashing;
 
     public GlowController(Settings settings, MediaSource media, AudioPulse pulse, ColorFade colors)
     {
@@ -156,7 +159,7 @@ public sealed class GlowController : IDisposable
             catch (Exception ex) { Log.Write("Glow", ex); Thread.Sleep(500); }
             Interlocked.Increment(ref _frames);
             if (_fade == 0 && !wanted) { _running = false; _ui.BeginInvoke(Stopped); }
-            else if (_fade == goal && (wanted ? _settings.Mode == GlowMode.Still && _motion == 1 && _travel == 0 : _motion == 0) && _flare == 0 && !_flareNow && !_colors.Active)
+            else if (_fade == goal && (wanted ? _settings.Mode == GlowMode.Still && _motion == 1 && _travel == 0 && _flashing == 0 : _motion == 0) && _flare == 0 && !_flareNow && !_colors.Active)
             {
                 // Dim and still, or simply still: nothing changes, so stop drawing and only keep the strips in front.
                 while (!_wake.WaitOne(2000)) lock (_gate) foreach (var s in _strips) s.Raise();
@@ -172,12 +175,19 @@ public sealed class GlowController : IDisposable
         double bass = mode == GlowMode.Still ? 0.3 * _motion : _pulse.Next(dt) * _motion, fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
         // The speed follows the beat through a slower filter: it surges with the music without jerking.
         _drive += (bass - _drive) * (1 - Math.Exp(-dt / 0.18));
-        double lap = mode switch { GlowMode.Chase => (0.55 + 2.2 * _drive) / ChaseSeconds, GlowMode.Split => (0.55 + 2.2 * _drive) / SplitSeconds, GlowMode.Liquid => (0.65 + 1.5 * _drive) / LiquidSeconds, GlowMode.Pulse => 1 / LapSeconds, _ => 0 };
+        double lap = mode switch { GlowMode.Chase => (0.55 + 2.2 * _drive) / ChaseSeconds, GlowMode.Split => (0.55 + 2.2 * _drive) / SplitSeconds, GlowMode.Liquid => (0.65 + 1.5 * _drive) / LiquidSeconds, GlowMode.Pulse or GlowMode.Flash => 1 / LapSeconds, _ => 0 };
         _lap = (_lap + dt * _motion * lap) % 1;
         _travel = Math.Clamp(_travel + (travels && _wanted ? dt : -dt) / 0.8, 0, 1);
         _wave = (_wave + dt * _motion * (0.16 + 0.34 * _drive)) % 1000;
         _flare *= Math.Exp(-dt / 0.9);
         if (_flare < 0.005) _flare = 0;
+        // Between beats the border is dim and even; a strong beat lifts all of it at once.
+        _flashing = Math.Clamp(_flashing + (mode == GlowMode.Flash ? dt : -dt) / 0.6, 0, 1);
+        double beat = mode == GlowMode.Flash ? _beats.Next(bass, dt) * (_settings.FlashOn ? _settings.FlashStrength : 0) * _motion : 0;
+        if (mode == GlowMode.Flash) bass = 0;
+        double line = 0.72 + 0.4 * bass, halo = 0.34 + 0.5 * bass;
+        line += (0.34 + 0.75 * beat - line) * _flashing;
+        halo += (0.20 + 0.85 * beat - halo) * _flashing;
         var colors = _colors.Current;
         if (!_settings.TwoColors) colors = new ColorPair(colors.A, colors.A);
         if (travels) _travelMode = mode;         // so that leaving Chase fades from Chase
@@ -189,10 +199,10 @@ public sealed class GlowController : IDisposable
         {
             double scale = s.Display.Scale;
             var look = new GlowLook(colors, _lap,
-                Thickness: _settings.Thickness * scale * thick * (0.75 + (liquid ? 0.35 : 0.9) * bass + 0.5 * _flare),
-                HaloLength: _settings.Spread * scale * wide * (0.24 + (liquid ? 0.08 : 0.20) * bass + 0.08 * _flare),
-                Line: Math.Min(1, fade * power * (0.72 + 0.4 * bass + 0.4 * _flare)),
-                Halo: fade * power * (0.34 + 0.5 * bass + 0.4 * _flare),
+                Thickness: _settings.Thickness * scale * thick * (0.75 + (liquid ? 0.35 : 0.9) * bass + 0.7 * beat + 0.5 * _flare),
+                HaloLength: _settings.Spread * scale * wide * (0.24 + (liquid ? 0.08 : 0.20) * bass + (liquid ? 0.12 : 0.24) * beat + 0.08 * _flare),
+                Line: Math.Min(1, fade * power * (line + 0.4 * _flare)),
+                Halo: fade * power * (halo + 0.4 * _flare),
                 Mode: _travelMode, Balance: _settings.Balance, Travel: _travel, Wave: _wave, Bass: Math.Min(1, bass + 0.5 * _flare));
             if (!ready) { ready = true; _painter.Prepare(look); }
             _painter.Paint(s, look, Math.Min(Wanted * scale, Math.Min(s.Width, s.Height)));

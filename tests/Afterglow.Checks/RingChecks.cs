@@ -105,9 +105,10 @@ static class RingChecks
         foreach (var back in new[] { LyricsBackground.Space, LyricsBackground.Photo })
         {
             var s = new Settings { InMemoryOnly = true, Background = back, Ring = true, RingColor = RingColor.MyColour, SpaceFilter = SpaceFilter.Neon };
-            var panel = new EditPanel(s, media, null, () => null);
+            if (back == LyricsBackground.Photo) (s.Mode, s.Orbit, s.Clock) = (GlowMode.Flash, true, ClockPlace.BottomLeft);
+            var panel = new EditPanel(s, media, null, () => null, new SongList(media, s, new SongHistory(null), new Spotify(null)));
             foreach (var head in panel.Heads.Where(x => x.IsChecked != true)) { head.IsChecked = true; head.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
-            panel.Measure(new Size(384, 3300)); panel.Arrange(new Rect(0, 0, 384, 3300)); panel.UpdateLayout();
+            panel.Measure(new Size(384, 3900)); panel.Arrange(new Rect(0, 0, 384, 3900)); panel.UpdateLayout();
             await Task.Delay(400);
             Views.Save(panel, Path.Combine(dir, $"edit-{back}.png"), 1);
         }

@@ -30,7 +30,7 @@ public partial class LyricsWindow : Window
     readonly LyricsStage _stage;
     readonly ParticleField _specks = new();
     readonly AudioPulse.Listener? _beat;
-    (LyricsStyle, string, double, bool) _look;
+    (LyricsStyle, string, double, bool, ClockPlace) _look;
     /// <summary>0 is asleep or cover, 1 is awake or lyrics.</summary>
     double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity, _backSince = double.NegativeInfinity, _drift;
     /// <summary>What the picture behind the lyrics was made from.</summary>
@@ -253,6 +253,7 @@ public partial class LyricsWindow : Window
         {
             bool style = _look.Item1 != Look.Item1;
             _look = Look;
+            PlaceClock();
             if (style) _stage.Reset(); else _stage.Relay();
             Refresh();
         }
@@ -274,7 +275,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>The settings that change how the lyrics are laid out.</summary>
-    (LyricsStyle, string, double, bool) Look => (_settings.Style, _settings.Font, _settings.TextSize, HasOrbit);
+    (LyricsStyle, string, double, bool, ClockPlace) Look => (_settings.Style, _settings.Font, _settings.TextSize, HasOrbit, _settings.Clock);
     (double?, double?) _spot;
     /// <summary>Where the lyrics on screen were laid out, and how far they have been dragged since.</summary>
     Rect? _laid;
@@ -330,6 +331,8 @@ public partial class LyricsWindow : Window
         DateText.FontSize = 26 * u;
         TimeText.FontSize = 138 * u;
         TimeText.LineHeight = 146 * u;
+        (CornerTime.FontSize, CornerTime.LineHeight, CornerDate.FontSize) = (44 * u, 48 * u, 16 * u);
+        PlaceClock();
         _stage.Reset();
         OnSongs();
         SizeCover();
@@ -344,9 +347,26 @@ public partial class LyricsWindow : Window
     {
         var now = DateTime.Now;
         DateText.Text = now.ToString("dddd, d MMMM", CultureInfo.CurrentCulture);
-        TimeText.Text = now.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Replace("tt", "").Trim(), CultureInfo.CurrentCulture);
+        CornerDate.Text = now.ToString("ddd d MMM", CultureInfo.CurrentCulture);
+        CornerTime.Text = TimeText.Text = now.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Replace("tt", "").Trim(), CultureInfo.CurrentCulture);
         _clock.Interval = TimeSpan.FromMilliseconds(60_000 - now.Second * 1000 - now.Millisecond + 20);
         _clock.Start();
+    }
+
+    /// <summary>The corner of the small clock. The song list keeps the bottom left for itself.</summary>
+    ClockPlace ClockAt => _settings.Clock == ClockPlace.BottomLeft && HasOrbit ? ClockPlace.TopLeft : _settings.Clock;
+    bool ClockAbove => ClockAt is ClockPlace.TopLeft or ClockPlace.TopRight;
+    bool ClockBelow => ClockAt is ClockPlace.BottomLeft or ClockPlace.BottomRight;
+
+    void PlaceClock()
+    {
+        ClockPanel.Visibility = ClockAt == ClockPlace.Large ? Visibility.Visible : Visibility.Hidden;
+        CornerClock.Visibility = ClockAbove || ClockBelow ? Visibility.Visible : Visibility.Hidden;
+        bool right = ClockAt is ClockPlace.TopRight or ClockPlace.BottomRight;
+        CornerClock.HorizontalAlignment = CornerTime.HorizontalAlignment = CornerDate.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        CornerClock.VerticalAlignment = ClockAbove ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        double u = Unit;
+        CornerClock.Margin = new Thickness(44 * u, 34 * u, 44 * u, 34 * u);
     }
 
     // ---- cover page ----
@@ -452,7 +472,7 @@ public partial class LyricsWindow : Window
         // First the picture, then the clock, then the words; backwards, the same in reverse.
         LyricsLayer.Opacity = _shift > 0 ? 1 : 0;
         double clock = ArtOnly ? 0 : Smooth((_shift - 0.4) / 0.35);
-        ClockPanel.Opacity = clock;
+        ClockPanel.Opacity = CornerClock.Opacity = clock;
         _clockMove.Y = -(1 - clock) * 90 * Unit;
         Stage.Opacity = Smooth((_shift - 0.72) / 0.28);
         AnimateBackdrop(now, dt);
@@ -640,9 +660,9 @@ public partial class LyricsWindow : Window
     {
         double w = Root.ActualWidth, h = Root.ActualHeight, u = Unit;
         ClockPanel.UpdateLayout();
-        double clock = Math.Max(ClockPanel.ActualWidth, 480 * u) + 60 * u, bar = Controls.ActualWidth + 50 * u, bottom = 62 * u + ClockPanel.ActualHeight + 10 * u, side = IsStage ? 48 * u : Side.Margin.Left + Side.ActualWidth + 12;
+        double clock = Math.Max(ClockPanel.ActualWidth, 480 * u) + 60 * u, bar = Controls.ActualWidth + 50 * u, corner = 124 * u, bottom = ClockAt == ClockPlace.Large ? 62 * u + ClockPanel.ActualHeight + 10 * u : ClockAbove ? corner : 44 * u, side = IsStage ? 48 * u : Side.Margin.Left + Side.ActualWidth + 12;
         // The buttons on the left move up to make room for the songs in the corner.
-        double lift = HasOrbit ? Math.Clamp((h + Side.ActualHeight) / 2 - (h - (OrbitList.Reach + 34) * u), 0, Math.Max(0, (h - Side.ActualHeight) / 2 - 16)) : 0;
+        double lift = HasOrbit ? Math.Clamp((h + Side.ActualHeight) / 2 - (h - (OrbitList.Reach + 34) * u), 0, Math.Max(0, (h - Side.ActualHeight) / 2 - (ClockAt == ClockPlace.TopLeft ? corner : 16))) : 0;
         if (Math.Abs(Side.Margin.Bottom - lift * 2) > 0.5) Side.Margin = new Thickness(Side.Margin.Left, 0, 0, lift * 2);
         Rect[] taken = IsStage ? [new((w - clock) / 2, 0, clock, bottom)] :
         [
@@ -650,13 +670,13 @@ public partial class LyricsWindow : Window
             new(0, (h - Side.ActualHeight) / 2 - lift, side - 12, Side.ActualHeight),
             new((w - bar) / 2, h - Controls.ActualHeight - Controls.Margin.Bottom - 16 * u, bar, h),
         ];
-        double below = 40 * u;
+        double below = ClockBelow ? corner : 40 * u;
         if (HasOrbit)
         {
             // The songs take a quarter of a circle. On a wide screen the words keep to its right, on a tall one above it.
             double reach = OrbitList.Reach * u;
             taken = [.. taken, new Rect(0, h - reach, reach * 0.94, reach)];
-            if (w > h * 1.2) side = Math.Max(side, reach * 0.74); else below = reach * 0.86;
+            if (w > h * 1.2) side = Math.Max(side, reach * 0.74); else below = Math.Max(below, reach * 0.86);
         }
         _free = new Rect(side, bottom, Math.Max(100, w - side * 2), Math.Max(100, h - bottom - below));
         var (where, moved) = Region();
