@@ -50,6 +50,7 @@ static class TwoChecks
             else if (t.IsEnum) { var all = Enum.GetValues(t); p.SetValue(s, all.GetValue((Array.IndexOf(all, v) + 1) % all.Length)); }
             else if (p.Name is "Color1" or "Color2") p.SetValue(s, "#102030");
             else if (p.Name == "Font") p.SetValue(s, "Storybook");
+            else if (p.Name == "RingOwn") p.SetValue(s, "#405060");
             else if (p.Name == "Photo") p.SetValue(s, "photo.jpg");
         }
         s.Clamp();
@@ -160,6 +161,19 @@ static class TwoChecks
         await Shot("jupiter");
         s.Background = LyricsBackground.Black; s.Update();
         check("another background lets go of the planets", await Until(() => stage.Space.Scene is null), "");
+
+        // The visualizer
+        (s.Ring, s.RingX, s.RingY, s.Background, s.Space, s.SpaceView) = (true, 0.8, 0.5, LyricsBackground.Space, SpaceBody.Neptune, SpaceAngle.Horizon); s.Update();
+        await Until(() => stage.Ring.Levels.Count > 0 && stage.RingLayer.Opacity == 1);
+        panel.Preview.Press(new Point(0.8, 0.5));
+        for (int i = 1; i <= 10; i++) panel.Preview.Drag(new Point(0.8 - i * 0.005, 0.5 + i * 0.02));
+        panel.Preview.Release(new Point(0.75, 0.7));
+        await Task.Delay(100);
+        check("dragging the visualizer in the preview moves it on the monitor, not the lyrics", s.RingX is > 0.7 and < 0.8 && s.RingY is > 0.6 && s.LyricsX is null && Math.Abs((stage.Ring.Place.X + stage.Ring.Place.Width / 2) * Dpi(stage) / 2560 - s.RingX.Value) < 0.03, $"{s.RingX}, {s.RingY}");
+        await Until(() => !stage.Space.Busy);
+        await Shot("ring");
+        s.Ring = false; s.Update();
+        check("and off", await Until(() => stage.RingLayer.Visibility == Visibility.Collapsed), "");
 
         // Dragging in the preview
         Looks.Reset(s); s.Update();

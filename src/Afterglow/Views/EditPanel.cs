@@ -101,6 +101,7 @@ public sealed partial class EditPanel : UserControl
     List<Grip> Grips() =>
     [
         new("Lyrics", () => _stage()?.LyricsPlace, (x, y) => Apply(() => (_s.LyricsX, _s.LyricsY) = (x, y)), () => Apply(() => (_s.LyricsX, _s.LyricsY) = (null, null))),
+        new("Visualizer", () => _stage()?.RingPlace, (x, y) => Apply(() => (_s.RingX, _s.RingY) = (x, y)), () => Apply(() => (_s.RingX, _s.RingY) = (null, null))),
     ];
 
     /// <summary>A planet of the solar system: the camera flies there. Anywhere else, or the same planet again: back to all of them.</summary>
@@ -152,6 +153,8 @@ public sealed partial class EditPanel : UserControl
         Add(back, "Show", Choice(Backgrounds, () => _s.Background, v => _s.Background = v, 3));
         BuildSpace(back);
         Add(back, "Particles", Choice(Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
+
+        BuildRing(Part("Visualizer"));
 
         var edge = Part("Edge light");
         Add(edge, "Edge light", Toggle("Edge light", () => _s.Glow, v => _s.Glow = v));
@@ -243,24 +246,7 @@ public sealed partial class EditPanel : UserControl
         var stacks = new List<StackPanel>();
         foreach (bool first in new[] { true, false })
         {
-            var wheel = new ColorWheel { Width = 116, Height = 116 };
-            var bright = new Slider { Style = (Style)Find("GlassSlider"), Width = 124, Margin = new Thickness(0, 8, 0, 0), Minimum = 10, Maximum = 100, IsMoveToPointEnabled = true, ToolTip = "Brightness" };
-            AutomationProperties.SetName(wheel, first ? "First colour" : "Second colour");
-            AutomationProperties.SetName(bright, first ? "Brightness of the first colour" : "Brightness of the second colour");
-            string Hex() { var c = Palette.FromHsv(wheel.Hue, wheel.Strength, bright.Value / 100); return $"#{c.R:X2}{c.G:X2}{c.B:X2}"; }
-            void Pick() => Apply(() => { if (first) _s.Color1 = Hex(); else _s.Color2 = Hex(); });
-            wheel.Picked += Pick;
-            bright.ValueChanged += (_, _) => Pick();
-            _loads.Add(() =>
-            {
-                // A grey or black has no hue, so the wheel keeps its own idea of the colour unless it was changed elsewhere.
-                if (Hex() == (first ? _s.Color1 : _s.Color2)) return;
-                var c = first ? _s.CustomPair.A : _s.CustomPair.B;
-                var (h, s, v) = Palette.ToHsv(c.R, c.G, c.B);
-                wheel.Show(h, s);
-                bright.Value = v * 100;
-            });
-            var stack = new StackPanel { Children = { wheel, bright } };
+            var stack = first ? OneWheel("First colour", () => _s.Color1, v => _s.Color1 = v) : OneWheel("Second colour", () => _s.Color2, v => _s.Color2 = v);
             stacks.Add(stack);
             both.Children.Add(stack);
         }
@@ -349,6 +335,60 @@ public sealed partial class EditPanel : UserControl
         var credits = Push("Where the pictures come from", () => CreditsWindow.Open(Window.GetWindow(this)));
         credits.Margin = new Thickness(0, 6, 0, 8);
         space.Children.Add(credits);
+    }
+
+    void BuildRing(Panel part)
+    {
+        Add(part, "Visualizer", Toggle("Visualizer", () => _s.Ring, v => _s.Ring = v));
+        var more = new StackPanel();
+        part.Children.Add(more);
+        _loads.Add(() => more.Visibility = _s.Ring ? Visibility.Visible : Visibility.Collapsed);
+        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-2, 6, -2, 6) };
+        string group = Guid.NewGuid().ToString();
+        var discs = Sky.Bodies.Keys.OrderBy(b => b == SpaceBody.Moon ? 0 : 1).Select(b => (SpaceBody?)b).ToList();
+        discs.Insert(1, null);
+        foreach (var disc in discs)
+        {
+            var b = Tile(group, disc?.Name() ?? "Album cover", () => disc is { } d ? new System.Windows.Media.Imaging.BitmapImage(new Uri($"pack://application:,,,/Afterglow;component/Assets/sky/thumb-{d.ToString().ToLowerInvariant()}.jpg")) : _media.Art?.Image);
+            b.Checked += (_, _) => Apply(() => _s.RingDisc = disc);
+            _loads.Add(() => { b.IsChecked = _s.RingDisc == disc; if (disc is null && _media.Art?.Image is { } art && (b.Background as ImageBrush)?.ImageSource != art) b.Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill }; });
+            tiles.Children.Add(b);
+        }
+        more.Children.Add(tiles);
+        Add(more, "Spin slowly", Toggle("Spin slowly", () => _s.RingSpin, v => _s.RingSpin = v));
+        Add(more, "Size", Slide("Size of the visualizer", 50, 200, 5, () => _s.RingSize * 100, v => _s.RingSize = v / 100, v => $"{v:0}%"));
+        Point At() => _stage()?.RingPlace is { } r ? new Point(_s.RingX ?? r.X + r.Width / 2, _s.RingY ?? r.Y + r.Height / 2) : new Point(_s.RingX ?? 0.5, _s.RingY ?? 0.57);
+        Add(more, "Left to right", Slide("Visualizer, left to right", 5, 95, 1, () => At().X * 100, v => { double y = At().Y; (_s.RingX, _s.RingY) = (v / 100, y); }, v => $"{v:0}%"));
+        Add(more, "Top to bottom", Slide("Visualizer, top to bottom", 5, 95, 1, () => At().Y * 100, v => { double x = At().X; (_s.RingX, _s.RingY) = (x, v / 100); }, v => $"{v:0}%"));
+        Add(more, "Bars", Slide("Number of bars", 40, 240, 4, () => _s.RingBars, v => _s.RingBars = (int)v, v => $"{v:0}"));
+        Add(more, "Bar length", Slide("Length of the bars", 30, 200, 5, () => _s.RingLength * 100, v => _s.RingLength = v / 100, v => $"{v:0}%"));
+        Add(more, "Glow", Slide("Glow of the visualizer", 0, 150, 5, () => _s.RingGlow * 100, v => _s.RingGlow = v / 100, v => $"{v:0}%"));
+        Add(more, "Colour", Choice([("Album", RingColor.Album), ("White", RingColor.White), ("My colour", RingColor.MyColour)], () => _s.RingColor, v => _s.RingColor = v));
+        var wheel = OneWheel("Colour of the bars", () => _s.RingOwn, v => _s.RingOwn = v);
+        wheel.Margin = new Thickness(0, 8, 0, 8);
+        more.Children.Add(wheel);
+        _loads.Add(() => wheel.Visibility = _s.RingColor == RingColor.MyColour ? Visibility.Visible : Visibility.Collapsed);
+    }
+
+    StackPanel OneWheel(string name, Func<string> get, Action<string> set)
+    {
+        var wheel = new ColorWheel { Width = 116, Height = 116 };
+        var bright = new Slider { Style = (Style)Find("GlassSlider"), Width = 124, Margin = new Thickness(0, 8, 0, 0), Minimum = 10, Maximum = 100, IsMoveToPointEnabled = true, ToolTip = "Brightness" };
+        AutomationProperties.SetName(wheel, name);
+        AutomationProperties.SetName(bright, name + ", brightness");
+        string Hex() { var c = Palette.FromHsv(wheel.Hue, wheel.Strength, bright.Value / 100); return $"#{c.R:X2}{c.G:X2}{c.B:X2}"; }
+        wheel.Picked += () => Apply(() => set(Hex()));
+        bright.ValueChanged += (_, _) => Apply(() => set(Hex()));
+        _loads.Add(() =>
+        {
+            // A grey or black has no hue, so the wheel keeps its own idea of the colour unless it was changed elsewhere.
+            if (Hex() == get()) return;
+            var c = (Color)ColorConverter.ConvertFromString(get());
+            var (h, s, v) = Palette.ToHsv(c.R, c.G, c.B);
+            wheel.Show(h, s);
+            bright.Value = v * 100;
+        });
+        return new StackPanel { Children = { wheel, bright } };
     }
 
     static System.Windows.Media.Imaging.BitmapSource? Small(string photo)

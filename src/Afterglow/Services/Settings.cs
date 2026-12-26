@@ -11,6 +11,7 @@ namespace Afterglow.Services;
 public enum GlowMode { Still, Pulse, Chase, Split, Liquid }
 public enum LyricsStyle { Focus, Constellation, Chat, Fisheye }
 public enum ParticleLevel { Off, Light, Heavy }
+public enum RingColor { Album, White, MyColour }
 public enum LyricsBackground { Black, AlbumArt, BlurredArt, Space, Photo }
 
 public sealed class Settings
@@ -66,6 +67,18 @@ public sealed class Settings
     /// <summary>The user's own photos, copied into the app's folder, and the one that is shown.</summary>
     public List<string> Photos { get; set; } = [];
     [Look] public string? Photo { get; set; }
+    /// <summary>The round visualizer. Its disc is a planet, or the album cover when null.</summary>
+    [Look] public bool Ring { get; set; }
+    [Look] public SpaceBody? RingDisc { get; set; } = SpaceBody.Moon;
+    [Look] public double RingSize { get; set; } = 1;       // 0.5..2
+    [Look] public double? RingX { get; set; }              // shares of the screen; null is the place that fits the lyrics style
+    [Look] public double? RingY { get; set; }
+    [Look] public int RingBars { get; set; } = 120;        // 40..240, even
+    [Look] public double RingLength { get; set; } = 1;     // 0.3..2
+    [Look] public double RingGlow { get; set; } = 0.8;     // 0..1.5
+    [Look] public bool RingSpin { get; set; } = true;
+    [Look, JsonConverter(typeof(JsonStringEnumConverter))] public RingColor RingColor { get; set; }
+    [Look] public string RingOwn { get; set; } = "#8CB4FF";
     /// <summary>Specks of light over the picture behind the lyrics.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     [Look] public ParticleLevel Particles { get; set; } = ParticleLevel.Light;
@@ -142,6 +155,13 @@ public sealed class Settings
         SpaceBrightness = Math.Clamp(SpaceBrightness, 0.4, 1.6);
         SpaceBlur = Math.Clamp(SpaceBlur, 0, 1);
         Photos ??= [];
+        if (RingDisc is { } disc && !disc.IsPlanet()) RingDisc = SpaceBody.Moon;
+        RingSize = Math.Clamp(RingSize, 0.5, 2);
+        RingBars = Math.Clamp(RingBars, 40, 240) / 2 * 2;
+        RingLength = Math.Clamp(RingLength, 0.3, 2);
+        RingGlow = Math.Clamp(RingGlow, 0, 1.5);
+        (RingX, RingY) = (Place(RingX), Place(RingY));
+        if (ParseColor(RingOwn) is null) RingOwn = "#8CB4FF";
         LyricsX = Place(LyricsX);
         LyricsY = Place(LyricsY);
         Offsets ??= [];

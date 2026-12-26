@@ -98,6 +98,9 @@ public partial class LyricsWindow : Window
         _beat = pulse is null ? null : new AudioPulse.Listener(pulse);
         Specks.Children.Add(_specks);
         SpaceHost.Children.Add(_space);
+        RingLayer.Children.Add(_ring);
+        _ring.Ready += Refresh;
+        _notes = pulse?.NewSpectrum() ?? new Spectrum(new SoundTail());
         _space.Ready += Refresh;
         (_media, _settings, _colors, _openSettings) = (media, settings, colors, openSettings);
         if (Quiet) { ShowActivated = ShowInTaskbar = false; SourceInitialized += (_, _) => Native.AddExStyle(this, true); }
@@ -300,7 +303,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0))) || (_shift > 0 && _stage.Leaving));
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0) || _ringOn != (_settings.Ring && !ArtOnly ? 1 : 0))) || (_shift > 0 && _stage.Leaving));
     double Goal => _page == Page.Lyrics ? 1 : 0;
     /// <summary>In two-screen mode a paused song dims the lyrics screen; everything on it stays where it is.</summary>
     double _dim;
@@ -514,8 +517,10 @@ public partial class LyricsWindow : Window
     {
         bool specks = _shift > 0 && OnPicture && _settings.Particles != ParticleLevel.Off, pulse = _shift > 0 && InSpace && _settings.SpaceMotion == SpaceMotion.BeatPulse;
         Specks.Visibility = specks ? Visibility.Visible : Visibility.Hidden;
-        if ((specks || pulse) && _media.SteadyPlaying && !_suspended) _beat?.Start(); else _beat?.Stop();
+        bool ring = _shift > 0 && _settings.Ring && !ArtOnly;
+        if ((specks || pulse || ring) && _media.SteadyPlaying && !_suspended) _beat?.Start(); else _beat?.Stop();
         double bass = _beat?.Next(dt) ?? 0;
+        AnimateRing(ring, dt, bass);
         BackLayer.Opacity = Opens ? Smooth((_shift - 0.08) / 0.42) : Smooth((_shift - 0.1) / 0.8);
         if (_shift == 0) { OldBack.Source = null; Back.Opacity = 1; return; }
         double p = Smooth((now - _backSince) / BackFade);
@@ -543,6 +548,39 @@ public partial class LyricsWindow : Window
         size.ScaleX = size.ScaleY = 1.05 + 0.025 * Math.Sin(_drift * 0.09);
         move.X = Root.ActualWidth * 0.010 * Math.Sin(_drift * 0.061);
         move.Y = Root.ActualHeight * 0.010 * Math.Sin(_drift * 0.047 + 1);
+    }
+
+    // ---- the round visualizer ----
+
+    readonly SoundRing _ring = new();
+    readonly Spectrum _notes;
+    internal SoundRing Ring => _ring;
+    /// <summary>How far it has faded in.</summary>
+    double _ringOn;
+
+    void AnimateRing(bool on, double dt, double bass)
+    {
+        _ringOn = on ? Math.Min(1, _ringOn + dt / 0.5) : Math.Max(0, _ringOn - dt / 0.35);
+        RingLayer.Visibility = _ringOn > 0 && _shift > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (RingLayer.Visibility != Visibility.Visible) return;
+        RingLayer.Opacity = Smooth(_ringOn) * Smooth((_shift - 0.45) / 0.45);
+        var words = Region().Where;
+        words.Offset(_slide.X, _slide.Y);
+        _ring.Update(_settings, Root.ActualWidth, Root.ActualHeight, RingHome, _colors.Current, _media.Art?.Image, _notes.Next(_settings.RingBars / 2, dt), bass, dt, words);
+    }
+
+    /// <summary>Where it is until the user moves it: behind the words, or beside them when they are on one side.</summary>
+    Point RingHome => StyleSpot(_settings.Style) is { X: < 0.5 } ? new Point(0.74, 0.54) : new Point(0.5, 0.57);
+
+    /// <summary>For the preview, as shares of the screen; null while it is off.</summary>
+    internal Rect? RingPlace
+    {
+        get
+        {
+            if (!_settings.Ring || Root.ActualWidth <= 0) return null;
+            var r = SoundRing.Where(_settings, Root.ActualWidth, Root.ActualHeight, RingHome);
+            return new Rect(r.X / Root.ActualWidth, r.Y / Root.ActualHeight, r.Width / Root.ActualWidth, r.Height / Root.ActualHeight);
+        }
     }
 
     // ---- stage ----
