@@ -352,7 +352,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0) || _ringOn != (_settings.Ring && !ArtOnly ? 1 : 0) || _orbitOn != (HasOrbit ? 1 : 0) || _orbit.Turning)) || (_shift > 0 && _stage.Leaving));
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && (OldBack.Source is not null || MediaSource.Now() - _backSince < BackFade)) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0) || _ringOn != (_settings.Ring && !ArtOnly ? 1 : 0) || _orbitOn != (HasOrbit ? 1 : 0) || _orbit.Turning)) || (_shift > 0 && _stage.Leaving));
     double Goal => _page == Page.Lyrics ? 1 : 0;
     /// <summary>In two-screen mode a paused song dims the lyrics screen; everything on it stays where it is.</summary>
     double _dim;

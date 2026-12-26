@@ -13,6 +13,8 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 - A live wallpaper behind the desktop icons
 - Heavy effects rest while a full-screen game runs
 
+**1.3.2** fixes a background that stayed dark when it was changed while the song was paused.
+
 **New in 1.2**
 - Two new lyrics styles: Chat, with message bubbles and little maps, and Fisheye, a rolling wheel of curved words
 - A better Constellation, with a much larger current word

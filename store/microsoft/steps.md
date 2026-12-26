@@ -11,6 +11,29 @@ slightly different name.
 
 If you aren't an adult, ask a parent before you start. They can make the account in their own name.
 
+**If the ID check doesn't work**
+
+- Start at the address above, not in Partner Center. Microsoft says the free sign-up only works from there.
+- Do the photos on a phone, in good light, with the real ID rather than a copy or a picture of it.
+- Type your name exactly as it is on the ID.
+- If it still fails, write to Microsoft at `storesupport@service.microsoft.com`. That address is only for this new sign-up. Don't send your
+  ID by email. You can copy this:
+
+```text
+Hello,
+
+I am signing up for a free individual developer account at storedeveloper.microsoft.com, and I can't get past the identity verification.
+
+What happens: [the message you see, word for word]
+When: [date and time]
+Country: [your country]
+Type of ID: [passport / driving licence / ID card]
+
+Could you tell me which part of the check fails, and what I should do next?
+
+Thank you
+```
+
 ## 2. Reserve the name
 
 1. In Partner Center choose **Apps and games > New product > MSIX or PWA app**.
@@ -32,7 +55,7 @@ I put them into the package, because Microsoft refuses a package with other name
 | Question | Answer |
 | --- | --- |
 | Category | Music |
-| Does it access, collect or send personal information? | Yes. The title, artist, album and length of the song go to a lyrics service. |
+| Does it access, collect or send personal information? | Yes. The title, artist, album and length of the song go to a lyrics service. If someone connects Spotify, the app also reads their queue from Spotify. |
 | Privacy policy | `https://github.com/Rehaan92/afterglow/blob/main/PRIVACY.md` |
 | Website | `https://github.com/Rehaan92/afterglow` |
 | Support | `https://github.com/Rehaan92/afterglow/issues` |
@@ -51,28 +74,39 @@ Afterglow turns the song you are playing into light and lyrics.
 
 Play music in the app you already use. A soft light runs around the edges of your screen in the colours of the album, and moves with the bass. Open the full-screen view, and the lyrics appear in time with the song.
 
-FOUR LYRICS STYLES
+FIVE LYRICS STYLES
 • Focus: a few big words at a time
+• Poster: big tilted capitals
 • Fisheye: three curved words that roll past
 • Chat: lines arrive like messages
 • Constellation: words joined by stars
 
+SPACE BEHIND THE WORDS
+• The Sun, the planets, the Moon and Pluto
+• The whole solar system, or the view from beside a planet
+• A starry sky, shooting stars, the Milky Way and a nebula
+• Or your own photos and the album cover
+
 LIGHT AROUND YOUR SCREEN
 • Colours from the album cover, or your own
-• Several kinds of movement, from still to liquid
+• Several kinds of movement, from still to liquid, and flashes on strong beats
 • Clicks go straight through it, so it stays out of your way
 
 MORE
 • A cover page while the music is paused
 • Lyrics over your desktop while you work
-• More than one display, each with its own view
+• A round visualizer that follows the real sound
+• More than one display: controls on one, lyrics on the other
+• A live wallpaper behind your desktop icons
+• The songs you played, around a small moon
 • Emojis and icons beside words, six fonts, and any text size
 • Everything a right-click away in the tray, next to the clock
 
 GOOD TO KNOW
 • Afterglow does not play or contain music. It follows music apps and websites that show the current song in Windows.
 • Lyrics come from LRCLIB, a free community database. Not every song has lyrics there, and word timing is estimated from the timing of each line.
-• No account and no ads. To find lyrics, the title, artist, album and length of the song are sent to lrclib.net. Nothing else leaves your PC.
+• No account and no ads. To find lyrics, the title, artist, album and length of the song are sent to lrclib.net. Connecting Spotify, to see which songs come next, is optional and needs Spotify Premium.
+• Beat Flash makes the edge light flash. You can make it softer or switch it off.
 • Afterglow is open source.
 ```
 
@@ -80,15 +114,15 @@ What's new in this version: leave it empty for the first one.
 
 | Picture | File |
 | --- | --- |
-| Screenshots | `screen-1.png` to `screen-5.png` |
+| Screenshots | `screen-2.png` first, then the other six (`screen-1.png` and `screen-3.png` to `screen-7.png`) |
 | 1:1 app tile icon | `tile.png` |
 
-Search terms: `lyrics`, `music`, `synced lyrics`, `edge light`, `album art`, `ambient`, `now playing`
+Search terms: `lyrics`, `music`, `synced lyrics`, `edge light`, `visualizer`, `space`, `now playing`
 
 **Submission options.** Microsoft asks why the app needs the restricted capability `runFullTrust`:
 
 ```text
-Afterglow is a desktop app made with WPF and packaged as MSIX. It needs runFullTrust because it draws a click-through light over the desktop, has an icon in the notification area, registers keyboard shortcuts, and measures the level of the sound output so that the light can follow the music. Sound is not recorded, stored or sent. The app does not need administrator rights.
+Afterglow is a desktop app made with WPF and packaged as MSIX. It needs runFullTrust because it draws a click-through light over the desktop, has an icon in the notification area, registers keyboard shortcuts, can show a live wallpaper behind the desktop icons, and measures the sound output so that the light and the visualizer can follow the music. Sound is not recorded, stored or sent. The app does not need administrator rights.
 ```
 
 Notes for certification:
@@ -99,7 +133,8 @@ No account is needed. To test:
 2. Open Afterglow. The full-screen view opens with the song's cover, and the edges of the screen light up in its colours.
 3. The cover turns into the lyrics while the song plays. Ctrl+Alt+S changes the lyrics style. Esc closes the view.
 4. Afterglow stays in the notification area next to the clock. Right-click its icon for every option, or to quit.
-Lyrics come from lrclib.net and exist for most well-known songs.
+5. To see the space backgrounds: right-click the icon, then Background > Space.
+Lyrics come from lrclib.net and exist for most well-known songs. Connecting Spotify is optional and not needed for testing.
 ```
 
 ## 4. Send it in
