@@ -33,6 +33,8 @@ public partial class SettingsWindow : Window
         ShuffleBox.Click += (_, _) => Apply(() => _s.Shuffle = ShuffleBox.IsChecked == true);
         FontBox.SelectionChanged += (_, _) => Apply(() => _s.Font = FontBox.SelectedItem as string ?? "Rounded");
         TextSizeSlider.ValueChanged += (_, e) => Apply(() => _s.TextSize = Math.Round(e.NewValue) / 100);
+        WallpaperBox.Click += (_, _) => Apply(() => _s.Wallpaper = WallpaperBox.IsChecked == true);
+        WallpaperAllBox.Click += (_, _) => Apply(() => _s.WallpaperEverywhere = WallpaperAllBox.IsChecked == true);
         DesktopBox.Click += (_, _) => Apply(() => _s.Desktop = DesktopBox.IsChecked == true);
         DesktopOpacitySlider.ValueChanged += (_, e) => Apply(() => _s.DesktopOpacity = Math.Round(e.NewValue) / 100);
         DesktopSizeSlider.ValueChanged += (_, e) => Apply(() => _s.DesktopSize = Math.Round(e.NewValue) / 100);
@@ -77,6 +79,9 @@ public partial class SettingsWindow : Window
         FontBox.SelectedItem = TextFace.Find(_s.Font).Name;
         TextSizeSlider.Value = _s.TextSize * 100;
         TextSizeValue.Text = (_s.TextSize * 100).ToString("0", CultureInfo.CurrentCulture) + "%";
+        WallpaperBox.IsChecked = _s.Wallpaper;
+        WallpaperAllBox.IsChecked = _s.WallpaperEverywhere;
+        WallpaperAllBox.IsEnabled = _s.Wallpaper;
         DesktopBox.IsChecked = _s.Desktop;
         foreach (var (slider, text, value) in new[] { (DesktopOpacitySlider, DesktopOpacityValue, _s.DesktopOpacity), (DesktopSizeSlider, DesktopSizeValue, _s.DesktopSize), (DesktopAcrossSlider, DesktopAcrossValue, _s.DesktopAcross), (DesktopDownSlider, DesktopDownValue, _s.DesktopDown) })
             (slider.Value, text.Text) = (value * 100, (value * 100).ToString("0", CultureInfo.CurrentCulture) + "%");

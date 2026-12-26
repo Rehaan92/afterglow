@@ -105,6 +105,9 @@ public sealed class Settings
     public double DesktopDown { get; set; } = 0.88;
     /// <summary>Display.Key, or null for the main display.</summary>
     public string? DesktopDisplay { get; set; }
+    /// <summary>The lyrics screen as a wallpaper behind the desktop icons, on the main display or on all.</summary>
+    public bool Wallpaper { get; set; }
+    public bool WallpaperEverywhere { get; set; }
     /// <summary>Also keeps the screen on when the full-screen view is closed.</summary>
     public bool KeepAwake { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]

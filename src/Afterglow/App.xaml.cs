@@ -25,6 +25,8 @@ public partial class App : Application
     PlayerWindow? _player;
     ScreenSet _view = null!;
     DesktopLyrics? _desktop;
+    Wallpaper _wallpaper = null!;
+    ScreenWatch _watch = null!;
     SettingsWindow? _settingsWindow;
     LightPanel? _panel;
     LookHistory _history = null!;
@@ -68,7 +70,17 @@ public partial class App : Application
         _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs);
         _view.OpenChanged += OnView;
-        _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; };
+        _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; Rest(); };
+        _wallpaper = new Wallpaper(_media, _settings, _colors, _pulse, _songs);
+        _wallpaper.Failed += () =>
+        {
+            _settings.Wallpaper = false;
+            _settings.Update();
+            _tray.Notify("Windows doesn't let Afterglow draw behind the desktop icons on this PC, so the lyrics are shown full screen instead.");
+            _view.AskLyrics();
+        };
+        _watch = new ScreenWatch(() => _view.IsOpen || _wallpaper.IsOpen || _glow.Running);
+        _watch.Changed += Rest;
         _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page));
 
         _hotkeys = new Hotkeys();
@@ -95,7 +107,7 @@ public partial class App : Application
         _settings.ScreenChosen += _view.Show;
         LoadEmojis();
         var planets = new DispatcherTimer { Interval = PlanetTime };
-        planets.Tick += (_, _) => { if (_settings.SpaceShuffle == SpaceShuffle.EveryFewMinutes && _view.IsOpen && _media.SteadyPlaying && !_locked) NextPlanet(); };
+        planets.Tick += (_, _) => { if (_settings.SpaceShuffle == SpaceShuffle.EveryFewMinutes && (_view.IsOpen || _wallpaper.IsOpen) && _media.SteadyPlaying && !_locked) NextPlanet(); };
         planets.Start();
 
         SystemEvents.PowerModeChanged += OnPower;
@@ -106,6 +118,7 @@ public partial class App : Application
         if (!demo) AutoStart.Repair();
         _ = _media.StartAsync();
         ShowDesktop();
+        _wallpaper.Arrange();
         if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray") && !StoreApp.OpenedAtSignIn) ShowView();
         if (Has("--settings")) ShowSettings();
     }
@@ -177,6 +190,7 @@ public partial class App : Application
         if (lyrics is null) _made = default;
         (_lyrics, _lyricsState) = (lyrics, state);
         _view.SetLyrics(lyrics, state);
+        _wallpaper.SetLyrics(lyrics, state);
         _desktop?.SetLyrics(lyrics);
     }
 
@@ -253,6 +267,13 @@ public partial class App : Application
         _desktop.Covered = _view.Covered;
         if (_locked || _asleep) _desktop.Suspended = true;
         if (_lookupOffline) LookUp(0);
+    }
+
+    /// <summary>Nothing is drawn where nobody can see it, and a full-screen game gets the graphics card to itself.</summary>
+    void Rest()
+    {
+        _wallpaper.Hidden = [.. _watch.Hidden, .. _view.Covered];
+        _wallpaper.Calm = _view.Calm = _glow.Calm = _watch.Game;
     }
 
     void SwitchStyle()
@@ -348,6 +369,7 @@ public partial class App : Application
         _glow.Suspended = off;
         if (off) _glow.StopNow(); else _glow.Refresh();
         _view.Suspended = off;
+        _wallpaper.Suspended = off;
         if (_desktop is not null) _desktop.Suspended = off;
         KeepAwake();
     }
@@ -360,6 +382,7 @@ public partial class App : Application
             _displayDelay!.Stop();
             _glow.DisplaysChanged();
             _view.DisplaysChanged();
+            _wallpaper.Arrange();
             if (_desktop is not null) { _desktop.Place(true); _desktop.Covered = _view.Covered; }
             _settingsWindow?.ShowMonitors();
             _panel?.ShowDisplays();
@@ -377,6 +400,7 @@ public partial class App : Application
             SystemEvents.DisplaySettingsChanged -= OnDisplays;
             NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
             _settings.SaveNow();
+            _wallpaper.Close();
             _songs.History.Saved.Wait(1500);
             _hotkeys.Dispose();
             _glow.Dispose();

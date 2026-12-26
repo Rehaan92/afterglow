@@ -48,6 +48,10 @@ public sealed class GlowController : IDisposable
     public bool Suspended { get; set; }
     /// <summary>Set while the full-screen view is open: a paused song then leaves a dim, still light instead of none.</summary>
     public bool RestWhenPaused { get; set; }
+    /// <summary>Set while a full-screen game runs: the light stands still, which costs nothing.</summary>
+    public bool Calm { get => _calm; set { if (value == _calm) return; _calm = value; Refresh(); } }
+    volatile bool _calm;
+    GlowMode Mode => _calm ? GlowMode.Still : _settings.Mode;
     /// <summary>Brightens the light for a moment, when the cover wakes up.</summary>
     public void Flare() => _flareNow = true;
     public bool Running => _running;
@@ -70,13 +74,13 @@ public sealed class GlowController : IDisposable
         if (_running && _layout != Layout) Rebuild();
         if (_running)
         {
-            if (_wanted && _settings.Mode != GlowMode.Still) _pulse.Start(); else if (_wanted || _rest) _pulse.Stop();
+            if (_wanted && Mode != GlowMode.Still) _pulse.Start(); else if (_wanted || _rest) _pulse.Stop();
             _wake.Set();                 // it may be resting
             return;
         }
         if (!_wanted && !_rest) return;
         if (_strips.Count == 0 || _layout != Layout) Rebuild();
-        if (_wanted && _settings.Mode != GlowMode.Still) _pulse.Start();
+        if (_wanted && Mode != GlowMode.Still) _pulse.Start();
         _running = true;
         _wake.Set();
     }
@@ -159,7 +163,7 @@ public sealed class GlowController : IDisposable
             catch (Exception ex) { Log.Write("Glow", ex); Thread.Sleep(500); }
             Interlocked.Increment(ref _frames);
             if (_fade == 0 && !wanted) { _running = false; _ui.BeginInvoke(Stopped); }
-            else if (_fade == goal && (wanted ? _settings.Mode == GlowMode.Still && _motion == 1 && _travel == 0 && _flashing == 0 : _motion == 0) && _flare == 0 && !_flareNow && !_colors.Active)
+            else if (_fade == goal && (wanted ? Mode == GlowMode.Still && _motion == 1 && _travel == 0 && _flashing == 0 : _motion == 0) && _flare == 0 && !_flareNow && !_colors.Active)
             {
                 // Dim and still, or simply still: nothing changes, so stop drawing and only keep the strips in front.
                 while (!_wake.WaitOne(2000)) lock (_gate) foreach (var s in _strips) s.Raise();
@@ -170,7 +174,7 @@ public sealed class GlowController : IDisposable
 
     void Draw(double dt)
     {
-        var mode = _settings.Mode;
+        var mode = Mode;
         bool travels = mode is GlowMode.Chase or GlowMode.Split or GlowMode.Liquid;
         double bass = mode == GlowMode.Still ? 0.3 * _motion : _pulse.Next(dt) * _motion, fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
         // The speed follows the beat through a slower filter: it surges with the music without jerking.

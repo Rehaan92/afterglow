@@ -66,6 +66,10 @@
         <TextBlock x:Name="TwoText" TextWrapping="Wrap" Margin="0,4,0,0" />
         <CheckBox x:Name="StartupBox" Content="Start with Windows (in the tray)" Margin="0,6,0,0" />
 
+        <TextBlock Style="{StaticResource Head}" Text="Live wallpaper" />
+        <CheckBox x:Name="WallpaperBox" Content="Show the lyrics screen behind the desktop icons" ToolTip="Background, visualizer and lyrics, as you set them up in the Edit panel." />
+        <CheckBox x:Name="WallpaperAllBox" Content="On every display" Margin="0,4,0,0" />
+
         <TextBlock Style="{StaticResource Head}" Text="Desktop lyrics" />
         <CheckBox x:Name="DesktopBox" Content="Show the lyrics over the desktop (Ctrl+Alt+D)" ToolTip="Clicks go through to whatever is underneath." />
         <Grid x:Name="DesktopDisplayRow" Style="{StaticResource Row}">

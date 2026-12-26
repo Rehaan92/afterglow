@@ -30,6 +30,9 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
     public event Action? Arranged;
     internal IEnumerable<LyricsWindow> Windows => _windows.Select(w => w.Window);
 
+    /// <summary>A full-screen game is running, so everything but the words rests.</summary>
+    public bool Calm { set { _calm = value; foreach (var w in Windows) w.Calm = value; } }
+    bool _calm;
     public bool Suspended { set { _suspended = value; foreach (var w in Windows) w.Suspended = value; } }
 
     public void SetLyrics(LyricsTimeline? lyrics, LyricsState state)
@@ -126,6 +129,7 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
             w.Closed += (_, _) => { if (!_changing) { _windows.RemoveAll(x => x.Window == w); if (IsOpen) Close(); else { _borrow = false; OpenChanged?.Invoke(); Arranged?.Invoke(); } } };
             w.SetLyrics(_lyrics, _state);
             if (_suspended) w.Suspended = true;
+            w.Calm = _calm;
             w.OpenOn(display);
         }
         // Old windows go last, so that the desktop never shows in between.

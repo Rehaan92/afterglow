@@ -135,6 +135,8 @@ public sealed partial class EditPanel : UserControl
         });
         screens.Children.Add(swap);
         screens.Children.Add(problem);
+        Add(screens, "Live wallpaper", Toggle("Live wallpaper", () => _s.Wallpaper, v => _s.Wallpaper = v));
+        screens.Children.Add(Note("Shows the lyrics screen behind your desktop icons."));
 
         BuildPresets(Part("My looks"));
 

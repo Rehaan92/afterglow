@@ -69,7 +69,7 @@ public sealed class StyleMenu : ContextMenuStrip
         Items.Add(_swap);
         var desktop = Switch("Desktop lyrics", () => _s.Desktop, v => _s.Desktop = v, "The lyrics over your normal desktop");
         desktop.ShortcutKeyDisplayString = "Ctrl+Alt+D";
-        Items.AddRange([new ToolStripSeparator(), desktop, Switch("Keep screen awake", () => _s.KeepAwake, v => _s.KeepAwake = v, "While music plays"), new ToolStripSeparator()]);
+        Items.AddRange([new ToolStripSeparator(), desktop, Switch("Live wallpaper", () => _s.Wallpaper, v => _s.Wallpaper = v, "The lyrics screen behind your desktop icons"), Switch("Keep screen awake", () => _s.KeepAwake, v => _s.KeepAwake = v, "While music plays"), new ToolStripSeparator()]);
 
         ToolStripMenuItem View(string text, string key, Action action, Func<bool> on)
         {

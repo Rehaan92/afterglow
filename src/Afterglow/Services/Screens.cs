@@ -9,6 +9,8 @@ public enum ScreenRole
     Lyrics, AlbumArt, CoverPage, EdgeOnly, Off,
     /// <summary>The two halves of two-screen mode: the cover with the controls, and the lyrics without any. Never saved for a display.</summary>
     Controls, Stage,
+    /// <summary>The lyrics screen behind the desktop icons. Never saved for a display either.</summary>
+    Wallpaper,
 }
 
 /// <summary>Which display shows what. Displays are remembered by the monitor and the socket it is plugged into.</summary>

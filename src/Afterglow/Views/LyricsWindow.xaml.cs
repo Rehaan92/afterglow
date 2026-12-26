@@ -67,7 +67,7 @@ public partial class LyricsWindow : Window
                 ShowActivated = ShowInTaskbar = Focusable = false;
                 Title = "Afterglow lyrics screen";
             }
-            Topmost = value != ScreenRole.Controls;
+            Topmost = value is not (ScreenRole.Controls or ScreenRole.Wallpaper);
             ShowTwo();
             _stage.Reset();
             ShowBackdrop();
@@ -76,7 +76,8 @@ public partial class LyricsWindow : Window
     }
     bool ArtOnly => _role == ScreenRole.AlbumArt;
     /// <summary>The lyrics screen of two-screen mode.</summary>
-    internal bool IsStage => _role == ScreenRole.Stage;
+    internal bool IsStage => _role is ScreenRole.Stage or ScreenRole.Wallpaper;
+    bool IsWallpaper => _role == ScreenRole.Wallpaper;
     /// <summary>What is on screen, or on its way there.</summary>
     public Page Page => _page;
     /// <summary>How far the cover has turned into the lyrics, 0 to 1.</summary>
@@ -173,9 +174,26 @@ public partial class LyricsWindow : Window
         Place();
     }
 
+    /// <summary>Where in the desktop this window hangs, for a wallpaper.</summary>
+    internal DesktopHost.Place? Behind { get; private set; }
+
+    /// <summary>Opens as a wallpaper. False when Windows does not allow it; the window is then not shown.</summary>
+    internal bool OpenBehind(Display display, DesktopHost.Place at)
+    {
+        _display = display;
+        nint hwnd = new WindowInteropHelper(this).EnsureHandle();
+        if (!DesktopHost.Attach(hwnd, at)) return false;
+        Behind = at;
+        Place();
+        Show();
+        Place();
+        return DesktopHost.Holds(hwnd, at, display);
+    }
+
     void Place()
     {
         if (_display is not { } d || Native.Handle(this) == 0) return;
+        if (IsWallpaper) { if (Behind is { } at) DesktopHost.Move(Native.Handle(this), at, d); return; }
         if (_role == ScreenRole.Controls) Native.PlaceNormal(this, d.X, d.Y, d.Width, d.Height); else Native.PlaceTopmost(this, d.X, d.Y, d.Width, d.Height);
     }
 
@@ -198,7 +216,11 @@ public partial class LyricsWindow : Window
         if (IsStage && WindowState != WindowState.Normal) { WindowState = WindowState.Normal; Place(); }
     }
 
-    public bool Suspended { set { _suspended = value; OnState(); } }
+    public bool Suspended { set { if (value == _suspended) return; _suspended = value; OnState(); } }
+    /// <summary>Set while a full-screen game runs: the words go on, and everything that costs more rests.</summary>
+    public bool Calm { get => _calm; set { if (value == _calm) return; _calm = value; _calmFor = 0; Refresh(); } }
+    bool _calm;
+    double _calmFor;
 
     // ---- state ----
 
@@ -310,7 +332,7 @@ public partial class LyricsWindow : Window
     double Goal => _page == Page.Lyrics ? 1 : 0;
     /// <summary>In two-screen mode a paused song dims the lyrics screen; everything on it stays where it is.</summary>
     double _dim;
-    double DimGoal => IsStage && !_media.SteadyPlaying && _media.Track is not null ? 1 : 0;
+    double DimGoal => _role == ScreenRole.Stage && !_media.SteadyPlaying && _media.Track is not null ? 1 : 0;
     const double DimTime = 0.6, DimTo = 0.62;
 
     /// <summary>Per-frame drawing only happens while something moves.</summary>
@@ -447,7 +469,7 @@ public partial class LyricsWindow : Window
     /// <summary>Moves the page towards where it should be. Both values keep their place, so turning back halfway never jumps.</summary>
     void AnimateCover(double now, double dt)
     {
-        var page = _role switch { ScreenRole.CoverPage => Page.Cover, ScreenRole.AlbumArt => _media.Art is null ? Page.Cover : Page.Lyrics, ScreenRole.Controls => Page.Cover, ScreenRole.Stage => Page.Lyrics, _ => PanelOpen ? Page.Lyrics : Flow.Page };
+        var page = _role switch { ScreenRole.CoverPage => Page.Cover, ScreenRole.AlbumArt => _media.Art is null ? Page.Cover : Page.Lyrics, ScreenRole.Controls => Page.Cover, ScreenRole.Stage or ScreenRole.Wallpaper => Page.Lyrics, _ => PanelOpen ? Page.Lyrics : Flow.Page };
         if (page != _page)
         {
             _page = page;
@@ -474,7 +496,8 @@ public partial class LyricsWindow : Window
         double clock = ArtOnly ? 0 : Smooth((_shift - 0.4) / 0.35);
         ClockPanel.Opacity = CornerClock.Opacity = clock;
         _clockMove.Y = -(1 - clock) * 90 * Unit;
-        Stage.Opacity = Smooth((_shift - 0.72) / 0.28);
+        // On the desktop the words are only there while a song plays.
+        Stage.Opacity = Smooth((_shift - 0.72) / 0.28) * (IsWallpaper ? w : 1);
         AnimateBackdrop(now, dt);
         if (_shift < 1)
         {
@@ -556,9 +579,9 @@ public partial class LyricsWindow : Window
         else
         {
             _space.Opacity = Smooth(_sky);
-            if (InSpace) { var place = Region().Where; _space.Update(_settings, Root.ActualWidth, Root.ActualHeight, VisualTreeHelper.GetDpi(this).DpiScaleX, _colors.Current, dt, bass, new Rect(place.X + _slide.X, place.Y + _slide.Y, place.Width, place.Height), false); }
+            if (InSpace) { var place = Region().Where; _space.Update(_settings, Root.ActualWidth, Root.ActualHeight, VisualTreeHelper.GetDpi(this).DpiScaleX, _colors.Current, dt, bass, new Rect(place.X + _slide.X, place.Y + _slide.Y, place.Width, place.Height), _calm); }
         }
-        if (!OnPicture) return;
+        if (!OnPicture || _calm) return;
         if (specks)
         {
             Specks.Opacity = InSpace ? Math.Max(p, _sky) : OldBack.Source is null || _shift < 1 ? p : 1;
@@ -590,7 +613,15 @@ public partial class LyricsWindow : Window
         RingLayer.Opacity = Smooth(_ringOn) * Smooth((_shift - 0.45) / 0.45);
         var words = Region().Where;
         words.Offset(_slide.X, _slide.Y);
-        _ring.Update(_settings, Root.ActualWidth, Root.ActualHeight, RingHome, _colors.Current, _media.Art?.Image, _notes.Next(_settings.RingBars / 2, dt), bass, dt, words);
+        var levels = _notes.Next(_settings.RingBars / 2, dt);
+        if (_calm)
+        {
+            // The bars sink, and then the disc stands still.
+            if ((_calmFor += dt) > 1.2) return;
+            levels = [.. levels.Select(l => l * Math.Max(0, 1 - _calmFor))];
+            bass = 0;
+        }
+        _ring.Update(_settings, Root.ActualWidth, Root.ActualHeight, RingHome, _colors.Current, _media.Art?.Image, levels, bass, dt, words);
     }
 
     /// <summary>Where it is until the user moves it: behind the words, or beside them when they are on one side.</summary>
