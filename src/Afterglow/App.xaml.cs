@@ -25,8 +25,12 @@ public partial class App : Application
     PlayerWindow? _player;
     ScreenSet _view = null!;
     DesktopLyrics? _desktop;
+    Wallpaper _wallpaper = null!;
+    ScreenWatch _watch = null!;
     SettingsWindow? _settingsWindow;
     LightPanel? _panel;
+    LookHistory _history = null!;
+    SongList _songs = null!;
     string _shortcuts = "";
 
     LyricsTimeline? _lyrics;
@@ -61,9 +65,23 @@ public partial class App : Application
         _colors = new ColorFade(MediaSource.Now, ColorPair.Default);
         _lyricsService = new LyricsService();
         _glow = new GlowController(_settings, _media, _pulse, _colors);
-        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse);
+        _history = new LookHistory(_settings, MediaSource.Now);
+        // The songs that have played stay on this PC; the demo remembers nothing.
+        _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
+        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _view.OpenChanged += OnView;
-        _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; };
+        (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
+        _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; Rest(); };
+        _wallpaper = new Wallpaper(_media, _settings, _colors, _pulse, _songs);
+        _wallpaper.Failed += () =>
+        {
+            _settings.Wallpaper = false;
+            _settings.Update();
+            _tray.Notify("Windows doesn't let Afterglow draw behind the desktop icons on this PC, so the lyrics are shown full screen instead.");
+            _view.AskLyrics();
+        };
+        _watch = new ScreenWatch(() => _view.IsOpen || _wallpaper.IsOpen || _glow.Running);
+        _watch.Changed += Rest;
         _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page));
 
         _hotkeys = new Hotkeys();
@@ -74,7 +92,7 @@ public partial class App : Application
             taken.Add($"Ctrl+Alt+{key}");
             return $"Ctrl+Alt+{key} {what} (used by another app)";
         }
-        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "goes to the next lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}.";
+        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "goes to the next lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}, {Shortcut('M', SwapScreens, "swaps the two screens")}.";
         if (taken.Count > 0) _tray.Notify($"Another app already uses {string.Join(" and ", taken)}. You can still use the tray menu.");
 
         _media.SteadyChanged += OnPlaying;
@@ -89,6 +107,9 @@ public partial class App : Application
         _settings.Changed += ShowDesktop;
         _settings.ScreenChosen += _view.Show;
         LoadEmojis();
+        var planets = new DispatcherTimer { Interval = PlanetTime };
+        planets.Tick += (_, _) => { if (_settings.SpaceShuffle == SpaceShuffle.EveryFewMinutes && (_view.IsOpen || _wallpaper.IsOpen) && _media.SteadyPlaying && !_locked) NextPlanet(); };
+        planets.Start();
 
         SystemEvents.PowerModeChanged += OnPower;
         SystemEvents.SessionSwitch += OnSession;
@@ -98,7 +119,8 @@ public partial class App : Application
         if (!demo) AutoStart.Repair();
         _ = _media.StartAsync();
         ShowDesktop();
-        if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray")) ShowView();
+        _wallpaper.Arrange();
+        if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray") && !StoreApp.OpenedAtSignIn) ShowView();
         if (Has("--settings")) ShowSettings();
     }
 
@@ -124,7 +146,8 @@ public partial class App : Application
         // The same song again only means that a detail, such as the album, arrived late.
         if (t is not null && t.Key != _songKey)
         {
-            if (_settings.Shuffle && _songKey is not null) { _settings.Style = Settings.Another(_settings.Style, Random.Shared); _settings.Update(); }
+            if (_settings.Shuffle && _songKey is not null) _history.Quietly(() => _settings.Style = Settings.Another(_settings.Style, Random.Shared));
+            if (_songKey is not null && _settings.SpaceShuffle == SpaceShuffle.EverySong) NextPlanet();
             _view.Flow.NewSong();
         }
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
@@ -132,6 +155,16 @@ public partial class App : Application
         // Players report the new length a moment after the new title, and LRCLIB matches on it.
         LookUp(900);
     }
+
+    /// <summary>Another planet, or another of the user's photos.</summary>
+    void NextPlanet()
+    {
+        if (_settings.Background == LyricsBackground.Space) _history.Quietly(() => (_settings.Space, _settings.SpaceFocus) = (Sky.Another(_settings.Space, Random.Shared), null));
+        else if (_settings.Background == LyricsBackground.Photo && _settings.Photos.Where(p => p != _settings.Photo).ToList() is { Count: > 0 } others) _history.Quietly(() => _settings.Photo = others[Random.Shared.Next(others.Count)]);
+    }
+
+    /// <summary>Time between two planets when they change every few minutes.</summary>
+    static readonly TimeSpan PlanetTime = TimeSpan.FromMinutes(4);
 
     async void LoadEmojis()
     {
@@ -158,6 +191,7 @@ public partial class App : Application
         if (lyrics is null) _made = default;
         (_lyrics, _lyricsState) = (lyrics, state);
         _view.SetLyrics(lyrics, state);
+        _wallpaper.SetLyrics(lyrics, state);
         _desktop?.SetLyrics(lyrics);
     }
 
@@ -236,14 +270,35 @@ public partial class App : Application
         if (_lookupOffline) LookUp(0);
     }
 
+    /// <summary>Nothing is drawn where nobody can see it, and a full-screen game gets the graphics card to itself.</summary>
+    void Rest()
+    {
+        _wallpaper.Hidden = [.. _watch.Hidden, .. _view.Covered];
+        _wallpaper.Calm = _view.Calm = _glow.Calm = _watch.Game;
+    }
+
     void SwitchStyle()
     {
         _settings.Style = (LyricsStyle)(((int)_settings.Style + 1) % Enum.GetValues<LyricsStyle>().Length);
         _settings.Update();
     }
 
+    /// <summary>Swaps the controls and the lyrics. Without two-screen mode it starts it.</summary>
+    void SwapScreens()
+    {
+        if (Screens.Two(_settings) is null)
+        {
+            if (Screens.TwoProblem() is { } problem) { _tray.Notify(problem); return; }
+            Screens.SetTwo(_settings, true);
+            return;
+        }
+        Screens.Swap(_settings);
+        if (!_view.IsOpen) _view.Show();
+    }
+
     void ToggleLyrics()
     {
+        if (_view.IsTwo) { _view.Close(); return; }
         if (_view.Page == Page.Lyrics) { _view.Close(); return; }
         bool opened = !_view.IsOpen;
         _view.AskLyrics();
@@ -253,6 +308,7 @@ public partial class App : Application
 
     void ToggleCover()
     {
+        if (_view.IsTwo) { _view.Close(); return; }
         if (_view.Page == Page.Cover && (_view.Flow.Pinned || !_media.SteadyPlaying)) { _view.Close(); return; }
         _view.AskCover();
     }
@@ -314,6 +370,7 @@ public partial class App : Application
         _glow.Suspended = off;
         if (off) _glow.StopNow(); else _glow.Refresh();
         _view.Suspended = off;
+        _wallpaper.Suspended = off;
         if (_desktop is not null) _desktop.Suspended = off;
         KeepAwake();
     }
@@ -326,6 +383,7 @@ public partial class App : Application
             _displayDelay!.Stop();
             _glow.DisplaysChanged();
             _view.DisplaysChanged();
+            _wallpaper.Arrange();
             if (_desktop is not null) { _desktop.Place(true); _desktop.Covered = _view.Covered; }
             _settingsWindow?.ShowMonitors();
             _panel?.ShowDisplays();
@@ -343,6 +401,8 @@ public partial class App : Application
             SystemEvents.DisplaySettingsChanged -= OnDisplays;
             NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
             _settings.SaveNow();
+            _wallpaper.Close();
+            _songs.History.Saved.Wait(1500);
             _hotkeys.Dispose();
             _glow.Dispose();
             _pulse.Dispose();

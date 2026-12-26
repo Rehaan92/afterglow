@@ -65,12 +65,12 @@ static class Styles
         return (double)bright / all;
     }
 
-    public static async Task FontsAsync(Action<string, bool, string> check, string? dir)
+    public static async Task FontsAsync(Action<string, bool, string> check, string? dir, string only = "")
     {
         var rig = await Open(new Settings { Icons = IconStyle.Mixed }, 1920, 1200, 1.5, 3);
         var songs = new[] { (Songs[1].Lrc, new[] { 2.1, 5.3, 9.7 }), (Songs[2].Lrc, new[] { 1.8, 3.4, 5.5, 10.2 }) };
         var screen = new Rect(-2, -2, rig.Root.ActualWidth + 4, rig.Root.ActualHeight + 4);
-        foreach (var style in Enum.GetValues<LyricsStyle>())
+        foreach (var style in Enum.GetValues<LyricsStyle>().Where(x => only == "" || only.Split(',').Contains(x.ToString())))
         {
             int bad = 0, places = 0;
             foreach (var face in TextFace.All)
@@ -103,6 +103,82 @@ static class Styles
             check($"six fonts, small and large, {style}: everything stays on the screen", bad == 0 && places > 60, $"{places} places, {bad} bad");
         }
         rig.Window.Close();
+    }
+
+    public static async Task PosterAsync(Action<string, bool, string> check, string? dir)
+    {
+        // The plan
+        var plan = new PosterPlan(LyricsTimeline.FromLrc("[00:01.00]I will carry you home, my love\n[00:04.00]Stay\n[00:06.00]and it is my heart\n[00:09.00]one two three four five six seven eight nine ten eleven twelve\n[00:20.00]")!);
+        var first = plan[0].Pieces;
+        check("poster: important words large, small words small, in 2 or 3 rows", first.First(p => p.Text == "I").Weight < 0.6 && first.First(p => p.Text == "MY").Weight < 0.6 && first.First(p => p.Text == "CARRY").Weight >= 1 && first.Max(p => p.Row) is 1 or 2 && first.All(p => p.Text == p.Text.ToUpperInvariant() && !p.Text.Contains(',')), string.Join(" ", first.Select(p => $"{p.Text}/{p.Weight}/{p.Row}")));
+        check("a long line becomes two blocks, one word stays one row", plan.Count == 5 && plan[1].Pieces.Count == 1 && plan[3].Pieces.Count is 5 or 6 or 7, $"{plan.Count}");
+        check("the block goes when the next line starts", plan[0].End == plan[1].Start && plan.Find(plan[1].Start) == 1 && plan.Find(plan[1].End - 0.01) == 1, "");
+
+        int places = 0, bad = 0, over = 0, late = 0; bool left = true, steady = true;
+        foreach (var (w, h, scale) in Screens)
+        {
+            var rig = await Open(new Settings { Style = LyricsStyle.Poster, Icons = IconStyle.Mixed }, w, h, scale, 2);
+            var screen = new Rect(-2, -2, rig.Root.ActualWidth + 4, rig.Root.ActualHeight + 4);
+            var clock = rig.Area("ClockPanel");
+            foreach (double size in new[] { 0.6, 1, 1.4 })
+                foreach (var (name, lrc) in Songs)
+                {
+                    rig.Settings.TextSize = size; rig.Settings.Update();
+                    await rig.Song(lrc);
+                    double end = name == "demo" ? 24 : 12;
+                    for (double t = 0.9; t < end; t += 0.37)
+                    {
+                        rig.At(t);
+                        if (rig.Window.Scene is not PosterScene scene) continue;
+                        var shown = scene.Shown.Where(x => x.Opacity > 0).ToList();
+                        foreach (var x in shown)
+                        {
+                            places++;
+                            if (!screen.Contains(x.Where) || x.Where.IntersectsWith(clock)) { if (bad++ < 3) Console.WriteLine($"       {w}x{h} {name} x{size} at {t:0.0}: {x.Where}"); }
+                        }
+                        var inks = scene.Inks.ToList();
+                        for (int a = 0; a < inks.Count; a++) for (int b = a + 1; b < inks.Count; b++) { var i = Rect.Intersect(inks[a], inks[b]); if (!i.IsEmpty && i.Width * i.Height > 0.03 * Math.Min(inks[a].Width * inks[a].Height, inks[b].Width * inks[b].Height)) { if (over++ < 3) Console.WriteLine($"       {name} at {t:0.0}: {inks[a]} and {inks[b]}"); } }
+                        if (w > h && shown.Count > 0) left &= shown.Average(x => x.Where.X + x.Where.Width / 2) < rig.Root.ActualWidth * 0.5;
+                    }
+                    await Task.Delay(1);
+                }
+            rig.Settings.TextSize = 1; rig.Settings.Update();
+            await rig.Song(DemoMedia.Lyrics);
+            var demo = new PosterPlan(await Views.Words(DemoMedia.Lyrics, IconStyle.Mixed));
+            for (int b = 0; b < 4; b++)
+                for (int i = 0; i < demo[b].Pieces.Count; i++)
+                {
+                    double next = i + 1 < demo[b].Pieces.Count ? demo[b].Pieces[i + 1].Start : demo[b].End;
+                    rig.At((demo[b].Pieces[i].Start + next) / 2 - LyricsStage.Lead);
+                    if (rig.Window.Scene!.Shown.Count(x => x.Opacity > 0) != i + 1) late++;
+                }
+            if (dir is not null)
+            {
+                int n = 0;
+                foreach (double t in new[] { 8.32, 11.0, 18.4, 21.5 }) { rig.At(t); await rig.Shot(dir, $"poster-{w}-{n++}"); }
+            }
+            if (w == 1920)
+            {
+                // The glitch: the same picture for the same moment, another one a moment later, and then it stops
+                rig.Window.Redraw(true); var c = Color.FromRgb(180, 170, 255);
+                var word = new PosterWord("GLITCH", 200, TextFace.All[1], null, 5) { Strong = true };
+                byte[] Look(double age, string? file = null)
+                {
+                    word.Show(age, c, true); word.PutAt(100, 260); word.Measure(new Size(900, 400)); word.Arrange(new Rect(80, 40, word.Width, word.Height));
+                    var b = new RenderTargetBitmap(900, 380, 96, 96, PixelFormats.Pbgra32); b.Render(word);
+                    if (file is not null && dir is not null) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(dir, file)); e.Save(f); }
+                    var px = new byte[900 * 380 * 4]; b.CopyPixels(px, 3600, 0); return px;
+                }
+                byte[] a1 = Look(0.02, "glitch-0.png"), b1 = Look(0.09, "glitch-1.png"), c1 = Look(0.16, "glitch-2.png"), a2 = Look(0.02), d1 = Look(0.3, "glitch-3.png"), d2 = Look(2);
+                steady = a1.SequenceEqual(a2) && !a1.SequenceEqual(b1) && !b1.SequenceEqual(c1) && !c1.SequenceEqual(d1) && d1.SequenceEqual(d2);
+            }
+            rig.Window.Close();
+        }
+        check("poster: four screens, five songs, three sizes: inside the screen and clear of the clock", bad == 0 && places > 3000, $"{places} places, {bad} bad");
+        check("no two words lie on each other", over == 0, $"{over}");
+        check("it is on the left of a wide screen", left, "");
+        check("the words come one by one", late == 0, "");
+        check("the glitch is quick, and the same whenever the same moment is shown", steady, "");
     }
 
     public static readonly (int W, int H, double Scale)[] Screens = [(1920, 1200, 1.5), (1366, 768, 1.0), (1080, 1920, 1.0), (3440, 1440, 1.0)];

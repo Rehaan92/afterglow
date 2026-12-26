@@ -32,6 +32,9 @@ public partial class LightPanel : Window
         Segments(CountRow, i => _s.TwoColors = i == 1);
         Segments(StyleRow, i => _s.Style = (LyricsStyle)i);
         Segments(BackRow, i => _s.Background = (LyricsBackground)i);
+        ((RadioButton)BackRow.Children[(int)LyricsBackground.Space]).Click += (_, _) => SpacePicker.Open(_s, null);
+        FlashBox.Click += (_, _) => Apply(() => _s.FlashOn = FlashBox.IsChecked == true);
+        FlashSlider.ValueChanged += (_, e) => Apply(() => _s.FlashStrength = Math.Round(e.NewValue / 100, 2));
         ThicknessSlider.ValueChanged += (_, e) => Apply(() => _s.Thickness = Math.Round(e.NewValue, 1));
         SpreadSlider.ValueChanged += (_, e) => Apply(() => _s.Spread = Math.Round(e.NewValue));
         BalanceSlider.ValueChanged += (_, e) => Apply(() => _s.Balance = Math.Round(e.NewValue / 100, 2));
@@ -58,7 +61,11 @@ public partial class LightPanel : Window
         }
     }
 
-    static void Check(Panel row, int index) => ((RadioButton)row.Children[index]).IsChecked = true;
+    /// <summary>In two-screen mode a display shows something that is not in its list; then none is marked.</summary>
+    static void Check(Panel row, int index)
+    {
+        for (int i = 0; i < row.Children.Count; i++) ((RadioButton)row.Children[i]).IsChecked = i == index;
+    }
     static string Hex(ColorWheel w, Slider bright) { var c = Palette.FromHsv(w.Hue, w.Strength, bright.Value / 100); return $"#{c.R:X2}{c.G:X2}{c.B:X2}"; }
     void PickFirst() => _s.Color1 = Hex(Wheel1, Bright1);
     void PickSecond() => _s.Color2 = Hex(Wheel2, Bright2);
@@ -80,6 +87,9 @@ public partial class LightPanel : Window
         Check(CountRow, _s.TwoColors ? 1 : 0);
         Check(StyleRow, (int)_s.Style);
         Check(BackRow, (int)_s.Background);
+        FlashRow.Visibility = _s.Mode == GlowMode.Flash ? Visibility.Visible : Visibility.Collapsed;
+        FlashBox.IsChecked = FlashSlider.IsEnabled = _s.FlashOn;
+        FlashSlider.Value = _s.FlashStrength * 100;
         ThicknessSlider.Value = _s.Thickness;
         SpreadSlider.Value = _s.Spread;
         BalanceSlider.Value = _s.Balance * 100;

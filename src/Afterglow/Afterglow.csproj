@@ -10,7 +10,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>Afterglow</RootNamespace>
     <AssemblyName>Afterglow</AssemblyName>
-    <Version>1.2.0</Version>
+    <Version>1.3.1</Version>
     <Product>Afterglow</Product>
     <Description>Ambient music display</Description>
     <ApplicationIcon>Assets\afterglow.ico</ApplicationIcon>
@@ -45,6 +45,7 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Resource Include="Assets\afterglow.ico" />
+    <Resource Include="Assets\sky\*.jpg;Assets\sky\*.png;Assets\sky\*.ps;Assets\sky\CREDITS.txt" />
     <InternalsVisibleTo Include="Afterglow.Checks" />
     <!-- Precompiling this 25 MB library takes minutes and gigabytes too, for a small gain at startup. -->
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />

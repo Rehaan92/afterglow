@@ -34,6 +34,9 @@ public sealed class GlowController : IDisposable
     (string, int) _layout;
     int _frames;
     GlowMode _travelMode = GlowMode.Liquid;
+    readonly BeatFlash _beats = new();
+    /// <summary>How much of the light belongs to Beat Flash, so that switching to and from it is not a flash itself.</summary>
+    double _flashing;
 
     public GlowController(Settings settings, MediaSource media, AudioPulse pulse, ColorFade colors)
     {
@@ -45,6 +48,10 @@ public sealed class GlowController : IDisposable
     public bool Suspended { get; set; }
     /// <summary>Set while the full-screen view is open: a paused song then leaves a dim, still light instead of none.</summary>
     public bool RestWhenPaused { get; set; }
+    /// <summary>Set while a full-screen game runs: the light stands still, which costs nothing.</summary>
+    public bool Calm { get => _calm; set { if (value == _calm) return; _calm = value; Refresh(); } }
+    volatile bool _calm;
+    GlowMode Mode => _calm ? GlowMode.Still : _settings.Mode;
     /// <summary>Brightens the light for a moment, when the cover wakes up.</summary>
     public void Flare() => _flareNow = true;
     public bool Running => _running;
@@ -54,9 +61,21 @@ public sealed class GlowController : IDisposable
     double Wanted => _settings.Spread * 1.3 + _settings.Thickness * 3;
     /// <summary>The strips grow in steps, so that dragging a slider does not replace the windows all the time.</summary>
     int Room => (int)Math.Ceiling(Wanted / 24) * 24;
-    (string, int) Layout => (string.Join("|", Lit.Select(d => d.Key)), Room);
+    (string, int) Layout => (string.Join("|", Lit.Select(d => d.Key + (Inside(d) is null ? "" : "*"))), Room);
     /// <summary>Every display has the light, unless it is switched off.</summary>
     IEnumerable<Display> Lit => Screens.Roles(_settings).Where(r => r.Role != ScreenRole.Off).Select(r => r.Display);
+
+    /// <summary>The full-screen views that cover a display now, and which one.</summary>
+    readonly Dictionary<GlowLayer, string> _views = [];
+    GlowLayer? Inside(Display d) => _views.FirstOrDefault(v => v.Value == d.Key).Key;
+
+    /// <summary>A view covers this display now, so the light there becomes a part of its picture; null when it no longer does.</summary>
+    internal void Cover(GlowLayer view, string? display)
+    {
+        if (_views.GetValueOrDefault(view) == display) return;
+        if (display is null) _views.Remove(view); else _views[view] = display;
+        if (_running) Rebuild(); else view.Set([]);
+    }
 
     /// <summary>Call after anything that may affect the light.</summary>
     public void Refresh()
@@ -67,13 +86,13 @@ public sealed class GlowController : IDisposable
         if (_running && _layout != Layout) Rebuild();
         if (_running)
         {
-            if (_wanted && _settings.Mode != GlowMode.Still) _pulse.Start(); else if (_wanted || _rest) _pulse.Stop();
+            if (_wanted && Mode != GlowMode.Still) _pulse.Start(); else if (_wanted || _rest) _pulse.Stop();
             _wake.Set();                 // it may be resting
             return;
         }
         if (!_wanted && !_rest) return;
         if (_strips.Count == 0 || _layout != Layout) Rebuild();
-        if (_wanted && _settings.Mode != GlowMode.Still) _pulse.Start();
+        if (_wanted && Mode != GlowMode.Still) _pulse.Start();
         _running = true;
         _wake.Set();
     }
@@ -90,13 +109,21 @@ public sealed class GlowController : IDisposable
         var old = _strips;
         _layout = Layout;
         var strips = new List<GlowStrip>();
-        foreach (var d in Lit)
+        var lit = new HashSet<GlowLayer>();
+        foreach (var display in Lit)
         {
+            var view = Inside(display);
+            // Such soft light needs only every second pixel. The graphics card fills in the rest, which it does not do for windows.
+            var d = view is null ? display : display with { Width = (display.Width + 1) / 2, Height = (display.Height + 1) / 2, Scale = display.Scale / 2 };
             int depth = Math.Min(Reach(d), Math.Min(d.Width, d.Height) / 2);
-            strips.Add(new GlowStrip(d, 0, 0, d.Width, depth));
-            strips.Add(new GlowStrip(d, 0, d.Height - depth, d.Width, depth));
-            strips.Add(new GlowStrip(d, 0, depth, depth, d.Height - 2 * depth));
-            strips.Add(new GlowStrip(d, d.Width - depth, depth, depth, d.Height - 2 * depth));
+            GlowStrip[] four =
+            [
+                new(d, 0, 0, d.Width, depth, view), new(d, 0, d.Height - depth, d.Width, depth, view),
+                new(d, 0, depth, depth, d.Height - 2 * depth, view), new(d, d.Width - depth, depth, depth, d.Height - 2 * depth, view),
+            ];
+            view?.Set(four);
+            if (view is not null) lit.Add(view);
+            strips.AddRange(four);
         }
         lock (_gate)
         {
@@ -105,6 +132,17 @@ public sealed class GlowController : IDisposable
             if (_running) Draw(0); else foreach (var s in strips) s.Present();
             foreach (var s in strips) s.Show(true);
         }
+        foreach (var v in _shown) if (!lit.Contains(v)) v.Set([]);
+        _shown = lit;
+        // A view shows its light a frame or two later than a window does, so the windows it replaces wait for it.
+        if (lit.Count > 0 && old.Any(s => s.HasWindow)) After(old); else foreach (var s in old) s.Dispose();
+    }
+
+    HashSet<GlowLayer> _shown = [];
+
+    static async void After(List<GlowStrip> old)
+    {
+        await Task.Delay(50);
         foreach (var s in old) s.Dispose();
     }
 
@@ -114,6 +152,8 @@ public sealed class GlowController : IDisposable
     {
         List<GlowStrip> old;
         lock (_gate) { old = _strips; _strips = []; }
+        foreach (var v in _shown) v.Set([]);
+        _shown = [];
         foreach (var s in old) s.Dispose();
     }
 
@@ -156,7 +196,7 @@ public sealed class GlowController : IDisposable
             catch (Exception ex) { Log.Write("Glow", ex); Thread.Sleep(500); }
             Interlocked.Increment(ref _frames);
             if (_fade == 0 && !wanted) { _running = false; _ui.BeginInvoke(Stopped); }
-            else if (_fade == goal && (wanted ? _settings.Mode == GlowMode.Still && _motion == 1 && _travel == 0 : _motion == 0) && _flare == 0 && !_flareNow && !_colors.Active)
+            else if (_fade == goal && (wanted ? Mode == GlowMode.Still && _motion == 1 && _travel == 0 && _flashing == 0 : _motion == 0) && _flare == 0 && !_flareNow && !_colors.Active)
             {
                 // Dim and still, or simply still: nothing changes, so stop drawing and only keep the strips in front.
                 while (!_wake.WaitOne(2000)) lock (_gate) foreach (var s in _strips) s.Raise();
@@ -167,17 +207,24 @@ public sealed class GlowController : IDisposable
 
     void Draw(double dt)
     {
-        var mode = _settings.Mode;
+        var mode = Mode;
         bool travels = mode is GlowMode.Chase or GlowMode.Split or GlowMode.Liquid;
         double bass = mode == GlowMode.Still ? 0.3 * _motion : _pulse.Next(dt) * _motion, fade = _fade * _fade * (3 - 2 * _fade), power = _settings.Intensity;
         // The speed follows the beat through a slower filter: it surges with the music without jerking.
         _drive += (bass - _drive) * (1 - Math.Exp(-dt / 0.18));
-        double lap = mode switch { GlowMode.Chase => (0.55 + 2.2 * _drive) / ChaseSeconds, GlowMode.Split => (0.55 + 2.2 * _drive) / SplitSeconds, GlowMode.Liquid => (0.65 + 1.5 * _drive) / LiquidSeconds, GlowMode.Pulse => 1 / LapSeconds, _ => 0 };
+        double lap = mode switch { GlowMode.Chase => (0.55 + 2.2 * _drive) / ChaseSeconds, GlowMode.Split => (0.55 + 2.2 * _drive) / SplitSeconds, GlowMode.Liquid => (0.65 + 1.5 * _drive) / LiquidSeconds, GlowMode.Pulse or GlowMode.Flash => 1 / LapSeconds, _ => 0 };
         _lap = (_lap + dt * _motion * lap) % 1;
         _travel = Math.Clamp(_travel + (travels && _wanted ? dt : -dt) / 0.8, 0, 1);
         _wave = (_wave + dt * _motion * (0.16 + 0.34 * _drive)) % 1000;
         _flare *= Math.Exp(-dt / 0.9);
         if (_flare < 0.005) _flare = 0;
+        // Between beats the border is dim and even; a strong beat lifts all of it at once.
+        _flashing = Math.Clamp(_flashing + (mode == GlowMode.Flash ? dt : -dt) / 0.6, 0, 1);
+        double beat = mode == GlowMode.Flash ? _beats.Next(bass, dt) * (_settings.FlashOn ? _settings.FlashStrength : 0) * _motion : 0;
+        if (mode == GlowMode.Flash) bass = 0;
+        double line = 0.72 + 0.4 * bass, halo = 0.34 + 0.5 * bass;
+        line += (0.34 + 0.75 * beat - line) * _flashing;
+        halo += (0.20 + 0.85 * beat - halo) * _flashing;
         var colors = _colors.Current;
         if (!_settings.TwoColors) colors = new ColorPair(colors.A, colors.A);
         if (travels) _travelMode = mode;         // so that leaving Chase fades from Chase
@@ -189,10 +236,10 @@ public sealed class GlowController : IDisposable
         {
             double scale = s.Display.Scale;
             var look = new GlowLook(colors, _lap,
-                Thickness: _settings.Thickness * scale * thick * (0.75 + (liquid ? 0.35 : 0.9) * bass + 0.5 * _flare),
-                HaloLength: _settings.Spread * scale * wide * (0.24 + (liquid ? 0.08 : 0.20) * bass + 0.08 * _flare),
-                Line: Math.Min(1, fade * power * (0.72 + 0.4 * bass + 0.4 * _flare)),
-                Halo: fade * power * (0.34 + 0.5 * bass + 0.4 * _flare),
+                Thickness: _settings.Thickness * scale * thick * (0.75 + (liquid ? 0.35 : 0.9) * bass + 0.7 * beat + 0.5 * _flare),
+                HaloLength: _settings.Spread * scale * wide * (0.24 + (liquid ? 0.08 : 0.20) * bass + (liquid ? 0.12 : 0.24) * beat + 0.08 * _flare),
+                Line: Math.Min(1, fade * power * (line + 0.4 * _flare)),
+                Halo: fade * power * (halo + 0.4 * _flare),
                 Mode: _travelMode, Balance: _settings.Balance, Travel: _travel, Wave: _wave, Bass: Math.Min(1, bass + 0.5 * _flare));
             if (!ready) { ready = true; _painter.Prepare(look); }
             _painter.Paint(s, look, Math.Min(Wanted * scale, Math.Min(s.Width, s.Height)));

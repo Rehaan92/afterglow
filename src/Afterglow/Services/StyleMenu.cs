@@ -19,7 +19,7 @@ public sealed class StyleMenu : ContextMenuStrip
     readonly Settings _s;
     readonly MenuActions _do;
     readonly List<Action> _ticks = [];
-    readonly ToolStripMenuItem _displays;
+    readonly ToolStripMenuItem _displays, _swap;
     readonly TrackBar _size;
     readonly Label _sizeText;
     bool _loading;
@@ -41,9 +41,11 @@ public sealed class StyleMenu : ContextMenuStrip
         style.DropDownItems.Add(Switch("Shuffle style", () => _s.Shuffle, v => _s.Shuffle = v, "A different style for each song"));
         style.ShortcutKeyDisplayString = "Ctrl+Alt+S";
         Items.Add(style);
-        var background = Group("Background", [("Black", LyricsBackground.Black), ("Album art", LyricsBackground.AlbumArt), ("Blurred art", LyricsBackground.BlurredArt)], () => _s.Background, v => _s.Background = v);
+        var background = Group("Background", [("Black", LyricsBackground.Black), ("Album art", LyricsBackground.AlbumArt), ("Blurred art", LyricsBackground.BlurredArt), ("Space", LyricsBackground.Space), ("My photo", LyricsBackground.Photo)], () => _s.Background, v => _s.Background = v);
+        background.DropDownItems.OfType<ToolStripMenuItem>().First(i => i.Text == "Space").Click += (_, _) => { Close(ToolStripDropDownCloseReason.CloseCalled); SpacePicker.Open(_s, null); };
         background.DropDownItems.Add(new ToolStripSeparator());
         background.DropDownItems.Add(Group("Particles", Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
+        background.DropDownItems.Add(Group("Space picture", Enum.GetValues<SpaceBody>().Select(v => (v.Name(), v)), () => _s.Space, v => (_s.Background, _s.Space, _s.SpaceFocus) = (LyricsBackground.Space, v, null)));
         Items.Add(background);
         Items.Add(Group("Icon style", [("Colour emoji", IconStyle.Emoji), ("Matching icons", IconStyle.Matching), ("Mixed", IconStyle.Mixed)], () => _s.Icons, v => _s.Icons = v));
         var fonts = Group("Font", TextFace.All.Select(f => (f.Name, f.Name)), () => TextFace.Find(_s.Font).Name, v => _s.Font = v);
@@ -62,9 +64,13 @@ public sealed class StyleMenu : ContextMenuStrip
         _displays = new ToolStripMenuItem("Displays") { ForeColor = Text_ };
         Stay(_displays);
         Items.Add(_displays);
+        Items.Add(Switch("Two screens", () => _s.TwoScreens, v => { _s.TwoScreens = v; Screens.SetTwo(_s, v); }, "The controls on one screen, the lyrics on the other"));
+        _swap = Item("Swap screens", () => { Screens.Swap(_s); Load(); });
+        _swap.ShortcutKeyDisplayString = "Ctrl+Alt+M";
+        Items.Add(_swap);
         var desktop = Switch("Desktop lyrics", () => _s.Desktop, v => _s.Desktop = v, "The lyrics over your normal desktop");
         desktop.ShortcutKeyDisplayString = "Ctrl+Alt+D";
-        Items.AddRange([new ToolStripSeparator(), desktop, Switch("Keep screen awake", () => _s.KeepAwake, v => _s.KeepAwake = v, "While music plays"), new ToolStripSeparator()]);
+        Items.AddRange([new ToolStripSeparator(), desktop, Switch("Live wallpaper", () => _s.Wallpaper, v => _s.Wallpaper = v, "The lyrics screen behind your desktop icons"), Switch("Keep screen awake", () => _s.KeepAwake, v => _s.KeepAwake = v, "While music plays"), new ToolStripSeparator()]);
 
         ToolStripMenuItem View(string text, string key, Action action, Func<bool> on)
         {
@@ -138,6 +144,7 @@ public sealed class StyleMenu : ContextMenuStrip
         _size.Value = (int)Math.Clamp(Math.Round(_s.TextSize * 100), 60, 140);
         _sizeText.Text = "  Text size  " + (_s.TextSize * 100).ToString("0", CultureInfo.CurrentCulture) + "%";
         var roles = Screens.Roles(_s);
+        _swap.Enabled = Screens.Two(_s) is not null;
         string now = string.Join("|", roles.Select(r => r.Display));
         if (now != (string?)_displays.Tag)
         {

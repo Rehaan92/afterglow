@@ -152,6 +152,78 @@
         </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- A picture to choose, with its name under it. -->
+    <Style x:Key="Tile" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="#C8FFFFFF" />
+        <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+        <Setter Property="FontSize" Value="11" />
+        <!-- The height of the picture -->
+        <Setter Property="MinHeight" Value="46" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="2" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+            <StackPanel>
+                <Border x:Name="Frame" CornerRadius="9" BorderThickness="2" BorderBrush="Transparent" Padding="2">
+                    <Border Height="{TemplateBinding MinHeight}" CornerRadius="6" Background="{TemplateBinding Background}" />
+                </Border>
+                <ContentPresenter x:Name="Name" HorizontalAlignment="Center" Margin="0,1,0,2" TextElement.Foreground="{TemplateBinding Foreground}" />
+            </StackPanel>
+            <ControlTemplate.Triggers>
+                <Trigger Property="Content" Value=""><Setter TargetName="Name" Property="Visibility" Value="Collapsed" /></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#66FFFFFF" /></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="White" /><Setter Property="Foreground" Value="White" /></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- A thin bar that only marks where you are. -->
+    <Style x:Key="ThinBar" TargetType="ScrollBar">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" /></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" /></Track.IncreaseRepeatButton>
+                <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Margin="3,0" CornerRadius="2" Background="#55FFFFFF" /></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+            </Track>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="GlassBox" TargetType="TextBox">
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="CaretBrush" Value="White" />
+        <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+            <Border x:Name="Back" CornerRadius="8" Background="#17FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1">
+                <ScrollViewer x:Name="PART_ContentHost" Margin="8,0" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="#D0FFFFFF" /></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- The name of a part of the Edit panel; it opens and closes that part. -->
+    <Style x:Key="PartHead" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+            <Grid Background="Transparent">
+                <ContentPresenter VerticalAlignment="Center" />
+                <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="#99FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" />
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#xE70E;" /></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Arrow" Property="Foreground" Value="White" /></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <Style x:Key="Switch" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="VerticalAlignment" Value="Center" />

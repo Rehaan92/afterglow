@@ -32,6 +32,13 @@ sealed unsafe class GlowStrip : Forms.NativeWindow, IDisposable
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
 
     readonly nint _dc, _bitmap, _old;
+    /// <summary>The view that shows this strip as a part of its picture. Then it has no window of its own.</summary>
+    readonly GlowLayer? _inside;
+    readonly object _copying = new();
+    byte* _done;
+    int _version;
+    long Bytes => (long)Width * Height * 4;
+    public bool HasWindow => _inside is null;
 
     public Display Display { get; }
     /// <summary>Position on the monitor, in physical pixels.</summary>
@@ -47,10 +54,11 @@ sealed unsafe class GlowStrip : Forms.NativeWindow, IDisposable
     /// <summary>See GlowPainter.Perimeter.</summary>
     public float[] Perimeter { get; }
 
-    public GlowStrip(Display display, int x, int y, int width, int height)
+    public GlowStrip(Display display, int x, int y, int width, int height, GlowLayer? inside = null)
     {
-        (Display, X, Y, Width, Height) = (display, x, y, width, height);
-        CreateHandle(new Forms.CreateParams
+        (Display, X, Y, Width, Height, _inside) = (display, x, y, width, height, inside);
+        if (inside is not null) _done = (byte*)NativeMemory.AllocZeroed((nuint)Bytes);
+        else CreateHandle(new Forms.CreateParams
         {
             Caption = "Afterglow light",
             Style = WS_POPUP,
@@ -70,15 +78,34 @@ sealed unsafe class GlowStrip : Forms.NativeWindow, IDisposable
     /// <summary>Hands the finished pixels to Windows.</summary>
     public void Present()
     {
+        if (_inside is not null)
+        {
+            // A copy, so that the UI thread never waits for a strip that is being painted.
+            lock (_copying) { Buffer.MemoryCopy(Pixels, _done, Bytes, Bytes); _version++; }
+            _inside.Arrived();
+            return;
+        }
         POINT size = new() { X = Width, Y = Height }, from = default, at = new() { X = Display.X + X, Y = Display.Y + Y };
         var blend = new BLEND { Alpha = 255, Format = 1 };
         UpdateLayeredWindow(Handle, 0, &at, &size, _dc, &from, 0, &blend, 2);
     }
 
-    public void Show(bool on) => ShowWindow(Handle, on ? 8 : 0);       // 8 = show without activating
+    /// <summary>Copies the finished pixels, if there are new ones. On the UI thread.</summary>
+    public bool Take(System.Windows.Media.Imaging.WriteableBitmap to, ref int seen)
+    {
+        lock (_copying)
+        {
+            if (_done is null || seen == _version) return false;
+            seen = _version;
+            to.WritePixels(new System.Windows.Int32Rect(0, 0, Width, Height), (nint)_done, (int)Bytes, Width * 4);
+            return true;
+        }
+    }
+
+    public void Show(bool on) { if (HasWindow) ShowWindow(Handle, on ? 8 : 0); }       // 8 = show without activating
 
     /// <summary>Back above other always-on-top windows, such as the taskbar.</summary>
-    public void Raise() => SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200 | 0x4000);
+    public void Raise() { if (HasWindow) SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200 | 0x4000); }
 
     protected override void WndProc(ref Forms.Message m)
     {
@@ -93,7 +120,8 @@ sealed unsafe class GlowStrip : Forms.NativeWindow, IDisposable
 
     public void Dispose()
     {
-        DestroyHandle();
+        if (HasWindow) DestroyHandle();
+        lock (_copying) { NativeMemory.Free(_done); _done = null; }
         SelectObject(_dc, _old);
         DeleteObject(_bitmap);
         DeleteDC(_dc);

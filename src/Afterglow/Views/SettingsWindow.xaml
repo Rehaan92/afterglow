@@ -59,7 +59,16 @@
         <TextBlock Style="{StaticResource Head}" Text="Displays" />
         <TextBlock Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,8" Text="What each display shows. Afterglow remembers this for every display you connect." />
         <StackPanel x:Name="ScreenRows" />
+        <DockPanel Margin="0,6,0,0">
+            <Button x:Name="SwapButton" DockPanel.Dock="Right" Content="Swap screens" ToolTip="Ctrl+Alt+M" Click="OnSwap" />
+            <CheckBox x:Name="TwoBox" Content="Two screens: controls on one, lyrics on the other" />
+        </DockPanel>
+        <TextBlock x:Name="TwoText" TextWrapping="Wrap" Margin="0,4,0,0" />
         <CheckBox x:Name="StartupBox" Content="Start with Windows (in the tray)" Margin="0,6,0,0" />
+
+        <TextBlock Style="{StaticResource Head}" Text="Live wallpaper" />
+        <CheckBox x:Name="WallpaperBox" Content="Show the lyrics screen behind the desktop icons" ToolTip="Background, visualizer and lyrics, as you set them up in the Edit panel." />
+        <CheckBox x:Name="WallpaperAllBox" Content="On every display" Margin="0,4,0,0" />
 
         <TextBlock Style="{StaticResource Head}" Text="Desktop lyrics" />
         <CheckBox x:Name="DesktopBox" Content="Show the lyrics over the desktop (Ctrl+Alt+D)" ToolTip="Clicks go through to whatever is underneath." />
@@ -106,7 +115,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Label}" Text="Style" />
             <ComboBox x:Name="StyleBox" Grid.Column="1" AutomationProperties.Name="Lyrics style">
-                <ComboBoxItem Content="Focus: a few words at a time" /><ComboBoxItem Content="Constellation: words joined by stars" /><ComboBoxItem Content="Chat: lines as messages" /><ComboBoxItem Content="Fisheye: a wheel of curved words" />
+                <ComboBoxItem Content="Focus: a few words at a time" /><ComboBoxItem Content="Constellation: words joined by stars" /><ComboBoxItem Content="Chat: lines as messages" /><ComboBoxItem Content="Fisheye: a wheel of curved words" /><ComboBoxItem Content="Poster: bold capitals, word by word" />
             </ComboBox>
         </Grid>
         <CheckBox x:Name="ShuffleBox" Content="Shuffle: a different style for each song" />
@@ -125,7 +134,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Label}" Text="Background" />
             <ComboBox x:Name="BackgroundBox" Grid.Column="1" AutomationProperties.Name="Lyrics background">
-                <ComboBoxItem Content="Black" /><ComboBoxItem Content="Album art" /><ComboBoxItem Content="Blurred art" />
+                <ComboBoxItem Content="Black" /><ComboBoxItem Content="Album art" /><ComboBoxItem Content="Blurred art" /><ComboBoxItem Content="Space" /><ComboBoxItem Content="My photo" />
             </ComboBox>
         </Grid>
         <Grid Style="{StaticResource Row}">

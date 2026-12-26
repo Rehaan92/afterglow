@@ -69,7 +69,7 @@ static class Views
         return t;
     }
 
-    /// <param name="part">"windows", "lyrics" or "stars", so that the parts can run side by side; empty for all.</param>
+    /// <param name="part">"windows", "lyrics" or "stars", so that the parts can run side by side; empty for all. "store" draws the pictures for the Microsoft Store.</param>
     public static async Task DrawAsync(string dir, string part)
     {
         Directory.CreateDirectory(dir);
@@ -80,6 +80,42 @@ static class Views
         bool All(string name) => part.Length == 0 || part == name;
         if (All("windows")) await Windows();
         if (All("lyrics") || All("stars")) await Full();
+        if (part == "store") await Store();
+
+        async Task Store()
+        {
+            var w = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
+            w.OpenOn(Laptop);
+            w.SetLyrics(await Words(), LyricsState.Found);
+            rig.Media.PlayPause();
+            await Task.Delay(1500);
+            Save((FrameworkElement)w.Content, Path.Combine(dir, "screen-1.png"), 1.5);
+            rig.Media.PlayPause();
+            await Task.Delay(1500);
+            w.AskLyrics();
+            await Task.Delay(1300);
+            rig.Settings.Background = LyricsBackground.AlbumArt;
+            int n = 1;
+            foreach (var (style, at) in new[] { (LyricsStyle.Fisheye, 17.9), (LyricsStyle.Chat, 17.9), (LyricsStyle.Constellation, 17.32), (LyricsStyle.Focus, 8.3) })
+            {
+                rig.Settings.Style = style;
+                w.Redraw(true);
+                rig.Media.Seek(at);
+                rig.Settings.Update();
+                await Task.Delay(400);
+                for (int i = 0; i < 150 && w.Drawing; i++) await Task.Delay(20);
+                HideControls();                      // as they are while a song plays; they come back when the mouse moves
+                await Task.Delay(40);
+                Save((FrameworkElement)w.Content, Path.Combine(dir, $"screen-{++n}.png"), 1.5);
+            }
+            w.Close();
+
+            void HideControls()
+            {
+                foreach (var name in new[] { "Side", "Controls" })
+                    if (w.FindName(name) is UIElement e) { e.BeginAnimation(UIElement.OpacityProperty, null); e.Opacity = 0; } else throw new InvalidOperationException(name + " is gone");
+            }
+        }
 
         async Task Windows()
         {
@@ -164,6 +200,166 @@ static class Views
         await Shot(17.32, "stars-line.png");
         lyrics.Close();
         }
+    }
+
+    /// <summary>The edge light becomes a part of the full-screen view that covers a display, and looks the same there.</summary>
+    public static async Task InsideAsync(Action<string, bool, string> check, string? dir)
+    {
+        var rig = Make();
+        Display.Pretend = [Laptop];
+        using var pulse = new AudioPulse { Demo = true };
+        using var glow = new GlowController(rig.Settings, rig.Media, pulse, rig.Colors);
+        rig.Media.SteadyChanged += glow.Refresh;
+        rig.Settings.Changed += glow.Refresh;
+        (rig.Settings.Mode, rig.Settings.Background) = (GlowMode.Pulse, LyricsBackground.Black);
+        await rig.Media.StartAsync();
+        await Task.Delay(2500);
+        check("windows around the edge while no view is open", glow.Strips.Count == 4 && glow.Strips.All(x => x.HasWindow) && Covers(glow, [Laptop]), "");
+        var strip = glow.Strips[0];
+        double Outer() { double sum = 0; unsafe { for (int x = 0; x < strip.Width; x++) sum += strip.Pixels[x] >> 24; } return sum / strip.Width; }
+        double outside = Outer();
+
+        var view = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }, pulse) { Light = glow });
+        view.OpenOn(Laptop);
+        await Task.Delay(700);
+        check("a view that covers the display takes the light over", glow.Strips.Count == 4 && glow.Strips.All(x => !x.HasWindow) && view.EdgeLayer.Children.Count == 4, "");
+        strip = glow.Strips[0];
+        check("as strong as before", outside > 60 && Math.Abs(Outer() - outside) < 45, $"{outside:0}, now {Outer():0}");
+        int before = view.EdgeLayer.Uploads;
+        await Task.Delay(1000);
+        check("and keeps it moving", view.EdgeLayer.Uploads - before > 40, $"{view.EdgeLayer.Uploads - before} strips a second");
+        var root = (FrameworkElement)view.Content;
+        var shot = new RenderTargetBitmap(Laptop.Width, Laptop.Height, 96 * Laptop.Scale, 96 * Laptop.Scale, PixelFormats.Pbgra32);
+        shot.Render(root);
+        int Bright(double x, double y) { var p = new byte[4]; shot.CopyPixels(new Int32Rect((int)(x * (shot.PixelWidth - 1)), (int)(y * (shot.PixelHeight - 1)), 1, 1), p, 4, 0); return p[0] + p[1] + p[2]; }
+        int[] edges = [Bright(0.5, 0), Bright(0.5, 1), Bright(0, 0.5), Bright(1, 0.5)];
+        check("all four edges shine to the last pixel", edges.All(x => x > 90) && root.ActualWidth * Laptop.Scale > Laptop.Width - 2, string.Join(" ", edges));
+        if (dir is not null)
+        {
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(shot));
+            using var file = System.IO.File.Create(System.IO.Path.Combine(dir, "inside.png"));
+            png.Save(file);
+        }
+
+        rig.Settings.Spread = 120;
+        rig.Settings.Update();
+        await Task.Delay(300);
+        check("a slider changes it there too", glow.Strips.Count == 4 && glow.Strips.All(x => !x.HasWindow) && view.EdgeLayer.Children.Count == 4, "");
+        rig.Settings.Glow = false;
+        rig.Settings.Update();
+        var fading = Stopwatch.StartNew();
+        while (glow.Strips.Count > 0 && fading.Elapsed.TotalSeconds < 6) await Task.Delay(50);
+        check("off is off", view.EdgeLayer.Children.Count == 0 && glow.Strips.Count == 0, $"after {fading.Elapsed.TotalSeconds:0.0} s");
+        rig.Settings.Glow = true;
+        rig.Settings.Update();
+        await Task.Delay(500);
+        check("and on again", view.EdgeLayer.Children.Count == 4, "");
+        view.Close();
+        await Task.Delay(200);
+        check("closing the view gives the light back to the windows", glow.Strips.Count == 4 && glow.Strips.All(x => x.HasWindow) && Covers(glow, [Laptop]) && view.EdgeLayer.Children.Count == 0, "");
+
+        view = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }, pulse) { Light = glow, Role = ScreenRole.Controls });
+        view.OpenOn(Laptop);
+        await Task.Delay(300);
+        check("the controls let other windows in front, so the light stays above all of them", !view.IsActive && glow.Strips.All(x => x.HasWindow), "");
+        view.Close();
+
+        // Two screens: the monitor draws its light itself, wherever it is.
+        LyricsWindow.Quiet = true;
+        var s = rig.Settings;
+        var set = new ScreenSet(rig.Media, s, rig.Colors, () => { }, pulse, light: glow);
+        s.Changed += set.SettingsChanged;
+        Display.Pretend = [Laptop, Second];
+        glow.DisplaysChanged();
+        set.Show();
+        Screens.SetTwo(s, true);
+        await Task.Delay(400);
+        bool Right(int inside, int windows) =>
+            set.Windows.Single(w => w.IsStage) is var stage && stage.EdgeLayer.Children.Count == 4 && glow.Strips.Count(x => !x.HasWindow) == inside && glow.Strips.Count(x => x.HasWindow) == windows
+            && glow.Strips.Where(x => !x.HasWindow).All(x => x.Display.Key == stage.Where!.Key) && Covers(glow, [.. new[] { Laptop, Second }.Where(d => d.Key != stage.Where!.Key)]);
+        check("two screens: the lyrics screen draws its own light", Right(4, 4), "");
+        Screens.Swap(s);
+        await Task.Delay(400);
+        check("also after swapping them", Right(4, 4) && set.Windows.Single(w => w.IsStage).Where!.Key == Laptop.Key, "");
+        Screens.Swap(s);
+        await Task.Delay(200);
+        Display.Pretend = [Laptop];
+        glow.DisplaysChanged(); set.DisplaysChanged();
+        await Task.Delay(400);
+        check("monitor unplugged: the light goes on on the other screen", glow.Strips.Count == 4 && glow.Strips.All(x => !x.HasWindow && x.Display.Key == Laptop.Key) && set.Windows.Single().EdgeLayer.Children.Count == 4, "");
+        Display.Pretend = [Laptop, Second];
+        glow.DisplaysChanged(); set.DisplaysChanged();
+        await Task.Delay(400);
+        check("and back again", Right(4, 4), "");
+        set.Close();
+        await Task.Delay(200);
+        check("closed: windows on both", glow.Strips.Count == 8 && Covers(glow, [Laptop, Second]), $"{glow.Strips.Count}");
+        Display.Pretend = null;
+    }
+
+    /// <summary>Everything that 1.3 added, switched on at the same time: space, visualizer, Poster, song list, particles and Beat Flash.</summary>
+    public static async Task SpeedAllAsync(Action<string, bool, string> check, string which)
+    {
+        var rig = Make();
+        var real = Display.All().First();
+        Display.Pretend = [real];
+        using var pulse = new AudioPulse { Demo = true };
+        using var glow = new GlowController(rig.Settings, rig.Media, pulse, rig.Colors);
+        rig.Media.SteadyChanged += glow.Refresh;
+        rig.Settings.Changed += glow.Refresh;
+        var s = rig.Settings;
+        (s.Intensity, s.Background, s.Ring, s.Style, s.Orbit, s.Mode, s.Clock) = (0.004, LyricsBackground.Space, true, LyricsStyle.Poster, true, GlowMode.Flash, ClockPlace.TopRight);
+        await rig.Media.StartAsync();
+        var past = new SongHistory(null);
+        for (int i = 0; i < 6; i++) past.Played(new Track("Song " + i, "Band", "", ""));
+        var lyrics = Hide(new LyricsWindow(rig.Media, s, rig.Colors, () => { }, pulse) { Songs = new SongList(rig.Media, s, past, new Spotify(null)), Light = which.StartsWith("old") ? null : glow });
+        which = which.Replace("old ", "").Replace("old", "");
+        lyrics.OpenOn(real with { X = real.X + real.Width - 1 });
+        lyrics.SetLyrics(await Words(), LyricsState.Found);
+        lyrics.AskLyrics();
+        await Task.Delay(2500);
+        var cases = new (string Name, Action Set)[]
+        {
+            ("only the glow and the words", () => (s.Background, s.Ring, s.Orbit) = (LyricsBackground.Black, false, false)),
+            ("everything over the Earth", () => (s.Background, s.Ring, s.Orbit) = (LyricsBackground.Space, true, true)),
+            ("everything but the edge light", () => s.Glow = false),
+            ("everything but the visualizer", () => (s.Glow, s.Ring) = (true, false)),
+            ("everything in the solar system", () => s.Space = SpaceBody.SolarSystem),
+            ("everything over the Milky Way, with a filter", () => (s.Space, s.SpaceFilter, s.SpaceMotion) = (SpaceBody.MilkyWay, SpaceFilter.Neon, SpaceMotion.SlowDrift)),
+            ("Saturn with Constellation and heavy particles", () => (s.Space, s.SpaceView, s.Style, s.Particles, s.SpaceFilter) = (SpaceBody.Saturn, SpaceAngle.FullPlanet, LyricsStyle.Constellation, ParticleLevel.Heavy, SpaceFilter.Natural)),
+        };
+        if (which == "parts")
+        {
+            s.Glow = false; s.Style = LyricsStyle.Focus; s.Mode = GlowMode.Liquid;
+            void Only(LyricsBackground back, bool ring = false, bool orbit = false, ParticleLevel p = ParticleLevel.Off, SpaceMotion m = SpaceMotion.Still, SpaceBody? disc = SpaceBody.Moon, SpaceBody body = SpaceBody.Earth) =>
+                (s.Background, s.Ring, s.Orbit, s.Particles, s.SpaceMotion, s.RingDisc, s.Space) = (back, ring, orbit, p, m, disc, body);
+            foreach (var (name, set) in new (string, Action)[]
+            {
+                ("normal", () => { s.Glow = true; Only(LyricsBackground.Space, true, true, ParticleLevel.Light, SpaceMotion.BeatPulse); }),
+                ("still planet", () => s.SpaceMotion = SpaceMotion.Still),
+                ("shooting stars", () => (s.Space, s.SpaceMotion) = (SpaceBody.ShootingStars, SpaceMotion.SlowSpin)),
+                ("light off", () => (s.Glow, s.SpaceMotion) = (false, SpaceMotion.BeatPulse)),
+                ("light on again", () => s.Glow = true),
+
+            })
+            {
+                set(); s.Update();
+                rig.Media.Seek(6.5);
+                await Task.Delay(1900);
+                await Measure(name, () => 0, check, 3.5);
+            }
+            lyrics.Close();
+            return;
+        }
+        foreach (var (name, set) in which == "a" ? cases[..4] : cases[4..])
+        {
+            set(); s.Update();
+            rig.Media.Seek(6.5);
+            await Task.Delay(2200);
+            await Measure(name, () => glow.Frames, check, 6);
+        }
+        lyrics.Close();
     }
 
     public static async Task SpeedAsync(Action<string, bool, string> check)
@@ -355,11 +551,17 @@ static class Views
     static async Task Measure(string what, Func<int>? frames, Action<string, bool, string> check, double seconds)
     {
         var p = Process.GetCurrentProcess();
+        // Windows draws next to nothing while the PC is locked, so numbers from then say nothing.
+        bool locked = Process.GetProcessesByName("LogonUI").Length > 0;
         int f0 = frames?.Invoke() ?? 0;
         var threads = p.Threads.Cast<ProcessThread>().ToDictionary(x => x.Id, Cpu);
         var c0 = p.TotalProcessorTime;
+        int drawn = 0; TimeSpan at = default;
+        EventHandler one = (_, e) => { if (e is RenderingEventArgs r && r.RenderingTime != at) { at = r.RenderingTime; drawn++; } };
+        if (frames is not null) CompositionTarget.Rendering += one;
         var sw = Stopwatch.StartNew();
         await Task.Delay((int)(seconds * 1000));
+        CompositionTarget.Rendering -= one;
         p.Refresh();
         // The screen refreshes at 60 Hz. The limits leave room for whatever else the PC is doing at the time.
         double t = sw.Elapsed.TotalSeconds, core = (p.TotalProcessorTime - c0).TotalSeconds / t * 100, all = core / Environment.ProcessorCount;
@@ -367,8 +569,9 @@ static class Views
         string cpu = $"{core:0.0}% of one core = {all:0.0}% of the PC";
         uint ui = GetCurrentThreadId();
         cpu += " (" + string.Join(", ", p.Threads.Cast<ProcessThread>().Select(x => (x.Id, Ms: Cpu(x) - threads.GetValueOrDefault(x.Id))).Where(x => x.Ms > 20).OrderByDescending(x => x.Ms).Take(4).Select(x => $"{(x.Id == ui ? "ui" : "thread")} {x.Ms / t / 10:0}%")) + ")";
-        if (frames is null) check($"{what}: almost no CPU", all < 0.5, cpu);
-        else check($"{what}: smooth with low CPU", fps >= 45 && all < 8, $"{fps:0} fps, {cpu}");
+        if (frames is not null && (locked || Process.GetProcessesByName("LogonUI").Length > 0)) Console.WriteLine($"  NOT MEASURED  {what}: this PC is locked");
+        else if (frames is null) check($"{what}: almost no CPU", all < 0.5, cpu);
+        else check($"{what}: smooth with low CPU", fps >= 45 && all < 8, $"light {fps:0} fps, window {drawn / t:0} fps, {cpu}");
     }
 
     static double Cpu(ProcessThread t) { try { return t.TotalProcessorTime.TotalMilliseconds; } catch { return 0; } }

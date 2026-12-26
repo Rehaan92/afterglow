@@ -10,7 +10,16 @@ namespace Afterglow.Views;
 /// <param name="Free">Clear of the clock and the side buttons.</param>
 /// <param name="Taken">The clock and the controls themselves.</param>
 /// <param name="TextSize">The user's choice, 1 is normal.</param>
-sealed record StageLayout(double Width, double Height, double Unit, Rect Free, double MiddleY, IReadOnlyList<Rect> Taken, TextFace Face, double TextSize);
+/// <param name="Moved">The user has put the lyrics somewhere, so everything stays inside Free.</param>
+sealed record StageLayout(double Width, double Height, double Unit, Rect Free, double MiddleY, IReadOnlyList<Rect> Taken, TextFace Face, double TextSize, bool Moved = false)
+{
+    /// <summary>The part of the free space that has this middle. Near an edge it gets narrower, but never too narrow to read, and it never leaves the free space.</summary>
+    public static Rect Around(Rect free, double x, double y, double leastWidth, double leastHeight)
+    {
+        double w = Math.Min(free.Width, Math.Max(leastWidth, 2 * Math.Min(x - free.X, free.Right - x))), h = Math.Min(free.Height, Math.Max(leastHeight, 2 * Math.Min(y - free.Y, free.Bottom - y)));
+        return new Rect(Math.Clamp(x - w / 2, free.X, free.Right - w), Math.Clamp(y - h / 2, free.Y, free.Bottom - h), w, h);
+    }
+}
 
 /// <summary>One moment of a song.</summary>
 /// <param name="T">Song time, already a little ahead so that words have arrived when they are sung.</param>

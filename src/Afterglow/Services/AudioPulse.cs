@@ -30,6 +30,10 @@ public sealed class AudioPulse : IDisposable
         catch (Exception ex) { Log.Write("Audio devices", ex); }
     }
 
+    readonly SoundTail _tail = new();
+    /// <summary>The frequencies of what plays, while anyone listens.</summary>
+    public Spectrum NewSpectrum() => new(Demo ? null : _tail);
+
     /// <summary>When set, a steady made-up beat is used in place of real audio.</summary>
     public bool Demo { get; init; }
 
@@ -84,6 +88,7 @@ public sealed class AudioPulse : IDisposable
                 {
                     float level = _meter.Process(e.Buffer.AsSpan(0, e.BytesRecorded), capture.WaveFormat);
                     foreach (var l in _listeners) l.Hear(level);
+                    _tail.Hear(e.Buffer.AsSpan(0, e.BytesRecorded), capture.WaveFormat);
                 };
                 capture.RecordingStopped += (_, e) => { if (e.Exception is not null && _wanted) Restart(1500); };
                 _capture = capture;

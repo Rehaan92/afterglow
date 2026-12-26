@@ -22,10 +22,16 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- panel     the quick light panel, off screen
 //   dotnet run --project tests/Afterglow.Checks -- screens   awkward words on screens of all shapes, over bright and dark covers
 //   dotnet run --project tests/Afterglow.Checks -- displays  two displays: every role, unplugging, plugging in, and staying in time
+//   dotnet run --project tests/Afterglow.Checks -- two [DIR]  two-screen mode with its Edit panel: changes during a song, dragging, pausing, swapping, unplugging
+//   dotnet run --project tests/Afterglow.Checks -- space [DIR [planets|rest]]  every planet, view, motion and filter, and the solar system
+//   dotnet run --project tests/Afterglow.Checks -- poster [DIR]           the Poster style on several screens
+//   dotnet run --project tests/Afterglow.Checks -- ring [DIR]             the round visualizer: frequencies, smoothness, pictures
+//   dotnet run --project tests/Afterglow.Checks -- edit DIR                a picture of the whole Edit panel
 //   dotnet run --project tests/Afterglow.Checks -- desktop [DIR]  the lyrics over the desktop: click-through, place, size, every style
 //   dotnet run --project tests/Afterglow.Checks -- menu [DIR]     every choice of the tray menu
 //   dotnet run --project tests/Afterglow.Checks -- fonts [DIR]    every font, small and large, in every style
 //   dotnet run --project tests/Afterglow.Checks -- app --demo --tray   the whole app with its shortcuts, off screen
+//   Afterglow.Checks store FILE                              inside the Store package only: its folder, start-up switch and media access
 //   dotnet run --project tests/Afterglow.Checks -- speed     frame rate, CPU use and window behaviour, off screen
 
 static class Program
@@ -52,17 +58,32 @@ static class Program
             case "screens": Run(() => Stars.ScreensAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "fisheye": Run(() => Styles.FisheyeAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;
             case "chat": Run(() => Styles.ChatAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;
+            case "poster": Run(() => Styles.PosterAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "icons": Run(() => Styles.IconsAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "controls": Run(() => SideControls.WindowAsync(Check)); break;
             case "panel": Run(() => PanelChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "store": Run(() => StoreChecks.RunAsync(Check)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
+            case "two": Run(() => TwoChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "space": Run(() => SpaceChecks.RunAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
+            case "ring": Run(() => RingChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "orbit": Run(() => OrbitChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "wallpaper": Run(() => WallpaperChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "picker": Run(() => PickerChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "inside": Run(() => Views.InsideAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "behind": Run(() => WallpaperChecks.BehindAsync(Check)); break;
+            case "edit": Run(() => RingChecks.PanelAsync(args[1])); break;
+            case "thumbs": Run(() => SpaceChecks.ThumbsAsync(args[1])); break;
+            case "shader": ShaderMaker.Run(args[1], args[2]); break;
+            case "sheet": SkyMaker.Sheet(args[1], int.Parse(args[2]), int.Parse(args[3]), args[4..]); break;
+            case "sky": SkyMaker.Run(args[1], args[2], args.Length > 3 ? args[3] : ""); break;
             case "displays": Run(() => ScreenChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "desktop": Run(() => DesktopChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "menu": Run(() => MenuChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
-            case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
             case "app": Cover.App(Check); break;
-            case "speed": Run(() => Views.SpeedAsync(Check)); break;
-            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); Styles.Logic(Check); break;
+            case "speed": Run(() => args.Length > 1 ? Views.SpeedAllAsync(Check, args[1]) : Views.SpeedAsync(Check)); break;
+            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); TwoChecks.Logic(Check); Styles.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
