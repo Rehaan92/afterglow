@@ -28,6 +28,7 @@ sealed class LyricsStage : Canvas
     StarPlan? _plan;
     WheelPlan? _wheel;
     ChatPlan? _chat;
+    PosterPlan? _poster;
     StageLayout? _layout;
 
     /// <summary>Asked for again after every Reset.</summary>
@@ -43,14 +44,14 @@ sealed class LyricsStage : Canvas
 
     public void SetLyrics(LyricsTimeline? lyrics)
     {
-        (_lyrics, _plan, _wheel, _chat) = (lyrics, null, null, null);
+        (_lyrics, _plan, _wheel, _chat, _poster) = (lyrics, null, null, null, null);
         Swap(Empty);
     }
 
     /// <summary>Plans everything again for another size, font or style.</summary>
     public void Reset()
     {
-        (_layout, _plan, _wheel, _chat) = (null, null, null, null);
+        (_layout, _plan, _wheel, _chat, _poster) = (null, null, null, null, null);
         _scene = new Scene('?', 0);
     }
 
@@ -109,6 +110,10 @@ sealed class LyricsStage : Canvas
                 int chunk = _wheel.IndexAt(t);
                 if (chunk >= 0 && t < FisheyeScene.EndOf(_wheel, chunk)) return new Scene('F', _wheel.SectionOf(chunk).From);
                 break;
+            case LyricsStyle.Poster:
+                _poster ??= new PosterPlan(_lyrics);
+                if (_poster.Find(t) is >= 0 and int block) return new Scene('O', block);
+                break;
             case LyricsStyle.Chat:
                 _chat ??= new ChatPlan(_lyrics, Bare ? "" : _track.Title, Bare ? "" : _track.Artist);
                 if (t < ChatScene.EndOf(_chat)) return new Scene('C', 0);
@@ -153,6 +158,7 @@ sealed class LyricsStage : Canvas
             'S' => new StarField(_plan!, next.Index, _layout),
             'F' => new FisheyeScene(_wheel!, next.Index, _layout),
             'C' => new ChatScene(_chat!, _layout),
+            'O' => new PosterScene(_poster![next.Index], _layout),
             'T' => new CardScene(_layout, _track?.Title ?? "Nothing playing", _track?.Artist ?? "", relaid),
             'R' => new CardScene(_layout, null, "", relaid),
             _ => null,

@@ -130,7 +130,7 @@ sealed class WordArt
     }
 
     /// <summary>A soft dark rim, invisible on black, that lifts the letters off a bright picture.</summary>
-    void Shadow(DrawingContext dc)
+    public void Shadow(DrawingContext dc)
     {
         var dark = new SolidColorBrush(Color.FromArgb(26, 0, 0, 0));
         dark.Freeze();

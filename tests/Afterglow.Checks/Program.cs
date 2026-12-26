@@ -24,6 +24,7 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- displays  two displays: every role, unplugging, plugging in, and staying in time
 //   dotnet run --project tests/Afterglow.Checks -- two [DIR]  two-screen mode with its Edit panel: changes during a song, dragging, pausing, swapping, unplugging
 //   dotnet run --project tests/Afterglow.Checks -- space [DIR [planets|rest]]  every planet, view, motion and filter, and the solar system
+//   dotnet run --project tests/Afterglow.Checks -- poster [DIR]           the Poster style on several screens
 //   dotnet run --project tests/Afterglow.Checks -- ring [DIR]             the round visualizer: frequencies, smoothness, pictures
 //   dotnet run --project tests/Afterglow.Checks -- edit DIR                a picture of the whole Edit panel
 //   dotnet run --project tests/Afterglow.Checks -- desktop [DIR]  the lyrics over the desktop: click-through, place, size, every style
@@ -57,6 +58,7 @@ static class Program
             case "screens": Run(() => Stars.ScreensAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "fisheye": Run(() => Styles.FisheyeAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;
             case "chat": Run(() => Styles.ChatAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;
+            case "poster": Run(() => Styles.PosterAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "icons": Run(() => Styles.IconsAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "controls": Run(() => SideControls.WindowAsync(Check)); break;
             case "panel": Run(() => PanelChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;

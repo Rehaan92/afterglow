@@ -111,7 +111,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Label}" Text="Style" />
             <ComboBox x:Name="StyleBox" Grid.Column="1" AutomationProperties.Name="Lyrics style">
-                <ComboBoxItem Content="Focus: a few words at a time" /><ComboBoxItem Content="Constellation: words joined by stars" /><ComboBoxItem Content="Chat: lines as messages" /><ComboBoxItem Content="Fisheye: a wheel of curved words" />
+                <ComboBoxItem Content="Focus: a few words at a time" /><ComboBoxItem Content="Constellation: words joined by stars" /><ComboBoxItem Content="Chat: lines as messages" /><ComboBoxItem Content="Fisheye: a wheel of curved words" /><ComboBoxItem Content="Poster: bold capitals, word by word" />
             </ComboBox>
         </Grid>
         <CheckBox x:Name="ShuffleBox" Content="Shuffle: a different style for each song" />

@@ -9,7 +9,7 @@ using Microsoft.Win32;
 namespace Afterglow.Services;
 
 public enum GlowMode { Still, Pulse, Chase, Split, Liquid }
-public enum LyricsStyle { Focus, Constellation, Chat, Fisheye }
+public enum LyricsStyle { Focus, Constellation, Chat, Fisheye, Poster }
 public enum ParticleLevel { Off, Light, Heavy }
 public enum RingColor { Album, White, MyColour }
 public enum LyricsBackground { Black, AlbumArt, BlurredArt, Space, Photo }

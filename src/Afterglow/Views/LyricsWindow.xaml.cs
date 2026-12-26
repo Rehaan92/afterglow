@@ -570,7 +570,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Where it is until the user moves it: behind the words, or beside them when they are on one side.</summary>
-    Point RingHome => StyleSpot(_settings.Style) is { X: < 0.5 } ? new Point(0.74, 0.54) : new Point(0.5, 0.57);
+    Point RingHome => StyleSpot(_settings.Style) is { X: < 0.5 } ? new Point(0.755, 0.56) : new Point(0.5, 0.57);
 
     /// <summary>For the preview, as shares of the screen; null while it is off.</summary>
     internal Rect? RingPlace
@@ -632,12 +632,12 @@ public partial class LyricsWindow : Window
             double half = Math.Min(h * 0.57 - _free.Y, _free.Bottom - h * 0.57);
             return (new Rect(_free.X, h * 0.57 - half, _free.Width, half * 2), false);
         }
-        bool small = _settings.Style is LyricsStyle.Focus;
-        return (StageLayout.Around(_free, w * (_settings.LyricsX ?? style?.X ?? 0.5), h * (_settings.LyricsY ?? style?.Y ?? 0.57), w * (small ? 0.40 : 0.54), h * (small ? 0.24 : 0.54)), true);
+        var (wide, high) = _settings.Style switch { LyricsStyle.Focus => (0.40, 0.24), LyricsStyle.Poster => (w > h ? 0.46 : 0.90, 0.54), _ => (0.54, 0.54) };
+        return (StageLayout.Around(_free, w * (_settings.LyricsX ?? style?.X ?? 0.5), h * (_settings.LyricsY ?? style?.Y ?? 0.57), w * wide, h * high), true);
     }
 
     /// <summary>The place of a style that is not in the middle.</summary>
-    static Point? StyleSpot(LyricsStyle style) => null;
+    Point? StyleSpot(LyricsStyle style) => style == LyricsStyle.Poster ? new Point(Root.ActualWidth > Root.ActualHeight ? 0.29 : 0.5, 0.58) : null;
 
     // ---- edit panel ----
 

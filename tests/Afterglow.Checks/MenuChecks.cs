@@ -63,7 +63,7 @@ static class MenuChecks
         var random = new Random(5);
         var style = LyricsStyle.Focus; bool never = true; var seen = new HashSet<LyricsStyle>();
         for (int i = 0; i < 200; i++) { var next = Settings.Another(style, random); never &= next != style; seen.Add(style = next); }
-        check("shuffle: never the same style twice in a row, and all of them come up", never && seen.Count == 4, "");
+        check("shuffle: never the same style twice in a row, and all of them come up", never && seen.Count == 5, "");
 
         if (dir is not null)
         {

@@ -167,8 +167,8 @@ static class Cover
                 await Press(2); check("Ctrl+Alt+L opens the lyrics directly", Open()?.Page == Page.Lyrics, "");
                 await Task.Delay(2600);
                 var seen = new List<string>();
-                for (int i = 0; i < 4; i++) { await Press(4); await Task.Delay(300); seen.Add(Open()?.Scene?.GetType().Name ?? "none"); }
-                check("Ctrl+Alt+S goes through all four styles", seen[0] == nameof(StarField) && seen[1] == nameof(ChatScene) && seen[2] == nameof(FisheyeScene) && seen[3] != nameof(FisheyeScene), string.Join(", ", seen));
+                for (int i = 0; i < 5; i++) { await Press(4); await Task.Delay(300); seen.Add(Open()?.Scene?.GetType().Name ?? "none"); }
+                check("Ctrl+Alt+S goes through all five styles", seen[0] == nameof(StarField) && seen[1] == nameof(ChatScene) && seen[2] == nameof(FisheyeScene) && seen[3] == nameof(PosterScene) && seen[4] == nameof(FocusScene), string.Join(", ", seen));
                 await Press(2); check("pressed again, they close", Open() is null, "");
                 DesktopLyrics? Over() => app.Windows.OfType<DesktopLyrics>().FirstOrDefault();
                 await Press(5); bool over = Over() is { IsVisible: true }; await Press(5);

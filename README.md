@@ -48,7 +48,7 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Light on or off | Ctrl+Alt+G, or the light panel |
 | Cover page | Ctrl+Alt+C, or the tray menu |
 | Lyrics on or off | Ctrl+Alt+L, the Lyrics button, or the tray menu |
-| Next lyrics style: Focus, Constellation, Chat, Fisheye | Ctrl+Alt+S, or the tray menu |
+| Next lyrics style: Focus, Constellation, Chat, Fisheye, Poster | Ctrl+Alt+S, or the tray menu |
 | Lyrics over the normal desktop | Ctrl+Alt+D, or the tray menu |
 | What each display shows | **Displays** in the tray menu, or Settings |
 | Previous, play, next, 15 s back or forward, volume | Move the mouse in the lyrics view |

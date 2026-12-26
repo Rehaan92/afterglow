@@ -111,6 +111,7 @@ public sealed class DesktopLyrics : Window
         LyricsStyle.Fisheye => (0.46, 0.40),
         LyricsStyle.Chat => (0.42, 0.42),
         LyricsStyle.Constellation => (0.62, 0.50),
+        LyricsStyle.Poster => (0.40, 0.42),
         _ => (0.62, 0.24),
     };
 
