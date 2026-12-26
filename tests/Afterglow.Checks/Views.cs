@@ -84,7 +84,8 @@ static class Views
 
         async Task Store()
         {
-            var w = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
+            using var pulse = new AudioPulse { Demo = true };
+            var w = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }, pulse));
             w.OpenOn(Laptop);
             w.SetLyrics(await Words(), LyricsState.Found);
             rig.Media.PlayPause();
@@ -94,14 +95,22 @@ static class Views
             await Task.Delay(1500);
             w.AskLyrics();
             await Task.Delay(1300);
-            rig.Settings.Background = LyricsBackground.AlbumArt;
             int n = 1;
-            foreach (var (style, at) in new[] { (LyricsStyle.Fisheye, 17.9), (LyricsStyle.Chat, 17.9), (LyricsStyle.Constellation, 17.32), (LyricsStyle.Focus, 8.3) })
+            foreach (var (style, at, body, ring) in new (LyricsStyle, double, SpaceBody?, bool)[]
+            {
+                (LyricsStyle.Poster, 8.3, SpaceBody.Earth, false), (LyricsStyle.Chat, 17.9, SpaceBody.Stars, true), (LyricsStyle.Focus, 17.9, SpaceBody.SolarSystem, false),
+                (LyricsStyle.Fisheye, 17.9, null, false), (LyricsStyle.Constellation, 17.32, null, false), (LyricsStyle.Focus, 8.3, null, false)
+            })
             {
                 rig.Settings.Style = style;
+                rig.Settings.Background = body is null ? LyricsBackground.AlbumArt : LyricsBackground.Space;
+                rig.Settings.Space = body ?? rig.Settings.Space;
+                (rig.Settings.Ring, rig.Settings.RingX, rig.Settings.RingY) = (ring, 0.8, 0.34);
                 w.Redraw(true);
                 rig.Media.Seek(at);
                 rig.Settings.Update();
+                await Task.Delay(2500);                      // the picture behind loads and fades in
+                rig.Media.Seek(at);
                 await Task.Delay(400);
                 for (int i = 0; i < 150 && w.Drawing; i++) await Task.Delay(20);
                 HideControls();                      // as they are while a song plays; they come back when the mouse moves
@@ -203,6 +212,35 @@ static class Views
     }
 
     /// <summary>The edge light becomes a part of the full-screen view that covers a display, and looks the same there.</summary>
+    /// <summary>Changing the background while the song is paused: every picture has to arrive completely, and then nothing may keep drawing.</summary>
+    public static async Task PausedAsync(Action<string, bool, string> check)
+    {
+        var rig = Make();
+        (rig.Settings.Background, rig.Settings.Particles) = (LyricsBackground.Black, ParticleLevel.Off);
+        await rig.Media.StartAsync();
+        var w = Hide(new LyricsWindow(rig.Media, rig.Settings, rig.Colors, () => { }));
+        w.OpenOn(Laptop);
+        w.SetLyrics(await Words(), LyricsState.Found);
+        await Task.Delay(1500);
+        rig.Media.PlayPause();
+        await Task.Delay(1500);
+        w.AskLyrics();
+        await Task.Delay(2500);
+        var back = (System.Windows.Controls.Image)w.FindName("Back");
+        LyricsBackground from = LyricsBackground.Black;
+        foreach (var to in new[] { LyricsBackground.AlbumArt, LyricsBackground.BlurredArt, LyricsBackground.Space, LyricsBackground.AlbumArt, LyricsBackground.Black, LyricsBackground.BlurredArt })
+        {
+            rig.Settings.Background = to;
+            rig.Settings.Update();
+            await Task.Delay(4000);
+            bool art = to is LyricsBackground.AlbumArt or LyricsBackground.BlurredArt, sky = to == LyricsBackground.Space;
+            check($"paused, {from} to {to}", !rig.Media.IsPlaying && (back.Source is not null) == art && (!art || back.Opacity > 0.99) && (w.Space.Visibility == Visibility.Visible && w.Space.Opacity > 0.99) == sky && !w.Drawing,
+                $"picture {back.Opacity:0.00}, space {w.Space.Opacity:0.00}{(w.Drawing ? ", still drawing" : "")}");
+            from = to;
+        }
+        w.Close();
+    }
+
     public static async Task InsideAsync(Action<string, bool, string> check, string? dir)
     {
         var rig = Make();
