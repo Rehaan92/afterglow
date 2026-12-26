@@ -226,12 +226,38 @@ static class Views
         {
             ("only the glow and the words", () => (s.Background, s.Ring, s.Orbit) = (LyricsBackground.Black, false, false)),
             ("everything over the Earth", () => (s.Background, s.Ring, s.Orbit) = (LyricsBackground.Space, true, true)),
-            ("everything but the visualizer", () => s.Ring = false),
-            ("visualizer over black", () => (s.Ring, s.Background) = (true, LyricsBackground.Black)),
+            ("everything but the edge light", () => s.Glow = false),
+            ("everything but the visualizer", () => (s.Glow, s.Ring) = (true, false)),
             ("everything in the solar system", () => s.Space = SpaceBody.SolarSystem),
             ("everything over the Milky Way, with a filter", () => (s.Space, s.SpaceFilter, s.SpaceMotion) = (SpaceBody.MilkyWay, SpaceFilter.Neon, SpaceMotion.SlowDrift)),
             ("Saturn with Constellation and heavy particles", () => (s.Space, s.SpaceView, s.Style, s.Particles, s.SpaceFilter) = (SpaceBody.Saturn, SpaceAngle.FullPlanet, LyricsStyle.Constellation, ParticleLevel.Heavy, SpaceFilter.Natural)),
         };
+        if (which == "parts")
+        {
+            s.Glow = false; s.Style = LyricsStyle.Focus; s.Mode = GlowMode.Liquid;
+            void Only(LyricsBackground back, bool ring = false, bool orbit = false, ParticleLevel p = ParticleLevel.Off, SpaceMotion m = SpaceMotion.Still, SpaceBody? disc = SpaceBody.Moon, SpaceBody body = SpaceBody.Earth) =>
+                (s.Background, s.Ring, s.Orbit, s.Particles, s.SpaceMotion, s.RingDisc, s.Space) = (back, ring, orbit, p, m, disc, body);
+            foreach (var (name, set) in new (string, Action)[]
+            {
+                ("black", () => Only(LyricsBackground.Black)),
+                ("album art", () => Only(LyricsBackground.AlbumArt)),
+                ("Earth, still", () => Only(LyricsBackground.Space)),
+                ("Earth, turning", () => Only(LyricsBackground.Space, m: SpaceMotion.SlowSpin)),
+                ("Earth, turning, particles", () => Only(LyricsBackground.Space, m: SpaceMotion.SlowSpin, p: ParticleLevel.Light)),
+                ("black, ring", () => Only(LyricsBackground.Black, true)),
+                ("black, ring with cover", () => Only(LyricsBackground.Black, true, disc: null)),
+                ("black, orbit", () => Only(LyricsBackground.Black, orbit: true)),
+                ("Milky Way, still", () => Only(LyricsBackground.Space, body: SpaceBody.MilkyWay)),
+            })
+            {
+                set(); s.Update();
+                rig.Media.Seek(6.5);
+                await Task.Delay(1900);
+                await Measure(name, () => 0, check, 3.5);
+            }
+            lyrics.Close();
+            return;
+        }
         foreach (var (name, set) in which == "a" ? cases[..4] : cases[4..])
         {
             set(); s.Update();

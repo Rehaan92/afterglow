@@ -30,7 +30,8 @@ sealed class OrbitList : Canvas
     readonly Dictionary<string, Row> _rows = [];
     readonly Viewport3D _ball = new() { IsHitTestVisible = false, ClipToBounds = false };
     readonly Model3DGroup _world = new() { Children = { new AmbientLight(Color.FromRgb(24, 24, 28)), new DirectionalLight(Colors.White, new Vector3D(-0.35, -0.75, -0.7)) } };
-    readonly System.Windows.Shapes.Ellipse _glow = new(), _path = new() { StrokeThickness = 1 };
+    /// <summary>_edge smooths the edge of the moon, which the graphics card would only do at a high price.</summary>
+    readonly System.Windows.Shapes.Ellipse _glow = new(), _path = new() { StrokeThickness = 1 }, _edge = new() { StrokeThickness = 2 };
     readonly TextBlock _from = new() { Text = "Up next on Spotify", Foreground = new SolidColorBrush(Color.FromArgb(0x8C, 255, 255, 255)), Opacity = 0 };
     Globe? _globe;
     double _since = double.NegativeInfinity, _spinFrom, _spinTo, _unit, _height;
@@ -45,8 +46,9 @@ sealed class OrbitList : Canvas
     {
         IsHitTestVisible = false;
         _ball.Children.Add(new ModelVisual3D { Content = _world });
+        RenderOptions.SetEdgeMode(_ball, EdgeMode.Aliased);
         _ball.Camera = new OrthographicCamera(new Point3D(0, 0, 4), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 2) { NearPlaneDistance = 0.5, FarPlaneDistance = 8 };
-        foreach (UIElement e in new UIElement[] { _glow, _path, _ball, _from }) Children.Add(e);
+        foreach (UIElement e in new UIElement[] { _glow, _path, _ball, _edge, _from }) Children.Add(e);
     }
 
     /// <summary>The songs have changed.</summary>
@@ -99,9 +101,11 @@ sealed class OrbitList : Canvas
             Circle(_ball, reach);
             Circle(_glow, reach * 1.55);
             Circle(_path, (Start - 13) * u);
+            Circle(_edge, reach + 1);
             Color A(byte a) => Color.FromArgb(a, color.R, color.G, color.B);
             _glow.Fill = new RadialGradientBrush([new(A(150), 0.60), new(A(56), 0.72), new(A(0), 1)]);
             _path.Stroke = new SolidColorBrush(A(64));
+            _edge.Stroke = new SolidColorBrush(A(150));
             _from.FontSize = 14 * u;
             SetLeft(_from, (Start + CoverSide + 22) * u);
             SetTop(_from, height - 32 * u);

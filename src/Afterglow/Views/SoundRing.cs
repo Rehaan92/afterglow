@@ -20,7 +20,7 @@ sealed class SoundRing : Canvas
 
     readonly Image _halo = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
     readonly Viewport3D _bars = new() { IsHitTestVisible = false, ClipToBounds = false }, _ball = new() { IsHitTestVisible = false, ClipToBounds = false };
-    readonly Ellipse _cover = new(), _dark = new() { Fill = Brushes.Black }, _edge = new() { StrokeThickness = 1.5 };
+    readonly Ellipse _cover = new(), _dark = new() { Fill = Brushes.Black }, _edge = new() { StrokeThickness = 2.4 };
     readonly RotateTransform _turn = new();
     readonly ImageBrush _ink = new() { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1) };
     readonly MeshGeometry3D _mesh = new();
@@ -45,6 +45,8 @@ sealed class SoundRing : Canvas
         RenderOptions.SetEdgeMode(_bars, EdgeMode.Aliased);                 // the bars have soft edges of their own
         _bars.Children.Add(new ModelVisual3D { Content = new Model3DGroup { Children = { new AmbientLight(Colors.White), new GeometryModel3D(_mesh, new DiffuseMaterial(_ink)) } } });
         _ball.Children.Add(new ModelVisual3D { Content = _world });
+        // Smooth edges are by far the most expensive part of a small ball. The thin line around the disc lies over its edge instead.
+        RenderOptions.SetEdgeMode(_ball, EdgeMode.Aliased);
         _cover.RenderTransform = _turn;
         _cover.RenderTransformOrigin = new Point(0.5, 0.5);
         RenderOptions.SetBitmapScalingMode(_cover, BitmapScalingMode.HighQuality);
@@ -69,7 +71,7 @@ sealed class SoundRing : Canvas
     {
         Levels = levels;
         Place = Where(s, w, h, home);
-        double r = Radius(s, w, h), reach = Reach(s, r), x = Place.X + Place.Width / 2, y = Place.Y + Place.Height / 2, side = reach * 2.3;
+        double r = Radius(s, w, h), reach = Reach(s, r), x = Place.X + Place.Width / 2, y = Place.Y + Place.Height / 2, side = reach * 2.12;
         _pulse += (bass - _pulse) * (1 - Math.Exp(-dt / 0.05));
         double disc = r * (1 + 0.025 * _pulse);
         if (s.RingSpin) _angle += dt * 7;
@@ -117,7 +119,7 @@ sealed class SoundRing : Canvas
         double nx = Math.Clamp(x, middle.X, middle.Right) - x, ny = Math.Clamp(y, middle.Y, middle.Bottom) - y, away = Math.Sqrt(nx * nx + ny * ny) / disc;
         Put(_dark, x, y, disc * 1.004);
         _dark.Opacity = 0.52 * Math.Clamp((1.15 - away) / 0.5, 0, 1);
-        Put(_edge, x, y, disc + 1);
+        Put(_edge, x, y, disc + 1.2);
     }
 
     static void Put(FrameworkElement e, double x, double y, double r)
