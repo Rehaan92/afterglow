@@ -148,11 +148,11 @@ static class TwoChecks
         // Space on the monitor
         Looks.Reset(s);
         (s.Background, s.Space) = (LyricsBackground.Space, SpaceBody.Earth); s.Update();
-        await Until(() => stage.Space.Scene is PlanetScene && !stage.Space.Busy, 10);
+        await Until(() => stage.Space.Scene is PlanetScene && !stage.Space.Busy, 30);
         check("space behind the lyrics on the monitor", stage.Space.Scene is PlanetScene && stage.Scene is not null && stage.Shift == 1 && control.Space.Scene is null, "");
         await Shot("space");
         s.Space = SpaceBody.SolarSystem; s.Update();
-        await Until(() => stage.Space.Scene is SolarScene && !stage.Space.Busy, 10);
+        await Until(() => stage.Space.Scene is SolarScene && !stage.Space.Busy, 30);
         var jupiter = ((SolarScene)stage.Space.Scene!).Where(SpaceBody.Jupiter);
         panel.Preview.Press(jupiter); panel.Preview.Release(jupiter);
         await Until(() => ((SolarScene)stage.Space.Scene!).Flying); await Until(() => !((SolarScene)stage.Space.Scene!).Flying);

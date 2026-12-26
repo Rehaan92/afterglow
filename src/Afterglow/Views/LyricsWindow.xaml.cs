@@ -8,6 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Afterglow.Core;
+using Afterglow.Glow;
 using Afterglow.Services;
 using Page = Afterglow.Core.Page;
 
@@ -105,6 +106,7 @@ public partial class LyricsWindow : Window
         _orbit.Ready += Refresh;
         _notes = pulse?.NewSpectrum() ?? new Spectrum(new SoundTail());
         _space.Ready += Refresh;
+        Root.Children.Add(_edges);
         (_media, _settings, _colors, _openSettings) = (media, settings, colors, openSettings);
         if (Quiet) { ShowActivated = ShowInTaskbar = false; SourceInitialized += (_, _) => Native.AddExStyle(this, true); }
         CoverArt.RenderTransform = OldArt.RenderTransform = _artMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
@@ -140,8 +142,26 @@ public partial class LyricsWindow : Window
             if (IsStage) Native.NeverActivate(this);
             HwndSource.FromHwnd(Native.Handle(this))!.AddHook(Hook);
         };
-        Loaded += (_, _) => { Place(); ShowClock(); if (media.Track is null) _noSong.Start(); else ShowSong(); ShowArt(); OnState(); ShowOffset(); ShowVolume(); Wake(); if (ShowActivated) { Activate(); Focus(); } };
+        Loaded += (_, _) => { Place(); ShowClock(); if (media.Track is null) _noSong.Start(); else ShowSong(); ShowArt(); OnState(); ShowOffset(); ShowVolume(); Wake(); if (ShowActivated) { Activate(); Focus(); } Edges(); };
+        Activated += (_, _) => Edges();
+        Deactivated += (_, _) => Edges();
+        Closing += (_, _) => { _closing = true; Edges(); };
         Closed += (_, _) => Cleanup();
+    }
+
+    // ---- edge light ----
+
+    /// <summary>Draws the edge light inside this window while it covers its display.</summary>
+    internal GlowController? Light { get; init; }
+    readonly GlowLayer _edges = new();
+    bool _closing;
+    internal GlowLayer EdgeLayer => _edges;
+
+    void Edges()
+    {
+        // The controls of two-screen mode are a normal window, which others can cover; the light must then stay above those.
+        bool covers = IsLoaded && !_closing && !IsWallpaper && WindowState != WindowState.Minimized && (_role != ScreenRole.Controls || IsActive);
+        Light?.Cover(_edges, covers ? _display?.Key : null);
     }
 
     void Cleanup()
@@ -200,7 +220,7 @@ public partial class LyricsWindow : Window
         if (_role == ScreenRole.Controls) Native.PlaceNormal(this, d.X, d.Y, d.Width, d.Height); else Native.PlaceTopmost(this, d.X, d.Y, d.Width, d.Height);
     }
 
-    public void DisplaysChanged(Display display) { _display = display; Place(); ShowTwo(); }
+    public void DisplaysChanged(Display display) { _display = display; Place(); ShowTwo(); Edges(); }
 
     nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
@@ -217,6 +237,7 @@ public partial class LyricsWindow : Window
     {
         base.OnStateChanged(e);
         if (IsStage && WindowState != WindowState.Normal) { WindowState = WindowState.Normal; Place(); }
+        Edges();
     }
 
     public bool Suspended { set { if (value == _suspended) return; _suspended = value; OnState(); } }

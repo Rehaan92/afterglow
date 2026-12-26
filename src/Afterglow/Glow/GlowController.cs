@@ -61,9 +61,21 @@ public sealed class GlowController : IDisposable
     double Wanted => _settings.Spread * 1.3 + _settings.Thickness * 3;
     /// <summary>The strips grow in steps, so that dragging a slider does not replace the windows all the time.</summary>
     int Room => (int)Math.Ceiling(Wanted / 24) * 24;
-    (string, int) Layout => (string.Join("|", Lit.Select(d => d.Key)), Room);
+    (string, int) Layout => (string.Join("|", Lit.Select(d => d.Key + (Inside(d) is null ? "" : "*"))), Room);
     /// <summary>Every display has the light, unless it is switched off.</summary>
     IEnumerable<Display> Lit => Screens.Roles(_settings).Where(r => r.Role != ScreenRole.Off).Select(r => r.Display);
+
+    /// <summary>The full-screen views that cover a display now, and which one.</summary>
+    readonly Dictionary<GlowLayer, string> _views = [];
+    GlowLayer? Inside(Display d) => _views.FirstOrDefault(v => v.Value == d.Key).Key;
+
+    /// <summary>A view covers this display now, so the light there becomes a part of its picture; null when it no longer does.</summary>
+    internal void Cover(GlowLayer view, string? display)
+    {
+        if (_views.GetValueOrDefault(view) == display) return;
+        if (display is null) _views.Remove(view); else _views[view] = display;
+        if (_running) Rebuild(); else view.Set([]);
+    }
 
     /// <summary>Call after anything that may affect the light.</summary>
     public void Refresh()
@@ -97,13 +109,21 @@ public sealed class GlowController : IDisposable
         var old = _strips;
         _layout = Layout;
         var strips = new List<GlowStrip>();
-        foreach (var d in Lit)
+        var lit = new HashSet<GlowLayer>();
+        foreach (var display in Lit)
         {
+            var view = Inside(display);
+            // Such soft light needs only every second pixel. The graphics card fills in the rest, which it does not do for windows.
+            var d = view is null ? display : display with { Width = (display.Width + 1) / 2, Height = (display.Height + 1) / 2, Scale = display.Scale / 2 };
             int depth = Math.Min(Reach(d), Math.Min(d.Width, d.Height) / 2);
-            strips.Add(new GlowStrip(d, 0, 0, d.Width, depth));
-            strips.Add(new GlowStrip(d, 0, d.Height - depth, d.Width, depth));
-            strips.Add(new GlowStrip(d, 0, depth, depth, d.Height - 2 * depth));
-            strips.Add(new GlowStrip(d, d.Width - depth, depth, depth, d.Height - 2 * depth));
+            GlowStrip[] four =
+            [
+                new(d, 0, 0, d.Width, depth, view), new(d, 0, d.Height - depth, d.Width, depth, view),
+                new(d, 0, depth, depth, d.Height - 2 * depth, view), new(d, d.Width - depth, depth, depth, d.Height - 2 * depth, view),
+            ];
+            view?.Set(four);
+            if (view is not null) lit.Add(view);
+            strips.AddRange(four);
         }
         lock (_gate)
         {
@@ -112,6 +132,17 @@ public sealed class GlowController : IDisposable
             if (_running) Draw(0); else foreach (var s in strips) s.Present();
             foreach (var s in strips) s.Show(true);
         }
+        foreach (var v in _shown) if (!lit.Contains(v)) v.Set([]);
+        _shown = lit;
+        // A view shows its light a frame or two later than a window does, so the windows it replaces wait for it.
+        if (lit.Count > 0 && old.Any(s => s.HasWindow)) After(old); else foreach (var s in old) s.Dispose();
+    }
+
+    HashSet<GlowLayer> _shown = [];
+
+    static async void After(List<GlowStrip> old)
+    {
+        await Task.Delay(50);
         foreach (var s in old) s.Dispose();
     }
 
@@ -121,6 +152,8 @@ public sealed class GlowController : IDisposable
     {
         List<GlowStrip> old;
         lock (_gate) { old = _strips; _strips = []; }
+        foreach (var v in _shown) v.Set([]);
+        _shown = [];
         foreach (var s in old) s.Dispose();
     }
 

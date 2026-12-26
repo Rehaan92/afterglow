@@ -68,7 +68,7 @@ public partial class App : Application
         _history = new LookHistory(_settings, MediaSource.Now);
         // The songs that have played stay on this PC; the demo remembers nothing.
         _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
-        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs);
+        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _view.OpenChanged += OnView;
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; Rest(); };
         _wallpaper = new Wallpaper(_media, _settings, _colors, _pulse, _songs);
