@@ -153,6 +153,11 @@ dotnet run --project tests/Afterglow.Checks -- fisheye   # curved words with fas
 dotnet run --project tests/Afterglow.Checks -- chat      # bubbles, map cards and typing dots
 dotnet run --project tests/Afterglow.Checks -- fonts     # every font, small and large, in every style
 dotnet run --project tests/Afterglow.Checks -- icons     # icon styles
+dotnet run --project tests/Afterglow.Checks -- two       # two screens: Edit panel, preview, unplugging, sizes and scaling
+dotnet run --project tests/Afterglow.Checks -- inside    # the edge light inside the full-screen view
+dotnet run --project tests/Afterglow.Checks -- orbit     # the song list and Spotify, against a pretend server
+dotnet run --project tests/Afterglow.Checks -- wallpaper # the live wallpaper and the pause during games
+dotnet run --project tests/Afterglow.Checks -- speed a   # frames per second with everything on; the PC must not be locked
 dotnet run --project tests/Afterglow.Checks -- displays  # two displays, unplugging and plugging in
 dotnet run --project tests/Afterglow.Checks -- desktop   # lyrics over the desktop
 dotnet run --project tests/Afterglow.Checks -- menu      # the tray menu
