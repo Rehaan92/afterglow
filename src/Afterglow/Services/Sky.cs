@@ -5,7 +5,7 @@ using System.Windows.Media.Imaging;
 
 namespace Afterglow.Services;
 
-public enum SpaceBody { Sun, Mercury, Venus, Earth, Moon, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, SolarSystem, MilkyWay, Nebula }
+public enum SpaceBody { Sun, Mercury, Venus, Earth, Moon, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, SolarSystem, MilkyWay, Nebula, Stars, ShootingStars }
 public enum SpaceAngle { Horizon, FullPlanet, CloseUp, NightSide }
 public enum SpaceMotion { Still, SlowSpin, SlowDrift, BeatPulse }
 public enum SpaceFilter { Natural, BlackAndWhite, AlbumColours, Neon, Warm, Cold, Vintage }
@@ -43,7 +43,7 @@ public static class Sky
         string s = value.ToString();
         return value switch
         {
-            SpaceBody.SolarSystem => "Solar System", SpaceBody.MilkyWay => "Milky Way",
+            SpaceBody.SolarSystem => "Solar System", SpaceBody.MilkyWay => "Milky Way", SpaceBody.Stars => "Starry sky",
             SpaceFilter.BlackAndWhite => "Black and white",
             // "CloseUp" is written with a hyphen; everything else is words.
             SpaceAngle.CloseUp => "Close-up",

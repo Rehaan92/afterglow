@@ -42,9 +42,10 @@ public sealed class StyleMenu : ContextMenuStrip
         style.ShortcutKeyDisplayString = "Ctrl+Alt+S";
         Items.Add(style);
         var background = Group("Background", [("Black", LyricsBackground.Black), ("Album art", LyricsBackground.AlbumArt), ("Blurred art", LyricsBackground.BlurredArt), ("Space", LyricsBackground.Space), ("My photo", LyricsBackground.Photo)], () => _s.Background, v => _s.Background = v);
+        background.DropDownItems.OfType<ToolStripMenuItem>().First(i => i.Text == "Space").Click += (_, _) => { Close(ToolStripDropDownCloseReason.CloseCalled); SpacePicker.Open(_s, null); };
         background.DropDownItems.Add(new ToolStripSeparator());
         background.DropDownItems.Add(Group("Particles", Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
-        background.DropDownItems.Add(Group("Space picture", Enum.GetValues<SpaceBody>().Select(v => (v.Name(), v)), () => _s.Space, v => (_s.Background, _s.Space) = (LyricsBackground.Space, v)));
+        background.DropDownItems.Add(Group("Space picture", Enum.GetValues<SpaceBody>().Select(v => (v.Name(), v)), () => _s.Space, v => (_s.Background, _s.Space, _s.SpaceFocus) = (LyricsBackground.Space, v, null)));
         Items.Add(background);
         Items.Add(Group("Icon style", [("Colour emoji", IconStyle.Emoji), ("Matching icons", IconStyle.Matching), ("Mixed", IconStyle.Mixed)], () => _s.Icons, v => _s.Icons = v));
         var fonts = Group("Font", TextFace.All.Select(f => (f.Name, f.Name)), () => TextFace.Find(_s.Font).Name, v => _s.Font = v);

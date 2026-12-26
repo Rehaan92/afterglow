@@ -101,7 +101,7 @@ sealed class SpaceView : Grid
             if (_soft.Effect is null) { _soft.Effect = _blur; CacheMode = new BitmapCache(0.4); }
             if (_blur.Radius != radius) { _blur.Radius = radius; _larger.ScaleX = _larger.ScaleY = 1 + 2.2 * radius / Math.Min(width, height); }
         }
-        Shade(lyrics, s.SpaceBrightness, photo || !s.Space.IsPlanet() && s.Space != SpaceBody.SolarSystem);
+        Shade(lyrics, s.SpaceBrightness, photo || s.Space is SpaceBody.MilkyWay or SpaceBody.Nebula);
     }
 
     /// <summary>A little darker behind the words, and behind the clock when the picture reaches up there.</summary>
@@ -139,6 +139,7 @@ sealed class SpaceView : Grid
             if (want.Photo is { } photo) made = photo.Length == 0 ? null : await PictureScene.Make(photo, want.Width, want.Height, scale);
             else if (want.Body == SpaceBody.SolarSystem) made = await SolarScene.Make(want.Width, want.Height, scale);
             else if (want.Body.IsPlanet()) made = await PlanetScene.Make(want.Body, want.Angle, want.Width, want.Height, scale);
+            else if (want.Body is SpaceBody.Stars or SpaceBody.ShootingStars) made = await StarScene.Make(want.Body == SpaceBody.ShootingStars, want.Width, want.Height, scale);
             else made = await PictureScene.Make(want.Body == SpaceBody.Nebula ? "nebula" : "milkyway", want.Width, want.Height, scale);
         }
         catch (Exception ex) { Log.Write("Space", ex); }

@@ -156,7 +156,9 @@ public sealed partial class EditPanel : UserControl
         colors.Children.Add(Wheels());
 
         var back = Part("Background");
-        Add(back, "Show", Choice(Backgrounds, () => _s.Background, v => _s.Background = v, 3));
+        var show = Choice(Backgrounds, () => _s.Background, v => _s.Background = v, 3);
+        Add(back, "Show", show);
+        show.Children.OfType<RadioButton>().First(b => (string)b.Content == "Space").Click += (_, _) => SpacePicker.Open(_s, Window.GetWindow(this));
         BuildSpace(back);
         Add(back, "Particles", Choice(Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
 
@@ -296,16 +298,20 @@ public sealed partial class EditPanel : UserControl
         });
 
         // The picture menu
-        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-2, 6, -2, 6) };
         string group = Guid.NewGuid().ToString();
-        foreach (var body in Enum.GetValues<SpaceBody>())
+        foreach (var (title, choices) in SpaceChoice.All)
         {
-            var b = Tile(group, body.Name(), () => new System.Windows.Media.Imaging.BitmapImage(new Uri($"pack://application:,,,/Afterglow;component/Assets/sky/thumb-{body.ToString().ToLowerInvariant()}.jpg")));
-            b.Checked += (_, _) => Apply(() => (_s.Space, _s.SpaceFocus) = (body, null));
-            _loads.Add(() => b.IsChecked = _s.Space == body);
-            tiles.Children.Add(b);
+            space.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 6, 0, 0) });
+            var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-2, 4, -2, 4) };
+            foreach (var c in choices)
+            {
+                var b = Tile(group, c.Name, () => SpaceChoice.Picture(c.Thumb));
+                b.Checked += (_, _) => Apply(() => c.Choose(_s));
+                _loads.Add(() => b.IsChecked = c.Is(_s));
+                tiles.Children.Add(b);
+            }
+            space.Children.Add(tiles);
         }
-        space.Children.Add(tiles);
         var view = Add(space, "View", Choice(Enum.GetValues<SpaceAngle>().Select(v => (v.Name(), v)), () => _s.SpaceView, v => _s.SpaceView = v, 2));
         var fly = Note("Click a planet in the picture above to fly there. Click beside it to come back.");
         space.Children.Add(fly);

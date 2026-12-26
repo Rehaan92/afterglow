@@ -157,13 +157,15 @@
         <Setter Property="Foreground" Value="#C8FFFFFF" />
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="11" />
+        <!-- The height of the picture -->
+        <Setter Property="MinHeight" Value="46" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Margin" Value="2" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
             <StackPanel>
                 <Border x:Name="Frame" CornerRadius="9" BorderThickness="2" BorderBrush="Transparent" Padding="2">
-                    <Border Height="46" CornerRadius="6" Background="{TemplateBinding Background}" />
+                    <Border Height="{TemplateBinding MinHeight}" CornerRadius="6" Background="{TemplateBinding Background}" />
                 </Border>
                 <ContentPresenter x:Name="Name" HorizontalAlignment="Center" Margin="0,1,0,2" TextElement.Foreground="{TemplateBinding Foreground}" />
             </StackPanel>

@@ -69,6 +69,7 @@ static class Program
             case "ring": Run(() => RingChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "orbit": Run(() => OrbitChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "wallpaper": Run(() => WallpaperChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "picker": Run(() => PickerChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "inside": Run(() => Views.InsideAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "behind": Run(() => WallpaperChecks.BehindAsync(Check)); break;
             case "edit": Run(() => RingChecks.PanelAsync(args[1])); break;

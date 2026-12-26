@@ -45,6 +45,7 @@ public partial class SettingsWindow : Window
         ParticleBox.SelectionChanged += (_, _) => Apply(() => _s.Particles = (ParticleLevel)Math.Max(0, ParticleBox.SelectedIndex));
         StyleBox.SelectionChanged += (_, _) => Apply(() => _s.Style = (LyricsStyle)Math.Max(0, StyleBox.SelectedIndex));
         BackgroundBox.SelectionChanged += (_, _) => Apply(() => _s.Background = (LyricsBackground)Math.Max(0, BackgroundBox.SelectedIndex));
+        BackgroundBox.DropDownClosed += (_, _) => { if (_s.Background == LyricsBackground.Space) SpacePicker.Open(_s, this); };
         TwoBox.Click += (_, _) => { if (!_loading) Screens.SetTwo(_s, TwoBox.IsChecked == true); };
         AutoColors.Checked += (_, _) => Apply(() => _s.CustomColors = false);
         OwnColors.Checked += (_, _) => Apply(() => _s.CustomColors = true);

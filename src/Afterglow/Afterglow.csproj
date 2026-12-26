@@ -10,7 +10,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>Afterglow</RootNamespace>
     <AssemblyName>Afterglow</AssemblyName>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <Product>Afterglow</Product>
     <Description>Ambient music display</Description>
     <ApplicationIcon>Assets\afterglow.ico</ApplicationIcon>

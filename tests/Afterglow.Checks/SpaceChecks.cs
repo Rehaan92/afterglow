@@ -29,7 +29,7 @@ static class SpaceChecks
         e.Save(f);
     }
 
-    sealed class Rig(double w, double h)
+    internal sealed class Rig(double w, double h)
     {
         public readonly SpaceView View = new() { Width = w, Height = h };
         public readonly Settings S = new() { InMemoryOnly = true, Background = LyricsBackground.Space };
@@ -49,11 +49,13 @@ static class SpaceChecks
     public static async Task ThumbsAsync(string dir)
     {
         var r = new Rig(400, 236) { Words = new Rect(-4000, -4000, 10, 10) };
-        foreach (var body in Enum.GetValues<SpaceBody>())
+        foreach (var c in SpaceChoice.All.SelectMany(x => x.Choices))
         {
-            (r.S.Space, r.S.SpaceView, r.S.SpaceMotion) = (body, SpaceAngle.FullPlanet, SpaceMotion.Still);
+            r = new Rig(400, 236) { Words = new Rect(-4000, -4000, 10, 10) };
+            c.Choose(r.S);
+            (r.S.SpaceView, r.S.SpaceMotion) = (SpaceAngle.FullPlanet, SpaceMotion.Still);
             await r.Settle();
-            Save(r.Shot(), Path.Combine(dir, $"thumb-{body.ToString().ToLowerInvariant()}.jpg"));
+            Save(r.Shot(), Path.Combine(dir, $"thumb-{c.Thumb}.jpg"));
         }
     }
 

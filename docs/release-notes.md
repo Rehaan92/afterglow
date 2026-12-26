@@ -5,7 +5,7 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 
 **New in 1.3**
 - Two screens: controls and an Edit panel on one, full-screen lyrics on the other, with a live preview, undo and saved looks (swap with Ctrl+Alt+M)
-- Space backgrounds: the Sun, all planets, the Moon, Pluto, the solar system, the Milky Way and a nebula, or your own photos, with filters
+- Space backgrounds: the Sun, all planets, the Moon, Pluto, the solar system, the Milky Way, a nebula, a starry sky and shooting stars, or your own photos, with filters. Choosing Space opens a window with all the pictures
 - A round visualizer that follows the real frequencies of the music
 - Poster, a new lyrics style with big tilted capitals
 - Your songs around a small moon, and with Spotify Premium the ones that come next

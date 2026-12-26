@@ -32,6 +32,7 @@ public partial class LightPanel : Window
         Segments(CountRow, i => _s.TwoColors = i == 1);
         Segments(StyleRow, i => _s.Style = (LyricsStyle)i);
         Segments(BackRow, i => _s.Background = (LyricsBackground)i);
+        ((RadioButton)BackRow.Children[(int)LyricsBackground.Space]).Click += (_, _) => SpacePicker.Open(_s, null);
         FlashBox.Click += (_, _) => Apply(() => _s.FlashOn = FlashBox.IsChecked == true);
         FlashSlider.ValueChanged += (_, e) => Apply(() => _s.FlashStrength = Math.Round(e.NewValue / 100, 2));
         ThicknessSlider.ValueChanged += (_, e) => Apply(() => _s.Thickness = Math.Round(e.NewValue, 1));

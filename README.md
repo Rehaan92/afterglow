@@ -51,6 +51,7 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Next lyrics style: Focus, Constellation, Chat, Fisheye, Poster | Ctrl+Alt+S, or the tray menu |
 | Lyrics over the normal desktop | Ctrl+Alt+D, or the tray menu |
 | Lyrics on one screen, controls on the other | **Two screens** in the tray menu or the Edit panel |
+| Choose a picture of space | Choose **Space** as the background anywhere: a window with all of them opens |
 | Swap the two screens | Ctrl+Alt+M, or **Swap screens** |
 | Change how the lyrics screen looks | **Edit** on the cover page or in the lyrics view |
 | Live wallpaper behind the desktop icons | The tray menu, or Settings |

@@ -338,6 +338,7 @@ static class Views
             {
                 ("normal", () => { s.Glow = true; Only(LyricsBackground.Space, true, true, ParticleLevel.Light, SpaceMotion.BeatPulse); }),
                 ("still planet", () => s.SpaceMotion = SpaceMotion.Still),
+                ("shooting stars", () => (s.Space, s.SpaceMotion) = (SpaceBody.ShootingStars, SpaceMotion.SlowSpin)),
                 ("light off", () => (s.Glow, s.SpaceMotion) = (false, SpaceMotion.BeatPulse)),
                 ("light on again", () => s.Glow = true),
 

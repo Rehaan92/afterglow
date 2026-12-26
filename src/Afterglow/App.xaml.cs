@@ -70,6 +70,7 @@ public partial class App : Application
         _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _view.OpenChanged += OnView;
+        (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; Rest(); };
         _wallpaper = new Wallpaper(_media, _settings, _colors, _pulse, _songs);
         _wallpaper.Failed += () =>
