@@ -176,13 +176,16 @@ public partial class LyricsWindow : Window
 
     /// <summary>Where in the desktop this window hangs, for a wallpaper.</summary>
     internal DesktopHost.Place? Behind { get; private set; }
+    nint _frame;
 
     /// <summary>Opens as a wallpaper. False when Windows does not allow it; the window is then not shown.</summary>
     internal bool OpenBehind(Display display, DesktopHost.Place at)
     {
         _display = display;
         nint hwnd = new WindowInteropHelper(this).EnsureHandle();
-        if (!DesktopHost.Attach(hwnd, at)) return false;
+        if ((_frame = DesktopHost.Attach(hwnd, at)) == 0) return false;
+        nint frame = _frame;
+        Closed += (_, _) => DesktopHost.Remove(frame);
         Behind = at;
         Place();
         Show();
@@ -193,7 +196,7 @@ public partial class LyricsWindow : Window
     void Place()
     {
         if (_display is not { } d || Native.Handle(this) == 0) return;
-        if (IsWallpaper) { if (Behind is { } at) DesktopHost.Move(Native.Handle(this), at, d); return; }
+        if (IsWallpaper) { if (Behind is { } at) DesktopHost.Move(Native.Handle(this), _frame, at, d); return; }
         if (_role == ScreenRole.Controls) Native.PlaceNormal(this, d.X, d.Y, d.Width, d.Height); else Native.PlaceTopmost(this, d.X, d.Y, d.Width, d.Height);
     }
 

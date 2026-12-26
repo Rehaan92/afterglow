@@ -10,6 +10,8 @@ static class DesktopHost
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string? name, string? title);
     [DllImport("user32.dll")] static extern nint SendMessageTimeout(nint hwnd, uint msg, nint w, nint l, uint flags, uint wait, out nint result);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint CreateWindowEx(uint ex, string kind, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint module, nint data);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32.dll")] static extern nint SetParent(nint child, nint parent);
     [DllImport("user32.dll")] static extern nint GetAncestor(nint hwnd, uint which);
     [DllImport("user32.dll")] static extern nint GetWindow(nint hwnd, uint which);
@@ -47,28 +49,41 @@ static class DesktopHost
         return null;
     }
 
-    /// <summary>Makes a window that is not visible yet part of the desktop.</summary>
-    public static bool Attach(nint hwnd, Place at)
+    /// <summary>
+    /// Makes a window that is not visible yet part of the desktop, inside a plain black one of our own. The desktop that is drawn in one piece
+    /// only shows layered windows, and WPF takes that setting away from its windows. Returns the plain window, or 0.
+    /// </summary>
+    public static nint Attach(nint hwnd, Place at)
     {
+        nint frame = CreateWindowEx((uint)(NOACTIVATE | TRANSPARENT | (at.Raised ? LAYERED : 0)), "Static", "Afterglow wallpaper", (uint)CHILD | 0x02000000 | 4, 0, 0, 1, 1, at.Parent, 0, 0, 0);
+        if (frame == 0) return 0;
+        bool ok = !at.Raised || SetLayeredWindowAttributes(frame, 0, 255, 2);
         long style = GetWindowLongPtr(hwnd, STYLE), ex = GetWindowLongPtr(hwnd, EXSTYLE);
         SetWindowLongPtr(hwnd, STYLE, (nint)(style & ~POPUP | CHILD));
-        SetWindowLongPtr(hwnd, EXSTYLE, (nint)(ex & ~TOPMOST | NOACTIVATE | TRANSPARENT | (at.Raised ? LAYERED : 0)));
-        if (at.Raised) SetLayeredWindowAttributes(hwnd, 0, 255, 2);
-        SetParent(hwnd, at.Parent);
-        return GetAncestor(hwnd, 1) == at.Parent;
+        SetWindowLongPtr(hwnd, EXSTYLE, (nint)(ex & ~TOPMOST | NOACTIVATE | TRANSPARENT));
+        SetParent(hwnd, frame);
+        if (ok && GetAncestor(hwnd, 1) == frame) return frame;
+        SetParent(hwnd, 0);
+        DestroyWindow(frame);
+        return 0;
     }
 
-    public static void Move(nint hwnd, Place at, Display d)
+    public static void Move(nint hwnd, nint frame, Place at, Display d)
     {
         var p = new POINT { X = d.X, Y = d.Y };
         MapWindowPoints(0, at.Parent, ref p, 1);
-        SetWindowPos(hwnd, at.Icons, p.X, p.Y, d.Width, d.Height, 0x10);
+        SetWindowPos(frame, at.Icons, p.X, p.Y, d.Width, d.Height, 0x10 | 0x40);
+        SetWindowPos(hwnd, 0, 0, 0, d.Width, d.Height, 0x10);
     }
 
+    public static void Remove(nint frame) { if (IsWindow(frame)) DestroyWindow(frame); }
+
     /// <summary>Whether the window is where it should be: in the desktop, behind the icons, and covering its display.</summary>
-    public static bool Holds(nint hwnd, Place at, Display d)
+    public static bool Holds(nint inner, Place at, Display d)
     {
-        if (!IsWindow(hwnd) || GetAncestor(hwnd, 1) != at.Parent || !GetWindowRect(hwnd, out var r)) return false;
+        nint hwnd = GetAncestor(inner, 1);
+        if (!IsWindow(hwnd) || GetAncestor(hwnd, 1) != at.Parent || !GetWindowRect(inner, out var r)) return false;
+        if (at.Raised && (GetWindowLongPtr(hwnd, EXSTYLE) & LAYERED) == 0) return false;
         if (Math.Abs(r.Left - d.X) > 1 || Math.Abs(r.Top - d.Y) > 1 || Math.Abs(r.Right - r.Left - d.Width) > 1 || Math.Abs(r.Bottom - r.Top - d.Height) > 1) return false;
         if (at.Icons == 0) return true;
         for (nint w = at.Icons; (w = GetWindow(w, 2)) != 0;) if (w == hwnd) return true;

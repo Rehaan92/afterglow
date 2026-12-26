@@ -69,6 +69,7 @@ static class Program
             case "ring": Run(() => RingChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "orbit": Run(() => OrbitChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "wallpaper": Run(() => WallpaperChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "behind": Run(() => WallpaperChecks.BehindAsync(Check)); break;
             case "edit": Run(() => RingChecks.PanelAsync(args[1])); break;
             case "thumbs": Run(() => SpaceChecks.ThumbsAsync(args[1])); break;
             case "shader": ShaderMaker.Run(args[1], args[2]); break;
@@ -77,9 +78,9 @@ static class Program
             case "displays": Run(() => ScreenChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "desktop": Run(() => DesktopChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "menu": Run(() => MenuChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
-            case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
             case "app": Cover.App(Check); break;
-            case "speed": Run(() => Views.SpeedAsync(Check)); break;
+            case "speed": Run(() => args.Length > 1 ? Views.SpeedAllAsync(Check, args[1]) : Views.SpeedAsync(Check)); break;
             default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); TwoChecks.Logic(Check); Styles.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");

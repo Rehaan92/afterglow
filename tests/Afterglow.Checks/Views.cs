@@ -202,6 +202,46 @@ static class Views
         }
     }
 
+    /// <summary>Everything that 1.3 added, switched on at the same time: space, visualizer, Poster, song list, particles and Beat Flash.</summary>
+    public static async Task SpeedAllAsync(Action<string, bool, string> check, string which)
+    {
+        var rig = Make();
+        var real = Display.All().First();
+        Display.Pretend = [real];
+        using var pulse = new AudioPulse { Demo = true };
+        using var glow = new GlowController(rig.Settings, rig.Media, pulse, rig.Colors);
+        rig.Media.SteadyChanged += glow.Refresh;
+        rig.Settings.Changed += glow.Refresh;
+        var s = rig.Settings;
+        (s.Intensity, s.Background, s.Ring, s.Style, s.Orbit, s.Mode, s.Clock) = (0.004, LyricsBackground.Space, true, LyricsStyle.Poster, true, GlowMode.Flash, ClockPlace.TopRight);
+        await rig.Media.StartAsync();
+        var past = new SongHistory(null);
+        for (int i = 0; i < 6; i++) past.Played(new Track("Song " + i, "Band", "", ""));
+        var lyrics = Hide(new LyricsWindow(rig.Media, s, rig.Colors, () => { }, pulse) { Songs = new SongList(rig.Media, s, past, new Spotify(null)) });
+        lyrics.OpenOn(real with { X = real.X + real.Width - 1 });
+        lyrics.SetLyrics(await Words(), LyricsState.Found);
+        lyrics.AskLyrics();
+        await Task.Delay(2500);
+        var cases = new (string Name, Action Set)[]
+        {
+            ("only the glow and the words", () => (s.Background, s.Ring, s.Orbit) = (LyricsBackground.Black, false, false)),
+            ("everything over the Earth", () => (s.Background, s.Ring, s.Orbit) = (LyricsBackground.Space, true, true)),
+            ("everything but the visualizer", () => s.Ring = false),
+            ("visualizer over black", () => (s.Ring, s.Background) = (true, LyricsBackground.Black)),
+            ("everything in the solar system", () => s.Space = SpaceBody.SolarSystem),
+            ("everything over the Milky Way, with a filter", () => (s.Space, s.SpaceFilter, s.SpaceMotion) = (SpaceBody.MilkyWay, SpaceFilter.Neon, SpaceMotion.SlowDrift)),
+            ("Saturn with Constellation and heavy particles", () => (s.Space, s.SpaceView, s.Style, s.Particles, s.SpaceFilter) = (SpaceBody.Saturn, SpaceAngle.FullPlanet, LyricsStyle.Constellation, ParticleLevel.Heavy, SpaceFilter.Natural)),
+        };
+        foreach (var (name, set) in which == "a" ? cases[..4] : cases[4..])
+        {
+            set(); s.Update();
+            rig.Media.Seek(6.5);
+            await Task.Delay(2200);
+            await Measure(name, () => glow.Frames, check, 6);
+        }
+        lyrics.Close();
+    }
+
     public static async Task SpeedAsync(Action<string, bool, string> check)
     {
         var rig = Make();
@@ -391,11 +431,17 @@ static class Views
     static async Task Measure(string what, Func<int>? frames, Action<string, bool, string> check, double seconds)
     {
         var p = Process.GetCurrentProcess();
+        // Windows draws next to nothing while the PC is locked, so numbers from then say nothing.
+        bool locked = Process.GetProcessesByName("LogonUI").Length > 0;
         int f0 = frames?.Invoke() ?? 0;
         var threads = p.Threads.Cast<ProcessThread>().ToDictionary(x => x.Id, Cpu);
         var c0 = p.TotalProcessorTime;
+        int drawn = 0; TimeSpan at = default;
+        EventHandler one = (_, e) => { if (e is RenderingEventArgs r && r.RenderingTime != at) { at = r.RenderingTime; drawn++; } };
+        if (frames is not null) CompositionTarget.Rendering += one;
         var sw = Stopwatch.StartNew();
         await Task.Delay((int)(seconds * 1000));
+        CompositionTarget.Rendering -= one;
         p.Refresh();
         // The screen refreshes at 60 Hz. The limits leave room for whatever else the PC is doing at the time.
         double t = sw.Elapsed.TotalSeconds, core = (p.TotalProcessorTime - c0).TotalSeconds / t * 100, all = core / Environment.ProcessorCount;
@@ -403,8 +449,9 @@ static class Views
         string cpu = $"{core:0.0}% of one core = {all:0.0}% of the PC";
         uint ui = GetCurrentThreadId();
         cpu += " (" + string.Join(", ", p.Threads.Cast<ProcessThread>().Select(x => (x.Id, Ms: Cpu(x) - threads.GetValueOrDefault(x.Id))).Where(x => x.Ms > 20).OrderByDescending(x => x.Ms).Take(4).Select(x => $"{(x.Id == ui ? "ui" : "thread")} {x.Ms / t / 10:0}%")) + ")";
-        if (frames is null) check($"{what}: almost no CPU", all < 0.5, cpu);
-        else check($"{what}: smooth with low CPU", fps >= 45 && all < 8, $"{fps:0} fps, {cpu}");
+        if (frames is not null && (locked || Process.GetProcessesByName("LogonUI").Length > 0)) Console.WriteLine($"  NOT MEASURED  {what}: this PC is locked");
+        else if (frames is null) check($"{what}: almost no CPU", all < 0.5, cpu);
+        else check($"{what}: smooth with low CPU", fps >= 45 && all < 8, $"light {fps:0} fps, window {drawn / t:0} fps, {cpu}");
     }
 
     static double Cpu(ProcessThread t) { try { return t.TotalProcessorTime.TotalMilliseconds; } catch { return 0; } }

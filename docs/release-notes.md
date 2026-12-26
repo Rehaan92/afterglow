@@ -3,6 +3,16 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.3**
+- Two screens: controls and an Edit panel on one, full-screen lyrics on the other, with a live preview, undo and saved looks (swap with Ctrl+Alt+M)
+- Space backgrounds: the Sun, all planets, the Moon, Pluto, the solar system, the Milky Way and a nebula, or your own photos, with filters
+- A round visualizer that follows the real frequencies of the music
+- Poster, a new lyrics style with big tilted capitals
+- Your songs around a small moon, and with Spotify Premium the ones that come next
+- Beat Flash, a soft edge light on strong beats, and a small clock for any corner
+- A live wallpaper behind the desktop icons
+- Heavy effects rest while a full-screen game runs
+
 **New in 1.2**
 - Two new lyrics styles: Chat, with message bubbles and little maps, and Fisheye, a rolling wheel of curved words
 - A better Constellation, with a much larger current word

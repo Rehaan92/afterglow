@@ -65,12 +65,12 @@ static class Styles
         return (double)bright / all;
     }
 
-    public static async Task FontsAsync(Action<string, bool, string> check, string? dir)
+    public static async Task FontsAsync(Action<string, bool, string> check, string? dir, string only = "")
     {
         var rig = await Open(new Settings { Icons = IconStyle.Mixed }, 1920, 1200, 1.5, 3);
         var songs = new[] { (Songs[1].Lrc, new[] { 2.1, 5.3, 9.7 }), (Songs[2].Lrc, new[] { 1.8, 3.4, 5.5, 10.2 }) };
         var screen = new Rect(-2, -2, rig.Root.ActualWidth + 4, rig.Root.ActualHeight + 4);
-        foreach (var style in Enum.GetValues<LyricsStyle>())
+        foreach (var style in Enum.GetValues<LyricsStyle>().Where(x => only == "" || only.Split(',').Contains(x.ToString())))
         {
             int bad = 0, places = 0;
             foreach (var face in TextFace.All)

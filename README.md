@@ -50,6 +50,10 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Lyrics on or off | Ctrl+Alt+L, the Lyrics button, or the tray menu |
 | Next lyrics style: Focus, Constellation, Chat, Fisheye, Poster | Ctrl+Alt+S, or the tray menu |
 | Lyrics over the normal desktop | Ctrl+Alt+D, or the tray menu |
+| Lyrics on one screen, controls on the other | **Two screens** in the tray menu or the Edit panel |
+| Swap the two screens | Ctrl+Alt+M, or **Swap screens** |
+| Change how the lyrics screen looks | **Edit** on the cover page or in the lyrics view |
+| Live wallpaper behind the desktop icons | The tray menu, or Settings |
 | What each display shows | **Displays** in the tray menu, or Settings |
 | Previous, play, next, 15 s back or forward, volume | Move the mouse in the lyrics view |
 | Leave the full-screen view | Esc |
@@ -57,6 +61,23 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Play or pause in the lyrics view | Space |
 | Enlarge the album art | Click it (click again or Esc to go back) |
 | Player and settings | The light panel, or the tray menu |
+
+## Two screens
+
+With a second monitor, choose **Two screens** in the tray menu. One screen shows the cover with the controls and the **Edit** panel; the
+other shows only the lyrics, and nothing you click or type disturbs it. The Edit panel has a small live picture of the lyrics screen: drag
+the words and the visualizer in it to move them. Looks can be undone, reset, and saved under a name.
+
+If the monitor doesn't appear, press Win+P and choose **Extend**. When it is unplugged Afterglow goes back to one screen, and when it returns, to two.
+
+## Spotify's queue in the song list
+
+The song list shows the songs you have played. With Spotify Premium it can also show the ones that come next. Spotify only allows that with
+a Client ID of your own, which is free:
+
+1. Open [Spotify's dashboard](https://developer.spotify.com/dashboard), log in and choose **Create app**. Any name will do. Tick **Web API**.
+2. As the Redirect URI enter `http://127.0.0.1:8000/callback`, and save.
+3. Copy the Client ID into **Edit > Song list** in Afterglow and choose **Connect Spotify**. Your browser opens Spotify's own login page.
 
 ## Android
 
@@ -92,6 +113,11 @@ Afterglow lives in the menu bar. Control-Option-L opens the lyrics, Control-Opti
   in the colour of the lyrics, or a mix. Choose Off, Some or Maximum in Settings, where you can also open the list and change it.
 - **Several displays**: each one can show the lyrics, the album art, the cover page, only the edge light, or nothing.
   Afterglow remembers this for every display. If the only display with the lyrics is unplugged, they move to the main one.
+- **Space backgrounds** use real pictures and maps, which are inside the app. Who made them is listed under **Where the pictures come from**
+  in the Edit panel, and in [CREDITS.txt](src/Afterglow/Assets/sky/CREDITS.txt).
+- **Beat Flash** glows at most twice a second, and its strength can be set or switched off.
+- **The live wallpaper** uses a part of Windows that has no official support. Where it doesn't work, Afterglow shows the lyrics full screen instead.
+- **Full-screen games**: while one runs, moving planets, the visualizer, particles and the edge light stand still.
 - **Desktop lyrics** let every click through. Their opacity, size and position are in Settings.
 - **The maps in Chat** are drawn by Afterglow. No map service is used, and Afterglow never asks for your location.
 - **Shuffle style** picks a different lyrics style for each song.
