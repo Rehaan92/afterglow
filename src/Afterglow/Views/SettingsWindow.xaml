@@ -130,7 +130,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Label}" Text="Background" />
             <ComboBox x:Name="BackgroundBox" Grid.Column="1" AutomationProperties.Name="Lyrics background">
-                <ComboBoxItem Content="Black" /><ComboBoxItem Content="Album art" /><ComboBoxItem Content="Blurred art" />
+                <ComboBoxItem Content="Black" /><ComboBoxItem Content="Album art" /><ComboBoxItem Content="Blurred art" /><ComboBoxItem Content="Space" /><ComboBoxItem Content="My photo" />
             </ComboBox>
         </Grid>
         <Grid Style="{StaticResource Row}">

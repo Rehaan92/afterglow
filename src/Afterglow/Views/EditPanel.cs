@@ -103,7 +103,16 @@ public sealed partial class EditPanel : UserControl
         new("Lyrics", () => _stage()?.LyricsPlace, (x, y) => Apply(() => (_s.LyricsX, _s.LyricsY) = (x, y)), () => Apply(() => (_s.LyricsX, _s.LyricsY) = (null, null))),
     ];
 
-    static bool Click(Point p) => false;
+    /// <summary>A planet of the solar system: the camera flies there. Anywhere else, or the same planet again: back to all of them.</summary>
+    bool Click(Point p)
+    {
+        if (_s.Background != LyricsBackground.Space || _s.Space != SpaceBody.SolarSystem || _stage()?.Space is not { } space) return false;
+        var there = space.PlanetAt(p);
+        if (there == _s.SpaceFocus) there = null;
+        if (there == _s.SpaceFocus) return false;
+        Apply(() => _s.SpaceFocus = there);
+        return true;
+    }
 
     // ---- the parts ----
 
@@ -141,6 +150,7 @@ public sealed partial class EditPanel : UserControl
 
         var back = Part("Background");
         Add(back, "Show", Choice(Backgrounds, () => _s.Background, v => _s.Background = v, 3));
+        BuildSpace(back);
         Add(back, "Particles", Choice(Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
 
         var edge = Part("Edge light");
@@ -152,7 +162,7 @@ public sealed partial class EditPanel : UserControl
     }
 
     internal static readonly (string, LyricsStyle)[] LyricsStyles = [.. Enum.GetValues<LyricsStyle>().Select(v => (v.ToString(), v))];
-    internal static readonly (string, LyricsBackground)[] Backgrounds = [("Black", LyricsBackground.Black), ("Album art", LyricsBackground.AlbumArt), ("Blurred art", LyricsBackground.BlurredArt)];
+    internal static readonly (string, LyricsBackground)[] Backgrounds = [("Black", LyricsBackground.Black), ("Album art", LyricsBackground.AlbumArt), ("Blurred art", LyricsBackground.BlurredArt), ("Space", LyricsBackground.Space), ("My photo", LyricsBackground.Photo)];
     internal static readonly (string, GlowMode)[] GlowModes = [.. Enum.GetValues<GlowMode>().Select(v => (v.ToString(), v))];
 
     /// <summary>The middle of the lyrics now, whether chosen or given by the style.</summary>
@@ -261,6 +271,121 @@ public sealed partial class EditPanel : UserControl
             both.Columns = _s.TwoColors ? 2 : 1;
         });
         return both;
+    }
+
+    // ---- space and photos ----
+
+    void BuildSpace(Panel part)
+    {
+        var space = new StackPanel();
+        var photos = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+        var both = new StackPanel();
+        part.Children.Add(space);
+        part.Children.Add(photos);
+        part.Children.Add(both);
+        _loads.Add(() =>
+        {
+            space.Visibility = _s.Background == LyricsBackground.Space ? Visibility.Visible : Visibility.Collapsed;
+            photos.Visibility = _s.Background == LyricsBackground.Photo ? Visibility.Visible : Visibility.Collapsed;
+            both.Visibility = _s.Background is LyricsBackground.Space or LyricsBackground.Photo ? Visibility.Visible : Visibility.Collapsed;
+        });
+
+        // The picture menu
+        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-2, 6, -2, 6) };
+        string group = Guid.NewGuid().ToString();
+        foreach (var body in Enum.GetValues<SpaceBody>())
+        {
+            var b = Tile(group, body.Name(), () => new System.Windows.Media.Imaging.BitmapImage(new Uri($"pack://application:,,,/Afterglow;component/Assets/sky/thumb-{body.ToString().ToLowerInvariant()}.jpg")));
+            b.Checked += (_, _) => Apply(() => (_s.Space, _s.SpaceFocus) = (body, null));
+            _loads.Add(() => b.IsChecked = _s.Space == body);
+            tiles.Children.Add(b);
+        }
+        space.Children.Add(tiles);
+        var view = Add(space, "View", Choice(Enum.GetValues<SpaceAngle>().Select(v => (v.Name(), v)), () => _s.SpaceView, v => _s.SpaceView = v, 2));
+        var fly = Note("Click a planet in the picture above to fly there. Click beside it to come back.");
+        space.Children.Add(fly);
+        _loads.Add(() =>
+        {
+            view.Visibility = _s.Space.IsPlanet() ? Visibility.Visible : Visibility.Collapsed;
+            fly.Visibility = _s.Space == SpaceBody.SolarSystem ? Visibility.Visible : Visibility.Collapsed;
+        });
+
+        // Photos
+        string? shown = null;
+        string group2 = Guid.NewGuid().ToString();
+        _loads.Add(() =>
+        {
+            string now = string.Join("|", _s.Photos);
+            if (now != shown)
+            {
+                shown = now;
+                photos.Children.Clear();
+                foreach (var photo in _s.Photos.ToList())
+                {
+                    var b = Tile(group2, "", () => Small(photo));
+                    (b.Width, b.Tag) = (84, photo);
+                    AutomationProperties.SetName(b, "Photo " + (_s.Photos.IndexOf(photo) + 1));
+                    b.Checked += (_, _) => Apply(() => _s.Photo = photo);
+                    var menu = new MenuItem { Header = "Remove this photo" };
+                    menu.Click += (_, _) => Apply(() => { _s.Photos.Remove(photo); if (_s.Photo == photo) _s.Photo = _s.Photos.FirstOrDefault(); Sky.DropPhoto(photo); });
+                    b.ContextMenu = new ContextMenu { Items = { menu } };
+                    b.ToolTip = "Right-click to remove it";
+                    photos.Children.Add(b);
+                }
+                var add = Push("Add photos", AddPhotos, "Afterglow keeps a copy, so you can move the original");
+                add.Margin = new Thickness(2, 6, 0, 6);
+                photos.Children.Add(add);
+            }
+            foreach (var b in photos.Children.OfType<RadioButton>()) b.IsChecked = (string)b.Tag == _s.Photo;
+        });
+
+        Add(both, "Motion", Choice(Enum.GetValues<SpaceMotion>().Select(v => (v.Name(), v)), () => _s.SpaceMotion, v => _s.SpaceMotion = v, 2));
+        Add(both, "Filter", Choice(Enum.GetValues<SpaceFilter>().Select(v => (v.Name(), v)), () => _s.SpaceFilter, v => _s.SpaceFilter = v, 2));
+        var strength = Add(both, "Strength", Slide("Strength of the filter", 0, 100, 5, () => _s.FilterStrength * 100, v => _s.FilterStrength = v / 100, v => $"{v:0}%"));
+        _loads.Add(() => strength.IsEnabled = _s.SpaceFilter != SpaceFilter.Natural);
+        Add(both, "Brightness", Slide("Brightness of the background", 40, 160, 5, () => _s.SpaceBrightness * 100, v => _s.SpaceBrightness = v / 100, v => $"{v:0}%"));
+        Add(both, "Blur", Slide("Blur of the background", 0, 100, 5, () => _s.SpaceBlur * 100, v => _s.SpaceBlur = v / 100, v => $"{v:0}%"));
+        Add(both, "Shuffle", Choice([("Off", SpaceShuffle.Off), ("Every song", SpaceShuffle.EverySong), ("Few minutes", SpaceShuffle.EveryFewMinutes)], () => _s.SpaceShuffle, v => _s.SpaceShuffle = v)).ToolTip = "Another planet, or another of your photos";
+        var credits = Push("Where the pictures come from", () => CreditsWindow.Open(Window.GetWindow(this)));
+        credits.Margin = new Thickness(0, 6, 0, 8);
+        space.Children.Add(credits);
+    }
+
+    static System.Windows.Media.Imaging.BitmapSource? Small(string photo)
+    {
+        try
+        {
+            var b = new System.Windows.Media.Imaging.BitmapImage();
+            b.BeginInit();
+            (b.CacheOption, b.DecodePixelWidth, b.UriSource) = (System.Windows.Media.Imaging.BitmapCacheOption.OnLoad, 200, new Uri(photo));
+            b.EndInit();
+            b.Freeze();
+            return b;
+        }
+        catch (Exception ex) { Log.Write("Photo", ex); return null; }
+    }
+
+    void AddPhotos()
+    {
+        var ask = new Microsoft.Win32.OpenFileDialog { Title = "Photos for the background", Filter = "Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic", Multiselect = true };
+        if (ask.ShowDialog(Window.GetWindow(this)) == true) AddPhotos(ask.FileNames);
+    }
+
+    internal void AddPhotos(IEnumerable<string> files)
+    {
+        var added = files.Select(Sky.AddPhoto).OfType<string>().ToList();
+        if (added.Count == 0) return;
+        Apply(() => { _s.Photos.AddRange(added); (_s.Photo, _s.Background) = (added[0], LyricsBackground.Photo); });
+    }
+
+    /// <summary>A small picture with a name under it.</summary>
+    RadioButton Tile(string group, string name, Func<ImageSource?> picture)
+    {
+        ImageSource? image = null;
+        try { image = picture(); } catch (Exception ex) { Log.Write("Picture menu", ex); }
+        var b = new RadioButton { Style = (Style)Find("Tile"), GroupName = group, Content = name, Background = image is null ? Faded(0x22) : new ImageBrush(image) { Stretch = Stretch.UniformToFill } };
+        if (name.Length > 0) AutomationProperties.SetName(b, name);
+        return b;
     }
 
     // ---- building blocks ----

@@ -97,6 +97,8 @@ public partial class LyricsWindow : Window
         Flow.Changed += Refresh;
         _beat = pulse is null ? null : new AudioPulse.Listener(pulse);
         Specks.Children.Add(_specks);
+        SpaceHost.Children.Add(_space);
+        _space.Ready += Refresh;
         (_media, _settings, _colors, _openSettings) = (media, settings, colors, openSettings);
         if (Quiet) { ShowActivated = ShowInTaskbar = false; SourceInitialized += (_, _) => Native.AddExStyle(this, true); }
         CoverArt.RenderTransform = OldArt.RenderTransform = _artMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
@@ -298,7 +300,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && _stage.Leaving));
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0))) || (_shift > 0 && _stage.Leaving));
     double Goal => _page == Page.Lyrics ? 1 : 0;
     /// <summary>In two-screen mode a paused song dims the lyrics screen; everything on it stays where it is.</summary>
     double _dim;
@@ -404,7 +406,15 @@ public partial class LyricsWindow : Window
     bool Opens => BackMode == LyricsBackground.AlbumArt && Back.Source is not null && _backOf.Mode == LyricsBackground.AlbumArt;
 
     /// <summary>A conversation has a black background of its own.</summary>
-    LyricsBackground BackMode => ArtOnly ? LyricsBackground.AlbumArt : _settings.Style == LyricsStyle.Chat ? LyricsBackground.Black : _settings.Background;
+    LyricsBackground BackMode => ArtOnly ? LyricsBackground.AlbumArt : _settings.Style == LyricsStyle.Chat && _settings.Background is LyricsBackground.AlbumArt or LyricsBackground.BlurredArt ? LyricsBackground.Black : _settings.Background;
+
+    /// <summary>The planets, the pictures of space and the photos.</summary>
+    readonly SpaceView _space = new() { Visibility = Visibility.Collapsed };
+    internal SpaceView Space => _space;
+    bool InSpace => BackMode is LyricsBackground.Space or LyricsBackground.Photo;
+    /// <summary>1 while they show, and in between while another background takes over.</summary>
+    double _sky;
+    bool OnPicture => Back.Source is not null || InSpace;
 
     static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
 
@@ -483,7 +493,7 @@ public partial class LyricsWindow : Window
         var mode = BackMode;
         bool alone = ArtOnly;
         double w = Root.ActualWidth, h = Root.ActualHeight, scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var art = mode == LyricsBackground.Black ? null : _media.Art;
+        var art = mode is LyricsBackground.AlbumArt or LyricsBackground.BlurredArt ? _media.Art : null;
         if (w <= 0 || _backOf == (art, mode, alone, w, h)) return;
         var key = _backOf = (art, mode, alone, w, h);
         BitmapSource? picture = null;
@@ -502,20 +512,28 @@ public partial class LyricsWindow : Window
 
     void AnimateBackdrop(double now, double dt)
     {
-        bool specks = _shift > 0 && Back.Source is not null && _settings.Particles != ParticleLevel.Off;
+        bool specks = _shift > 0 && OnPicture && _settings.Particles != ParticleLevel.Off, pulse = _shift > 0 && InSpace && _settings.SpaceMotion == SpaceMotion.BeatPulse;
         Specks.Visibility = specks ? Visibility.Visible : Visibility.Hidden;
-        if (specks && _media.SteadyPlaying && !_suspended) _beat?.Start(); else _beat?.Stop();
+        if ((specks || pulse) && _media.SteadyPlaying && !_suspended) _beat?.Start(); else _beat?.Stop();
+        double bass = _beat?.Next(dt) ?? 0;
         BackLayer.Opacity = Opens ? Smooth((_shift - 0.08) / 0.42) : Smooth((_shift - 0.1) / 0.8);
         if (_shift == 0) { OldBack.Source = null; Back.Opacity = 1; return; }
         double p = Smooth((now - _backSince) / BackFade);
         Back.Opacity = p;
         OldBack.Opacity = Back.Source is null ? 1 - p : 1;
         if (p >= 1 && OldBack.Source is not null) OldBack.Source = null;
-        if (Back.Source is null) return;
+        _sky = InSpace ? Math.Min(1, _sky + dt / 0.9) : Math.Max(0, _sky - dt / 0.9);
+        if (_sky == 0 && !InSpace) _space.Clear();
+        else
+        {
+            _space.Opacity = Smooth(_sky);
+            if (InSpace) { var place = Region().Where; _space.Update(_settings, Root.ActualWidth, Root.ActualHeight, VisualTreeHelper.GetDpi(this).DpiScaleX, _colors.Current, dt, bass, new Rect(place.X + _slide.X, place.Y + _slide.Y, place.Width, place.Height), false); }
+        }
+        if (!OnPicture) return;
         if (specks)
         {
-            Specks.Opacity = OldBack.Source is null || _shift < 1 ? p : 1;
-            _specks.Update(Root.ActualWidth, Root.ActualHeight, _settings.Particles, _specksColor, dt, _beat?.Next(dt) ?? 0);
+            Specks.Opacity = InSpace ? Math.Max(p, _sky) : OldBack.Source is null || _shift < 1 ? p : 1;
+            _specks.Update(Root.ActualWidth, Root.ActualHeight, _settings.Particles, _specksColor, dt, bass);
             if (!_colors.Active || now - _specksAt > 0.12) (_specksColor, _specksAt) = (Palette.ForText(_colors.Current.A), now);
         }
         // A very slow zoom and drift; it never shows an edge because the picture is always a little too large.
@@ -542,7 +560,7 @@ public partial class LyricsWindow : Window
             return;
         }
 
-        _stage.OnPicture = Back.Source is not null;
+        _stage.OnPicture = OnPicture;
         _stage.Update(_media.Position - _settings.OffsetFor(_media.Track), _media.Track, _settings.Style, _colors, _page == Page.Lyrics, _rendering);
     }
 

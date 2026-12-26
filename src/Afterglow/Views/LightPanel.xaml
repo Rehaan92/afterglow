@@ -88,10 +88,12 @@
                 </DockPanel>
                 <DockPanel Style="{StaticResource Row}">
                     <TextBlock Style="{StaticResource Label}" Text="Background" />
-                    <UniformGrid x:Name="BackRow" Rows="1">
+                    <UniformGrid x:Name="BackRow" Rows="2" Columns="3">
                         <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Black" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Album art" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Blurred" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Space" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Back" Content="Photo" ToolTip="Add your photos in the Edit panel" />
                     </UniformGrid>
                 </DockPanel>
                 <DockPanel Style="{StaticResource Row}" ToolTip="The cover page and the lyrics always do this. Switch it on to do it with only the edge light too.">

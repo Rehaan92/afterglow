@@ -1,0 +1,23 @@
+Where the pictures of space in Afterglow come from
+
+Earth (with its clouds and city lights), Moon, Mars, Mercury, Venus, Jupiter, Saturn and its rings, Uranus, Neptune and the Sun
+  Solar System Scope, INOVE. https://www.solarsystemscope.com/textures/
+  Licence: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+  Based on NASA elevation and imagery data.
+  Changed for Afterglow: made smaller; the clouds are laid over the map of the Earth.
+
+Pluto
+  NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute, picture PIA11707.
+  https://science.nasa.gov/photojournal/pluto-color-map/
+  Changed for Afterglow: the far south, which no spacecraft has seen, is filled with the colours next to it.
+
+Milky Way
+  ESO / S. Brunier, picture eso0932a. https://www.eso.org/public/images/eso0932a/
+  Licence: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+  Changed for Afterglow: cut to the shape of a screen.
+
+Nebula ("Cosmic Cliffs" in the Carina Nebula)
+  NASA, ESA, CSA, STScI. Taken by the James Webb Space Telescope.
+  https://science.nasa.gov/asset/webb/cosmic-cliffs-in-the-carina-nebula-nircam-image/
+
+NASA, ESA, CSA, STScI, ESO and Solar System Scope have nothing to do with Afterglow and do not endorse it.

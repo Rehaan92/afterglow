@@ -152,6 +152,29 @@
         </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- A picture to choose, with its name under it. -->
+    <Style x:Key="Tile" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="#C8FFFFFF" />
+        <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="2" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+            <StackPanel>
+                <Border x:Name="Frame" CornerRadius="9" BorderThickness="2" BorderBrush="Transparent" Padding="2">
+                    <Border Height="46" CornerRadius="6" Background="{TemplateBinding Background}" />
+                </Border>
+                <ContentPresenter x:Name="Name" HorizontalAlignment="Center" Margin="0,1,0,2" TextElement.Foreground="{TemplateBinding Foreground}" />
+            </StackPanel>
+            <ControlTemplate.Triggers>
+                <Trigger Property="Content" Value=""><Setter TargetName="Name" Property="Visibility" Value="Collapsed" /></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#66FFFFFF" /></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="White" /><Setter Property="Foreground" Value="White" /></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <!-- A thin bar that only marks where you are. -->
     <Style x:Key="ThinBar" TargetType="ScrollBar">
         <Setter Property="Width" Value="10" />

@@ -45,11 +45,12 @@ static class TwoChecks
             var t = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
             object? v = p.GetValue(s);
             if (t == typeof(bool)) p.SetValue(s, !(bool)v!);
-            else if (t == typeof(double)) p.SetValue(s, v is null ? 0.3 : (double)v * 0.95 + (p.Name.EndsWith('X') || p.Name.EndsWith('Y') ? 0.05 : 0));
+            else if (t == typeof(double)) p.SetValue(s, v is null or 0.0 ? 0.3 : (double)v * 0.95 + (p.Name.EndsWith('X') || p.Name.EndsWith('Y') ? 0.05 : 0));
             else if (t == typeof(int)) p.SetValue(s, (int)v! - 12);
             else if (t.IsEnum) { var all = Enum.GetValues(t); p.SetValue(s, all.GetValue((Array.IndexOf(all, v) + 1) % all.Length)); }
             else if (p.Name is "Color1" or "Color2") p.SetValue(s, "#102030");
             else if (p.Name == "Font") p.SetValue(s, "Storybook");
+            else if (p.Name == "Photo") p.SetValue(s, "photo.jpg");
         }
         s.Clamp();
         var changed = Looks.Take(s);
@@ -124,6 +125,7 @@ static class TwoChecks
         var changes = new List<(string, Action)>
         {
             ("size", () => s.TextSize = 1.2), ("font", () => s.Font = "Storybook"), ("colours", () => (s.CustomColors, s.Color1) = (true, "#FF8040")), ("background", () => s.Background = LyricsBackground.BlurredArt),
+            ("space", () => (s.Background, s.Space, s.SpaceView) = (LyricsBackground.Space, SpaceBody.Mars, SpaceAngle.CloseUp)), ("filter", () => (s.SpaceFilter, s.SpaceBlur) = (SpaceFilter.Neon, 0.4)),
             ("icons", () => s.Icons = IconStyle.Emoji), ("particles", () => s.Particles = ParticleLevel.Heavy), ("edge", () => s.Mode = GlowMode.Pulse), ("place", () => (s.LyricsX, s.LyricsY) = (0.3, 0.6)),
         };
         foreach (var style in Enum.GetValues<LyricsStyle>().Where(x => x != LyricsStyle.Focus).Append(LyricsStyle.Focus)) changes.Add((style.ToString(), () => s.Style = style));
@@ -141,6 +143,23 @@ static class TwoChecks
         double drift = media.Position - from - Stopwatch.GetElapsedTime(began).TotalSeconds;
         check($"{changes.Count} changes during a song: each is there at once and the song time runs on", showed && Math.Abs(drift) < 0.002, $"slowest {slowest:0} ms ({late}), drift {drift * 1000:0.0} ms");
         check("and the laptop still shows the cover and the panel", control.Panel == panel && control.Shift == 0, "");
+
+        // Space on the monitor
+        Looks.Reset(s);
+        (s.Background, s.Space) = (LyricsBackground.Space, SpaceBody.Earth); s.Update();
+        await Until(() => stage.Space.Scene is PlanetScene && !stage.Space.Busy, 10);
+        check("space behind the lyrics on the monitor", stage.Space.Scene is PlanetScene && stage.Scene is not null && stage.Shift == 1 && control.Space.Scene is null, "");
+        await Shot("space");
+        s.Space = SpaceBody.SolarSystem; s.Update();
+        await Until(() => stage.Space.Scene is SolarScene && !stage.Space.Busy, 10);
+        var jupiter = ((SolarScene)stage.Space.Scene!).Where(SpaceBody.Jupiter);
+        panel.Preview.Press(jupiter); panel.Preview.Release(jupiter);
+        await Until(() => ((SolarScene)stage.Space.Scene!).Flying); await Until(() => !((SolarScene)stage.Space.Scene!).Flying);
+        jupiter = ((SolarScene)stage.Space.Scene!).Where(SpaceBody.Jupiter);
+        check("a click on Jupiter in the preview flies there on the monitor", s.SpaceFocus == SpaceBody.Jupiter && Math.Abs(jupiter.X - 0.5) < 0.05, $"{s.SpaceFocus} at {jupiter.X:0.00}");
+        await Shot("jupiter");
+        s.Background = LyricsBackground.Black; s.Update();
+        check("another background lets go of the planets", await Until(() => stage.Space.Scene is null), "");
 
         // Dragging in the preview
         Looks.Reset(s); s.Update();

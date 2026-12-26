@@ -11,7 +11,7 @@ namespace Afterglow.Services;
 public enum GlowMode { Still, Pulse, Chase, Split, Liquid }
 public enum LyricsStyle { Focus, Constellation, Chat, Fisheye }
 public enum ParticleLevel { Off, Light, Heavy }
-public enum LyricsBackground { Black, AlbumArt, BlurredArt }
+public enum LyricsBackground { Black, AlbumArt, BlurredArt, Space, Photo }
 
 public sealed class Settings
 {
@@ -53,6 +53,19 @@ public sealed class Settings
     public bool Shuffle { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
     [Look] public LyricsBackground Background { get; set; } = LyricsBackground.AlbumArt;
+    [Look, JsonConverter(typeof(JsonStringEnumConverter))] public SpaceBody Space { get; set; } = SpaceBody.Earth;
+    [Look, JsonConverter(typeof(JsonStringEnumConverter))] public SpaceAngle SpaceView { get; set; } = SpaceAngle.Horizon;
+    [Look, JsonConverter(typeof(JsonStringEnumConverter))] public SpaceMotion SpaceMotion { get; set; } = SpaceMotion.SlowSpin;
+    [Look, JsonConverter(typeof(JsonStringEnumConverter))] public SpaceFilter SpaceFilter { get; set; } = SpaceFilter.Natural;
+    [Look] public double FilterStrength { get; set; } = 1;       // 0..1
+    [Look] public double SpaceBrightness { get; set; } = 1;      // 0.4..1.6
+    [Look] public double SpaceBlur { get; set; }                 // 0..1
+    [Look, JsonConverter(typeof(JsonStringEnumConverter))] public SpaceShuffle SpaceShuffle { get; set; }
+    /// <summary>The planet that the camera has flown to in the solar system.</summary>
+    [Look] public SpaceBody? SpaceFocus { get; set; }
+    /// <summary>The user's own photos, copied into the app's folder, and the one that is shown.</summary>
+    public List<string> Photos { get; set; } = [];
+    [Look] public string? Photo { get; set; }
     /// <summary>Specks of light over the picture behind the lyrics.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     [Look] public ParticleLevel Particles { get; set; } = ParticleLevel.Light;
@@ -125,6 +138,10 @@ public sealed class Settings
         DesktopSize = Math.Clamp(DesktopSize, 0.5, 1.8);
         DesktopAcross = Math.Clamp(DesktopAcross, 0, 1);
         DesktopDown = Math.Clamp(DesktopDown, 0, 1);
+        FilterStrength = Math.Clamp(FilterStrength, 0, 1);
+        SpaceBrightness = Math.Clamp(SpaceBrightness, 0.4, 1.6);
+        SpaceBlur = Math.Clamp(SpaceBlur, 0, 1);
+        Photos ??= [];
         LyricsX = Place(LyricsX);
         LyricsY = Place(LyricsY);
         Offsets ??= [];

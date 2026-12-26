@@ -23,6 +23,7 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- screens   awkward words on screens of all shapes, over bright and dark covers
 //   dotnet run --project tests/Afterglow.Checks -- displays  two displays: every role, unplugging, plugging in, and staying in time
 //   dotnet run --project tests/Afterglow.Checks -- two [DIR]  two-screen mode with its Edit panel: changes during a song, dragging, pausing, swapping, unplugging
+//   dotnet run --project tests/Afterglow.Checks -- space [DIR [planets|rest]]  every planet, view, motion and filter, and the solar system
 //   dotnet run --project tests/Afterglow.Checks -- desktop [DIR]  the lyrics over the desktop: click-through, place, size, every style
 //   dotnet run --project tests/Afterglow.Checks -- menu [DIR]     every choice of the tray menu
 //   dotnet run --project tests/Afterglow.Checks -- fonts [DIR]    every font, small and large, in every style
@@ -60,6 +61,11 @@ static class Program
             case "store": Run(() => StoreChecks.RunAsync(Check)); break;
             case "cover": Run(() => Cover.WindowAsync(Check)); break;
             case "two": Run(() => TwoChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "space": Run(() => SpaceChecks.RunAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
+            case "thumbs": Run(() => SpaceChecks.ThumbsAsync(args[1])); break;
+            case "shader": ShaderMaker.Run(args[1], args[2]); break;
+            case "sheet": SkyMaker.Sheet(args[1], int.Parse(args[2]), int.Parse(args[3]), args[4..]); break;
+            case "sky": SkyMaker.Run(args[1], args[2], args.Length > 3 ? args[3] : ""); break;
             case "displays": Run(() => ScreenChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "desktop": Run(() => DesktopChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "menu": Run(() => MenuChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
