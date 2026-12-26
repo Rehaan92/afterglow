@@ -668,7 +668,7 @@ public partial class LyricsWindow : Window
     internal OrbitList Orbit => _orbit;
     double _orbitOn;
     /// <summary>Null in windows that have no list.</summary>
-    public SongList? Songs { get => _songs; init { _songs = value; if (value is not null) { value.Changed += OnSongs; Closed += (_, _) => value.Changed -= OnSongs; } } }
+    public SongList? Songs { get => _songs; init { _songs = value; if (value is not null) { value.Changed += OnSongs; _orbit.Clicked += OnOrbitSong; Closed += (_, _) => value.Changed -= OnSongs; } } }
     readonly SongList? _songs;
     bool HasOrbit => _settings.Orbit && _songs is not null && !ArtOnly;
 
@@ -678,6 +678,19 @@ public partial class LyricsWindow : Window
         _orbit.Set(_songs!.Items, _songs.Current, _songs.Ahead, Unit);
         if (IsLoaded) Refresh();
     }
+
+    /// <summary>A click on a song in the corner plays it.</summary>
+    async void OnOrbitSong(SongItem song)
+    {
+        if (IsStage || _songs is not { } songs) return;
+        if (!songs.Spotify.CanPlay) { SongPicker.Open(songs, _media, this); return; }
+        try { if (await songs.PlayAsync(song.Title, song.Artist, song.Uri, song.Uri is not null) is { } problem && IsVisible) SongPicker.Open(songs, _media, this, problem); }
+        catch (Exception ex) { Log.Write("Choosing a song", ex); }
+    }
+    void OnSongList(object s, RoutedEventArgs e) { if (_songs is not null) SongPicker.Open(_songs, _media, this); }
+
+    /// <summary>Makes room for the browser while the user logs in there.</summary>
+    internal bool Aside { set { if (_role != ScreenRole.Controls && !IsStage) Topmost = !value; } }
 
     void AnimateOrbit(double dt)
     {
@@ -867,7 +880,7 @@ public partial class LyricsWindow : Window
     {
         Cursor = Cursors.Arrow;
         if (IsStage) { _idle.Stop(); _idle.Start(); return; }
-        Controls.IsHitTestVisible = Side.IsHitTestVisible = true;
+        Controls.IsHitTestVisible = Side.IsHitTestVisible = _orbit.IsHitTestVisible = true;
         if (_page == Page.Lyrics) _media.Volume.Refresh();
         foreach (var e in new FrameworkElement[] { Controls, Side, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.15)));
         _idle.Stop();
@@ -880,7 +893,7 @@ public partial class LyricsWindow : Window
         if (Mouse.Captured is not null || PanelOpen || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
         _idle.Stop();
         Cursor = Cursors.None;
-        Controls.IsHitTestVisible = Side.IsHitTestVisible = false;
+        Controls.IsHitTestVisible = Side.IsHitTestVisible = _orbit.IsHitTestVisible = false;
         foreach (var e in new FrameworkElement[] { Controls, Side, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.5)));
     }
 

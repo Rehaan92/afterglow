@@ -9,7 +9,7 @@ namespace Afterglow.Views;
 
 /// <summary>
 /// A small moon in the bottom left corner with songs around its edge, like the hand of a clock each: earlier ones above, the current one
-/// brightest, and the ones to come below. When the song changes, everything turns by one place.
+/// brightest, and the ones to come below. When the song changes, everything turns by one place. A click on a song chooses it.
 /// </summary>
 sealed class OrbitList : Canvas
 {
@@ -25,6 +25,7 @@ sealed class OrbitList : Canvas
         public required RotateTransform Turn;
         public required SongItem Song;
         public double From, To, FromSeen, ToSeen, Angle, Seen;
+        public bool? Can;
     }
 
     readonly Dictionary<string, Row> _rows = [];
@@ -39,12 +40,17 @@ sealed class OrbitList : Canvas
     bool _loading;
 
     public event Action? Ready;
+    /// <summary>A song that is not the current one was clicked.</summary>
+    public event Action<SongItem>? Clicked;
+    string? _current;
     public bool Turning => MediaSource.Now() - _since < TurnTime;
     internal IEnumerable<(SongItem Song, double Angle, double Opacity)> Shown => _rows.Values.Where(r => r.Seen > 0.01).OrderByDescending(r => r.Angle).Select(r => (r.Song, r.Angle, r.Seen));
 
     public OrbitList()
     {
+        // The window switches this on while the mouse is in use.
         IsHitTestVisible = false;
+        foreach (UIElement e in new UIElement[] { _glow, _path, _edge, _from }) e.IsHitTestVisible = false;
         _ball.Children.Add(new ModelVisual3D { Content = _world });
         RenderOptions.SetEdgeMode(_ball, EdgeMode.Aliased);
         _ball.Camera = new OrthographicCamera(new Point3D(0, 0, 4), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 2) { NearPlaneDistance = 0.5, FarPlaneDistance = 8 };
@@ -57,6 +63,7 @@ sealed class OrbitList : Canvas
     {
         if (unit != _unit) { foreach (var r in _rows.Values) Children.Remove(r.Look); _rows.Clear(); _unit = unit; }
         bool fresh = _rows.Count == 0;
+        _current = current >= 0 && current < songs.Count ? songs[current].Id : null;
         double middle = ahead ? 44 : 12;
         var wanted = new HashSet<string>();
         bool moved = false;
@@ -118,6 +125,9 @@ sealed class OrbitList : Canvas
             if (t >= 1 && r.ToSeen == 0) { Children.Remove(r.Look); _rows.Remove(id); continue; }
             double look = r.Seen * Math.Clamp((r.Angle - First + 6) / 5, 0, 1);
             if (r.Look.Opacity != look) r.Look.Opacity = look;
+            bool can = look > 0.1 && id != _current;
+            // Kept here because WPF says no for everything while the whole list is switched off.
+            if (r.Can != can) r.Look.IsHitTestVisible = (r.Can = can) == true;
             if (r.Turn.Angle != -r.Angle) r.Turn.Angle = -r.Angle;
             SetLeft(r.Look, x);
             SetTop(r.Look, y - r.Look.Height / 2);
@@ -148,12 +158,14 @@ sealed class OrbitList : Canvas
         var cover = new Border { Width = CoverSide * u, Height = CoverSide * u, CornerRadius = new CornerRadius(4 * u), Background = song.Cover is null ? new SolidColorBrush(Color.FromRgb(46, 44, 56)) : new ImageBrush(song.Cover) { Stretch = Stretch.UniformToFill } };
         RenderOptions.SetBitmapScalingMode(cover, BitmapScalingMode.HighQuality);
         if (song.Cover is null) cover.Child = new TextBlock { Text = "\uE8D6", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 20 * u, Foreground = new SolidColorBrush(Color.FromArgb(0x99, 255, 255, 255)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14 * u, 0, 0, 0), Children = { Text(song.Title, 19, FontWeights.SemiBold, 255) } };
+        var words = new StackPanel { Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14 * u, 0, 0, 0), Children = { Text(song.Title, 19, FontWeights.SemiBold, 255) } };
         if (song.Artist.Length > 0) words.Children.Add(Text(song.Artist, 15, FontWeights.Normal, 0xB4));
         // From the middle of the moon outwards, so that turning it moves the song around the edge.
         double height = (CoverSide + 6) * u;
         var turn = new RotateTransform(0, 0, height / 2);
         var look = new StackPanel { Orientation = Orientation.Horizontal, Height = height, Opacity = 0, RenderTransform = turn, CacheMode = new BitmapCache(1.5) { EnableClearType = false }, Children = { new Border { Width = Start * u }, cover, words } };
+        look.Cursor = System.Windows.Input.Cursors.Hand;
+        look.MouseLeftButtonUp += (_, e) => { e.Handled = true; Clicked?.Invoke(song); };
         return new Row { Look = look, Turn = turn, Song = song };
     }
 

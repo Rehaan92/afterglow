@@ -58,7 +58,7 @@ The Store page and the Start menu show `Afterglow Lyrics`.
 | Question | Answer |
 | --- | --- |
 | Category | Music |
-| Does it access, collect or send personal information? | Yes. The title, artist, album and length of the song go to a lyrics service. If someone connects Spotify, the app also reads their queue from Spotify. |
+| Does it access, collect or send personal information? | Yes. The title, artist, album and length of the song go to a lyrics service. If someone connects Spotify, the app also reads their queue from Spotify, and sends it the words of a search and the song they choose. |
 | Privacy policy | `https://github.com/Rehaan92/afterglow/blob/main/PRIVACY.md` |
 | Website | `https://github.com/Rehaan92/afterglow` |
 | Support | `https://github.com/Rehaan92/afterglow/issues` |
@@ -108,7 +108,7 @@ MORE
 GOOD TO KNOW
 • Afterglow does not play or contain music. It follows music apps and websites that show the current song in Windows.
 • Lyrics come from LRCLIB, a free community database. Not every song has lyrics there, and word timing is estimated from the timing of each line.
-• No account and no ads. To find lyrics, the title, artist, album and length of the song are sent to lrclib.net. Connecting Spotify, to see which songs come next, is optional and needs Spotify Premium.
+• No account and no ads. To find lyrics, the title, artist, album and length of the song are sent to lrclib.net. Connecting Spotify, to choose songs and see which come next, is optional and needs Spotify Premium.
 • Beat Flash makes the edge light flash. You can make it softer or switch it off.
 • Afterglow is open source.
 ```

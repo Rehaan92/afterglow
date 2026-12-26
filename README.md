@@ -52,6 +52,7 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Lyrics over the normal desktop | Ctrl+Alt+D, or the tray menu |
 | Lyrics on one screen, controls on the other | **Two screens** in the tray menu or the Edit panel |
 | Choose a picture of space | Choose **Space** as the background anywhere: a window with all of them opens |
+| Choose a song on Spotify | **Songs** on the cover page, in the lyrics view or in the player, or **Choose a song** in the tray menu |
 | Swap the two screens | Ctrl+Alt+M, or **Swap screens** |
 | Change how the lyrics screen looks | **Edit** on the cover page or in the lyrics view |
 | Live wallpaper behind the desktop icons | The tray menu, or Settings |
@@ -71,14 +72,19 @@ the words and the visualizer in it to move them. Looks can be undone, reset, and
 
 If the monitor doesn't appear, press Win+P and choose **Extend**. When it is unplugged Afterglow goes back to one screen, and when it returns, to two.
 
-## Spotify's queue in the song list
+## Choosing songs on Spotify
 
-The song list shows the songs you have played. With Spotify Premium it can also show the ones that come next. Spotify only allows that with
-a Client ID of your own, which is free:
+With Spotify Premium you can change the song without leaving Afterglow. **Songs** opens a window with a search box, the songs that come next
+and the ones you have played; a click plays one, and your playlist goes on after it. In the lyrics view you can also click a song around the
+moon, which then shows the ones that come next too. Spotify itself has to be open, because it plays the music.
+
+Spotify only allows this with a Client ID of your own, which is free:
 
 1. Open [Spotify's dashboard](https://developer.spotify.com/dashboard), log in and choose **Create app**. Any name will do. Tick **Web API**.
 2. As the Redirect URI enter `http://127.0.0.1:8000/callback`, and save.
 3. Copy the Client ID into **Edit > Song list** in Afterglow and choose **Connect Spotify**. Your browser opens Spotify's own login page.
+
+If you connected Spotify in version 1.3, choose **Songs** and **Connect once more**: until then Afterglow could only read what plays.
 
 ## Android
 
@@ -161,6 +167,7 @@ dotnet run --project tests/Afterglow.Checks -- icons     # icon styles
 dotnet run --project tests/Afterglow.Checks -- two       # two screens: Edit panel, preview, unplugging, sizes and scaling
 dotnet run --project tests/Afterglow.Checks -- inside    # the edge light inside the full-screen view
 dotnet run --project tests/Afterglow.Checks -- orbit     # the song list and Spotify, against a pretend server
+dotnet run --project tests/Afterglow.Checks -- songs     # choosing a song, against a pretend server
 dotnet run --project tests/Afterglow.Checks -- wallpaper # the live wallpaper and the pause during games
 dotnet run --project tests/Afterglow.Checks -- speed a   # frames per second with everything on; the PC must not be locked
 dotnet run --project tests/Afterglow.Checks -- displays  # two displays, unplugging and plugging in

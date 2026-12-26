@@ -118,7 +118,7 @@ static class OrbitChecks
             check("saying no on Spotify's page connects nothing", !spotify.Connected && !spotify.Waiting && fake.Tokens == 0 && spotify.Problem is not null, spotify.Problem ?? "");
             allow = true;
             await spotify.ConnectAsync(Id);
-            check("the login is Spotify's own page, with a one-time code challenge and only the right to read", opened!.StartsWith("https://accounts.spotify.com/authorize?") && asked["code_challenge_method"] == "S256" && asked["redirect_uri"].StartsWith("http://127.0.0.1:") && asked["redirect_uri"].EndsWith("/callback") && asked["scope"] == "user-read-playback-state user-read-currently-playing", "");
+            check("the login is Spotify's own page, with a one-time code challenge, for reading and choosing what plays and nothing else", opened!.StartsWith("https://accounts.spotify.com/authorize?") && asked["code_challenge_method"] == "S256" && asked["redirect_uri"].StartsWith("http://127.0.0.1:") && asked["redirect_uri"].EndsWith("/callback") && asked["scope"] == "user-read-playback-state user-read-currently-playing user-modify-playback-state", "");
             check("only an answer that carries our secret counts", strangers == "404404", strangers);
             check("then it is connected", spotify.Connected && fake.Bad is null && spotify.Problem is null, $"{fake.Bad} {spotify.Problem}");
             string kept = Encoding.Latin1.GetString(File.ReadAllBytes(Path.Combine(folder, "spotify.bin")));

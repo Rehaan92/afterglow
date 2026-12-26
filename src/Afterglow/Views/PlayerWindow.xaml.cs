@@ -12,6 +12,8 @@ public partial class PlayerWindow : Window
 {
     readonly MediaSource _media;
     readonly Action _lyrics, _settings;
+    /// <summary>Opens the window for choosing a song.</summary>
+    public Action? Songs { get; init; }
     bool _expanded;
 
     static readonly DependencyProperty ExpandProperty = DependencyProperty.Register("Expand", typeof(double), typeof(PlayerWindow),
@@ -130,6 +132,7 @@ public partial class PlayerWindow : Window
     void OnPlayPause(object s, RoutedEventArgs e) => _media.PlayPause();
     void OnNext(object s, RoutedEventArgs e) => _media.Next();
     void OnLyrics(object s, RoutedEventArgs e) => _lyrics();
+    void OnSongs(object s, RoutedEventArgs e) => Songs?.Invoke();
     void OnSettings(object s, RoutedEventArgs e) => _settings();
     void OnMinimise(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void OnClose(object s, RoutedEventArgs e) => Close();

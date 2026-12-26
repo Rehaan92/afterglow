@@ -29,6 +29,7 @@ public sealed partial class EditPanel : UserControl
     public event Action? CloseAsked;
 
     readonly SongList? _songs;
+    readonly ScrollViewer _scroll;
 
     public EditPanel(Settings settings, MediaSource media, LookHistory? history, Func<LyricsWindow?> stage, SongList? songs = null)
     {
@@ -60,11 +61,11 @@ public sealed partial class EditPanel : UserControl
         top.Children.Add(Note("Drag things in the picture to move them. Double-click puts them back."));
 
         BuildParts();
-        var scroll = new ScrollViewer { Content = _parts, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        _scroll = new ScrollViewer { Content = _parts, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         var all = new DockPanel();
         DockPanel.SetDock(top, Dock.Top);
         all.Children.Add(top);
-        all.Children.Add(scroll);
+        all.Children.Add(_scroll);
         Content = all;
 
         Load();
@@ -85,6 +86,14 @@ public sealed partial class EditPanel : UserControl
     }
 
     internal LivePreview Preview => _preview;
+
+    /// <summary>Opens a part and scrolls to it.</summary>
+    internal void Go(string part)
+    {
+        if (_parts.Children.OfType<ToggleButton>().FirstOrDefault(h => part.Equals(h.Content)) is not { } head) return;
+        if (head.IsChecked != true) { head.IsChecked = true; head.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
+        Dispatcher.BeginInvoke(() => _scroll.ScrollToVerticalOffset(head.TranslatePoint(default, _parts).Y), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
 
     void Load()
     {
@@ -406,7 +415,7 @@ public sealed partial class EditPanel : UserControl
         // Spotify, for the songs to come
         var state = Note("");
         var steps = new StackPanel();
-        steps.Children.Add(Note("With Spotify Premium the list can show the songs that come next. You need a free Client ID from Spotify:"));
+        steps.Children.Add(Note("With Spotify Premium you can choose songs here, and the list shows the ones that come next. You need a free Client ID from Spotify:"));
         steps.Children.Add(Note("1. Open Spotify's dashboard, log in and choose \u201CCreate app\u201D.\n2. Any name will do. Tick \u201CWeb API\u201D.\n3. Paste this as the Redirect URI:"));
         var address = new TextBox { Style = (Style)Find("GlassBox"), Text = Spotify.RedirectUri, IsReadOnly = true, Margin = new Thickness(0, 4, 0, 4) };
         AutomationProperties.SetName(address, "Redirect URI");
@@ -420,19 +429,21 @@ public sealed partial class EditPanel : UserControl
         var connect = Push("Connect Spotify", () => _ = songs.Spotify.ConnectAsync(id.Text), "Opens Spotify's own login page in your browser");
         connect.Margin = new Thickness(8, 0, 0, 0);
         steps.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { open, connect } });
-        steps.Children.Add(Note("You log in on Spotify's page in your browser. Afterglow never asks for your password and can only read what plays."));
+        steps.Children.Add(Note("You log in on Spotify's page in your browser. Afterglow never asks for your password. It can read what plays and start the song you choose, nothing else in your account."));
+        var again = Push("Connect once more", () => _ = songs.Spotify.ConnectAsync(songs.Spotify.ClientId ?? ""), "Opens Spotify's own page in your browser");
+        again.Margin = new Thickness(0, 0, 8, 0);
         var off = Push("Disconnect Spotify", songs.Spotify.Disconnect);
-        off.HorizontalAlignment = HorizontalAlignment.Left;
         part.Children.Add(state);
         part.Children.Add(steps);
-        part.Children.Add(off);
+        part.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { again, off } });
         _loads.Add(() =>
         {
             bool on = songs.Spotify.Connected;
-            state.Text = songs.Spotify.Problem ?? (on ? "Connected to Spotify. The songs to come are shown while Spotify plays." : songs.Spotify.Waiting ? "Waiting for you to log in on Spotify's page in your browser\u2026" : "");
+            state.Text = songs.Spotify.Problem ?? (songs.Spotify.Waiting ? "Waiting for you to log in on Spotify's page in your browser\u2026" : !on ? "" : songs.Spotify.CanPlay ? "Connected to Spotify. Choose songs with the Songs button, or click one around the moon. The songs to come are shown while Spotify plays." : "Connected to Spotify. " + Spotify.Again);
             state.Visibility = state.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             steps.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
             off.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            again.Visibility = on && !songs.Spotify.CanPlay && !songs.Spotify.Waiting ? Visibility.Visible : Visibility.Collapsed;
             connect.IsEnabled = !songs.Spotify.Waiting && Spotify.IsClientId(id.Text.Trim());
         });
     }

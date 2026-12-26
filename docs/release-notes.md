@@ -3,6 +3,11 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.4**
+- Change the song without opening Spotify's window: choose **Songs**, then search, or click a song that comes next or that you have played (needs Spotify Premium)
+- Songs around the moon can be clicked
+- If you connected Spotify before, choose **Songs** and **Connect once more** the first time
+
 **New in 1.3**
 - Two screens: controls and an Edit panel on one, full-screen lyrics on the other, with a live preview, undo and saved looks (swap with Ctrl+Alt+M)
 - Space backgrounds: the Sun, all planets, the Moon, Pluto, the solar system, the Milky Way, a nebula, a starry sky and shooting stars, or your own photos, with filters. Choosing Space opens a window with all the pictures

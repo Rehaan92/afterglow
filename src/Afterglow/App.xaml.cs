@@ -71,6 +71,8 @@ public partial class App : Application
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _view.OpenChanged += OnView;
         (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
+        SongPicker.SetUp = _view.ShowSongSetup;
+        _songs.Spotify.Changed += () => _view.Aside = _songs.Spotify.Waiting;
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; Rest(); };
         _wallpaper = new Wallpaper(_media, _settings, _colors, _pulse, _songs);
         _wallpaper.Failed += () =>
@@ -82,7 +84,7 @@ public partial class App : Application
         };
         _watch = new ScreenWatch(() => _view.IsOpen || _wallpaper.IsOpen || _glow.Running);
         _watch.Changed += Rest;
-        _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page));
+        _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page, () => SongPicker.Open(_songs, _media, null)));
 
         _hotkeys = new Hotkeys();
         var taken = new List<string>();
@@ -241,7 +243,7 @@ public partial class App : Application
 
     void ShowPlayer()
     {
-        _player ??= new PlayerWindow(_media, ToggleLyrics, ShowSettings);
+        _player ??= new PlayerWindow(_media, ToggleLyrics, ShowSettings) { Songs = () => SongPicker.Open(_songs, _media, _player) };
         _player.Reveal();
     }
 

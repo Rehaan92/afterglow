@@ -203,6 +203,21 @@
         </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- A song that can be chosen. -->
+    <Style x:Key="SongRow" TargetType="Button">
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+            <Border x:Name="Back" CornerRadius="8" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" Padding="6,5"><ContentPresenter /></Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#1CFFFFFF" /></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Back" Property="Background" Value="#30FFFFFF" /></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="#D0FFFFFF" /></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <!-- The name of a part of the Edit panel; it opens and closes that part. -->
     <Style x:Key="PartHead" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="White" />

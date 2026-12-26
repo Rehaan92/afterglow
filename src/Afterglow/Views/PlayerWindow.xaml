@@ -67,8 +67,10 @@
                 <Button x:Name="NextButton" Style="{StaticResource IconButton}" Width="52" Height="52" FontSize="17" Content="&#xE893;"
                         ToolTip="Next" AutomationProperties.Name="Next" Click="OnNext" />
             </StackPanel>
-            <Button x:Name="LyricsButton" Style="{StaticResource GlassButton}" Content="Lyrics" Height="38" Padding="24,0" Margin="0,20,0,0"
-                    HorizontalAlignment="Center" Click="OnLyrics" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                <Button x:Name="LyricsButton" Style="{StaticResource GlassButton}" Content="Lyrics" Height="38" Padding="24,0" Margin="4,0" Click="OnLyrics" />
+                <Button x:Name="SongsButton" Style="{StaticResource GlassButton}" Content="Songs" Height="38" Padding="24,0" Margin="4,0" ToolTip="Choose a song on Spotify" Click="OnSongs" />
+            </StackPanel>
         </StackPanel>
 
         <StackPanel x:Name="Corner" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0" Opacity="0">

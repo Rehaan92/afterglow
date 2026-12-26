@@ -12,29 +12,37 @@ using System.Windows.Media.Imaging;
 namespace Afterglow.Services;
 
 /// <summary>
-/// Reads the queue of the user's own Spotify account. The login happens on Spotify's page in the user's browser (Authorization Code with PKCE);
-/// Afterglow never sees a password. It only gets a key that can read what plays, which is kept encrypted for this Windows user.
+/// Reads the queue of the user's own Spotify account, finds songs and plays the one the user chooses. The login happens on Spotify's page in the user's browser (Authorization Code with PKCE);
+/// Afterglow never sees a password. It only gets a key that can read and change what plays, which is kept encrypted for this Windows user.
 /// </summary>
 /// <param name="folder">Null keeps the key in memory only.</param>
 public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Action<string>? browse = null)
 {
-    public sealed record Song(string Title, string Artist, BitmapSource? Cover);
+    /// <param name="Uri">Spotify's own name for the song.</param>
+    public sealed record Song(string Title, string Artist, BitmapSource? Cover, string? Uri = null);
     public sealed record Answer(Song? Playing, IReadOnlyList<Song> Next);
-    sealed class Keys { public string ClientId { get; set; } = ""; public string Access { get; set; } = ""; public string Refresh { get; set; } = ""; public DateTime Until { get; set; } }
+    sealed class Keys { public string ClientId { get; set; } = ""; public string Access { get; set; } = ""; public string Refresh { get; set; } = ""; public DateTime Until { get; set; } /* What the user allowed; empty in keys from before songs could be chosen. */ public string Scope { get; set; } = ""; }
 
     /// <summary>What the user enters in Spotify's dashboard. With PKCE Spotify accepts any port of this PC, so the real one is picked freely.</summary>
     public const string RedirectUri = "http://127.0.0.1:8000/callback";
-    const string Scope = "user-read-playback-state user-read-currently-playing";
+    const string MayPlay = "user-modify-playback-state", Scope = "user-read-playback-state user-read-currently-playing " + MayPlay;
+    internal const string Again = "To choose songs here, connect Spotify once more.", NoPlayer = "Open Spotify on this PC, then choose the song again.", Offline = "Spotify could not be reached. Check your internet connection.";
     static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
     readonly HttpClient _http = new(net ?? new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
     readonly Dictionary<string, BitmapSource?> _covers = [];
     readonly SemaphoreSlim _refreshing = new(1);
     Keys? _keys = Load(folder);
-    DateTime _waitUntil;
+    readonly Dictionary<string, IReadOnlyList<Song>> _found = [];
+    /// <summary>Spotify asked for a pause; and the same for the queue only.</summary>
+    DateTime _waitUntil, _queueUntil;
     CancellationTokenSource? _login;
 
     public bool Connected => _keys is not null;
+    /// <summary>Whether the user has allowed Afterglow to change what plays.</summary>
+    public bool CanPlay => _keys?.Scope.Split(' ').Contains(MayPlay) == true;
+    /// <summary>The Client ID of the connection there is, for connecting once more.</summary>
+    public string? ClientId => _keys?.ClientId;
     public bool Waiting => _login is not null;
     /// <summary>What went wrong last, in words for the user; null when all is well.</summary>
     public string? Problem { get; private set; }
@@ -66,10 +74,11 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
             var made = await Token(clientId, "", ("grant_type", "authorization_code"), ("code", code), ("redirect_uri", redirect), ("client_id", clientId), ("code_verifier", verifier));
             if (made is null) { Say("Spotify refused the login. Check the Client ID and the redirect address."); return; }
             Keep(made);
+            (_waitUntil, _queueUntil) = (default, default);
             Say(null);
         }
         catch (OperationCanceledException) { if (_login == stop) Say("The login took too long. Try again."); }
-        catch (Exception ex) when (ex is HttpRequestException or SocketException or IOException or System.ComponentModel.Win32Exception) { Log.Write("Spotify login: " + ex.Message); Say("Spotify could not be reached. Check your internet connection."); }
+        catch (Exception ex) when (ex is HttpRequestException or SocketException or IOException or System.ComponentModel.Win32Exception) { Log.Write("Spotify login: " + ex.Message); Say(Offline); }
         finally
         {
             listener.Stop();
@@ -82,6 +91,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
         _login?.Cancel();
         _keys = null;
         _covers.Clear();
+        _found.Clear();
         try { if (folder is not null) File.Delete(FileOf(folder)); } catch (Exception ex) { Log.Write("Spotify", ex); }
         Say(null);
     }
@@ -120,51 +130,200 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
     }
 
     /// <summary>What plays and what comes next, or null when that is not known.</summary>
-    public async Task<Answer?> QueueAsync()
+    public async Task<Answer?> QueueAsync(int most = 6)
     {
-        if (_keys is null || DateTime.UtcNow < _waitUntil) return null;
-        if (_keys.Until < DateTime.UtcNow.AddMinutes(1) && !await Renew()) return null;
-        var reply = await Get();
-        if (reply.StatusCode == HttpStatusCode.Unauthorized) { reply.Dispose(); if (!await Renew()) return null; reply = await Get(); }
+        if (DateTime.UtcNow < _queueUntil || await Send(HttpMethod.Get, "me/player/queue") is not { } reply) return null;
         using (reply)
         {
-            if (reply.StatusCode == HttpStatusCode.TooManyRequests)
-            {
-                _waitUntil = DateTime.UtcNow + (reply.Headers.RetryAfter?.Delta is { } d ? TimeSpan.FromSeconds(Math.Clamp(d.TotalSeconds, 5, 3600)) : TimeSpan.FromMinutes(2));
-                return null;
-            }
-            if (reply.StatusCode == HttpStatusCode.Forbidden) { _waitUntil = DateTime.UtcNow.AddMinutes(10); Say("Spotify does not let this account read the queue. That needs Spotify Premium."); return null; }
+            if (reply.StatusCode == HttpStatusCode.Forbidden) { _queueUntil = DateTime.UtcNow.AddMinutes(10); Say("Spotify does not let this account read the queue. That needs Spotify Premium."); return null; }
             if (reply.StatusCode != HttpStatusCode.OK) return null;
             if (Problem is not null) Say(null);
             using var json = JsonDocument.Parse(await reply.Content.ReadAsStringAsync());
             var playing = json.RootElement.TryGetProperty("currently_playing", out var now) ? await Read(now, false) : null;
-            var next = new List<Song>();
-            if (json.RootElement.TryGetProperty("queue", out var queue) && queue.ValueKind == JsonValueKind.Array)
-                foreach (var q in queue.EnumerateArray().Take(6)) if (await Read(q, true) is { } song) next.Add(song);
-            return new Answer(playing, next);
+            return new Answer(playing, json.RootElement.TryGetProperty("queue", out var queue) ? await Songs(queue, most, true) : []);
         }
     }
 
-    async Task<HttpResponseMessage> Get()
+    async Task<IReadOnlyList<Song>> Songs(JsonElement list, int most, bool covers) =>
+        list.ValueKind == JsonValueKind.Array ? (await Task.WhenAll(list.EnumerateArray().Take(most).Select(e => Read(e, covers)))).OfType<Song>().ToList() : [];
+
+    /// <summary>Asks Spotify, with a fresh key when the old one has run out. Null when there is no connection, or Spotify wants a pause.</summary>
+    async Task<HttpResponseMessage?> Send(HttpMethod method, string path, object? body = null)
     {
-        using var ask = new HttpRequestMessage(HttpMethod.Get, "https://api.spotify.com/v1/me/player/queue");
-        ask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _keys?.Access);
-        return await _http.SendAsync(ask);
+        if (_keys is null || DateTime.UtcNow < _waitUntil) return null;
+        if (_keys.Until < DateTime.UtcNow.AddMinutes(1) && !await Renew()) return null;
+        async Task<HttpResponseMessage> Once()
+        {
+            using var ask = new HttpRequestMessage(method, "https://api.spotify.com/v1/" + path);
+            ask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _keys?.Access);
+            // Spotify wants a length also when there is nothing to send.
+            if (method != HttpMethod.Get) ask.Content = new StringContent(body is null ? "" : JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+            return await _http.SendAsync(ask);
+        }
+        var reply = await Once();
+        if (reply.StatusCode == HttpStatusCode.Unauthorized) { reply.Dispose(); if (!await Renew()) return null; reply = await Once(); }
+        if (reply.StatusCode != HttpStatusCode.TooManyRequests) return reply;
+        _waitUntil = DateTime.UtcNow + (reply.Headers.RetryAfter?.Delta is { } d ? TimeSpan.FromSeconds(Math.Clamp(d.TotalSeconds, 5, 3600)) : TimeSpan.FromMinutes(2));
+        reply.Dispose();
+        return null;
     }
+
+    // ---- choosing a song ----
+
+    /// <summary>Songs that fit the words, best first. Problem says in words for the user why there are none.</summary>
+    public async Task<(IReadOnlyList<Song> Songs, string? Problem)> SearchAsync(string words)
+    {
+        words = string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (words.Length == 0) return ([], null);
+        if (words.Length > 200) words = words[..200];
+        // Spotify counts every search, so the same one is not sent twice.
+        if (_found.TryGetValue(words.ToLowerInvariant(), out var there)) return (there, null);
+        return await Try<(IReadOnlyList<Song>, string?)>(async () =>
+        {
+            // Ten is the most that Spotify gives at once.
+            using var reply = await Send(HttpMethod.Get, "search?" + Form(("q", words), ("type", "track"), ("limit", "10")));
+            if (await Trouble(reply) is { } problem) return ([], problem);
+            using var json = JsonDocument.Parse(await reply!.Content.ReadAsStringAsync());
+            var songs = json.RootElement.TryGetProperty("tracks", out var t) && t.TryGetProperty("items", out var items) ? await Songs(items, 10, true) : [];
+            if (_found.Count > 40) _found.Clear();
+            return (_found[words.ToLowerInvariant()] = songs, null);
+        }, p => ([], p));
+    }
+
+    /// <summary>Plays a song now, and lets what was going to come next follow it. Returns what went wrong in words for the user, or null.</summary>
+    /// <param name="ahead">It was chosen from the songs to come, so Spotify goes forward to it.</param>
+    public Task<string?> PlayAsync(Song song, bool ahead) => Try(async () =>
+    {
+        if (!CanPlay) return Again;
+        if (song.Uri is null)
+        {
+            // A song from the list on this PC, which only knows its name.
+            var (songs, problem) = await SearchAsync($"{song.Title} {song.Artist}");
+            if (problem is not null) return problem;
+            if (songs.FirstOrDefault(s => Alike(s, song)) is not { } match) return $"Spotify has no song \u201C{song.Title}\u201D by {(song.Artist.Length > 0 ? song.Artist : "this artist")}.";
+            (song, ahead) = (match, false);
+        }
+        var before = await Coming();
+        int at = Place(before, song);
+        if (ahead && at >= 0 || at == 0) return await Forward(at + 1);
+        // Files on the user's PC and the like can be skipped to, but not asked for.
+        if (!CanAsk(song.Uri)) return "That song is not in the queue any more.";
+
+        // Behind the current song and then one forward: that way the playlist that is playing goes on afterwards.
+        if (await Do(HttpMethod.Post, "me/player/queue?uri=" + Uri.EscapeDataString(song.Uri!)) is { } refused)
+            return refused == NoPlayer ? await Start(song) : refused;
+        var now = before;
+        int place = -1;
+        for (int i = 0; i < 5 && place < 0; i++)
+        {
+            await Task.Delay(Pause);
+            now = await Coming();
+            place = Place(now, song);
+            // Spotify may not have noticed yet.
+            if (at >= 0 && place >= at) place = -1;
+        }
+        if (place == 0) return await Forward(1);
+        // Songs that the user has queued come first. They stay queued, and the chosen song is started directly.
+        string[] uris = [song.Uri!, .. now.Skip(place + 1).Select(s => s.Uri).Where(CanAsk).OfType<string>().Where(u => u != song.Uri)];
+        return await Do(HttpMethod.Put, "me/player/play", new { uris });
+    }, p => p);
+
+    /// <summary>Time for Spotify to take in what it was told. The checks make it short.</summary>
+    internal TimeSpan Pause { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    async Task<string?> Forward(int steps)
+    {
+        for (int i = 0; i < steps; i++)
+        {
+            if (i > 0) await Task.Delay(Pause);
+            if (await Do(HttpMethod.Post, "me/player/next") is { } problem) return problem;
+        }
+        return null;
+    }
+
+    /// <summary>Spotify is open but has not played for a while: starts it on this PC, never on a speaker or a phone somewhere else.</summary>
+    async Task<string?> Start(Song song)
+    {
+        using var reply = await Send(HttpMethod.Get, "me/player/devices");
+        if (await Trouble(reply) is { } problem) return problem;
+        using var json = JsonDocument.Parse(await reply!.Content.ReadAsStringAsync());
+        if (!json.RootElement.TryGetProperty("devices", out var list) || list.ValueKind != JsonValueKind.Array) return NoPlayer;
+        var here = list.EnumerateArray().Where(d => Text(d, "id") is { Length: > 0 } && Text(d, "type") is "Computer" && !(d.TryGetProperty("is_restricted", out var r) && r.ValueKind == JsonValueKind.True)).ToList();
+        string? id = here.Where(d => string.Equals(Text(d, "name"), Environment.MachineName, StringComparison.OrdinalIgnoreCase)).Concat(here).Select(d => Text(d, "id")).FirstOrDefault();
+        return id is null ? NoPlayer : await Do(HttpMethod.Put, "me/player/play?device_id=" + Uri.EscapeDataString(id), new { uris = new[] { song.Uri } });
+    }
+
+    async Task<string?> Do(HttpMethod method, string path, object? body = null)
+    {
+        using var reply = await Send(method, path, body);
+        return await Trouble(reply);
+    }
+
+    /// <summary>The songs to come, as many as Spotify tells.</summary>
+    async Task<IReadOnlyList<Song>> Coming()
+    {
+        using var reply = await Send(HttpMethod.Get, "me/player/queue");
+        if (reply?.StatusCode != HttpStatusCode.OK) return [];
+        using var json = JsonDocument.Parse(await reply.Content.ReadAsStringAsync());
+        return json.RootElement.TryGetProperty("queue", out var queue) ? await Songs(queue, 50, false) : [];
+    }
+
+    static bool CanAsk(string? uri) => uri?.Split(':') is ["spotify", "track" or "episode", { Length: > 0 } id] && id.All(char.IsAsciiLetterOrDigit);
+    /// <summary>The same recording can have another name in another country, so title and artist count too.</summary>
+    static int Place(IReadOnlyList<Song> songs, Song song)
+    {
+        for (int i = 0; i < songs.Count; i++) if (songs[i].Uri == song.Uri) return i;
+        for (int i = 0; i < songs.Count; i++) if (Same(songs[i].Title, song.Title) && Same(songs[i].Artist, song.Artist)) return i;
+        return -1;
+    }
+    static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Windows often names only the first artist, Spotify all of them.</summary>
+    static bool Alike(Song found, Song wanted) => Same(found.Title, wanted.Title) && (wanted.Artist.Trim().Length == 0 || found.Artist.Split(", ").Any(a => wanted.Artist.Contains(a.Trim(), StringComparison.OrdinalIgnoreCase)) || found.Artist.Contains(wanted.Artist.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What an answer means for the user, or null when all is well.</summary>
+    async Task<string?> Trouble(HttpResponseMessage? reply)
+    {
+        if (reply is null)
+        {
+            if (_keys is null) return "Spotify is not connected.";
+            double left = Math.Ceiling((_waitUntil - DateTime.UtcNow).TotalMinutes);
+            return left > 0 ? $"Spotify asks Afterglow to wait. Try again in {(left == 1 ? "a minute" : $"{left:0} minutes")}." : Offline;
+        }
+        if (reply.IsSuccessStatusCode) return null;
+        string text = await reply.Content.ReadAsStringAsync();
+        Log.Write($"Spotify answered {(int)reply.StatusCode} to {reply.RequestMessage?.RequestUri?.AbsolutePath}");
+        return reply.StatusCode switch
+        {
+            HttpStatusCode.NotFound => NoPlayer,
+            HttpStatusCode.Unauthorized => Again,
+            HttpStatusCode.Forbidden when text.Contains("PREMIUM", StringComparison.OrdinalIgnoreCase) => "Spotify only lets Premium accounts choose songs from another app.",
+            HttpStatusCode.Forbidden when text.Contains("scope", StringComparison.OrdinalIgnoreCase) => Again,
+            HttpStatusCode.Forbidden => "Spotify does not allow that right now. Try again in a moment.",
+            _ => "Spotify has a problem. Try again in a moment.",
+        };
+    }
+
+    static async Task<T> Try<T>(Func<Task<T>> what, Func<string, T> failed)
+    {
+        try { return await what(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { Log.Write("Spotify: " + ex.Message); return failed(Offline); }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { Log.Write("Spotify", ex); return failed("Spotify has a problem. Try again in a moment."); }
+    }
+
+    static string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     /// <summary>A song or an episode of a podcast.</summary>
     async Task<Song?> Read(JsonElement e, bool cover)
     {
-        static string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         if (Text(e, "name") is not { Length: > 0 } title) return null;
         string artist = e.TryGetProperty("artists", out var artists) && artists.ValueKind == JsonValueKind.Array ? string.Join(", ", artists.EnumerateArray().Select(a => Text(a, "name")).OfType<string>()) : e.TryGetProperty("show", out var show) ? Text(show, "name") ?? "" : "";
-        if (!cover) return new Song(title, artist, null);
+        if (!cover) return new Song(title, artist, null, Text(e, "uri"));
         var owner = e.TryGetProperty("album", out var album) ? album : e;
         string? url = null;
         // The smallest picture that is still sharp enough
         if (owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty("images", out var images) && images.ValueKind == JsonValueKind.Array)
             url = images.EnumerateArray().Select(i => (Url: Text(i, "url"), Width: i.TryGetProperty("width", out var w) && w.ValueKind == JsonValueKind.Number ? w.GetInt32() : 300)).Where(i => i.Url is not null).OrderBy(i => i.Width < 100 ? 10000 - i.Width : i.Width).Select(i => i.Url).FirstOrDefault();
-        return new Song(title, artist, url is null ? null : await Cover(url));
+        return new Song(title, artist, url is null ? null : await Cover(url), Text(e, "uri"));
     }
 
     async Task<BitmapSource?> Cover(string url)
@@ -188,7 +347,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
             }
         }
         catch (Exception ex) { Log.Write("Spotify cover: " + ex.Message); return null; }
-        if (_covers.Count > 60) _covers.Clear();
+        if (_covers.Count > 150) _covers.Clear();
         return _covers[url] = made;
     }
 
@@ -203,6 +362,8 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
             // Someone else has just done it.
             if (DateTime.UtcNow - _renewed < TimeSpan.FromSeconds(10)) return true;
             var made = await Token(old.ClientId, old.Refresh, ("grant_type", "refresh_token"), ("refresh_token", old.Refresh), ("client_id", old.ClientId));
+            // Spotify does not always repeat what was allowed.
+            if (made is { Scope: "" }) made.Scope = old.Scope;
             if (_keys != old) return _keys is not null;
             if (made is null)
             {
@@ -231,6 +392,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
         {
             ClientId = clientId, Access = root.GetProperty("access_token").GetString()!, Until = DateTime.UtcNow.AddSeconds(root.GetProperty("expires_in").GetInt32()),
             Refresh = root.TryGetProperty("refresh_token", out var r) && r.GetString() is { Length: > 0 } next ? next : refresh,
+            Scope = Text(root, "scope") ?? "",
         };
     }
 
