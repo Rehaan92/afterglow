@@ -347,10 +347,10 @@ sealed class PlanetScene : SpaceScene
         var ring = body == SpaceBody.Saturn ? Sky.Load("ring", 0) : null;
         var rim = Task.Run(() => Rim(about, body == SpaceBody.Sun, pose, w, h));
         var stars = Task.Run(() => (Stars((int)Math.Min(2560, w * scale), (int)(Math.Min(2560, w * scale) * h / w), body == SpaceBody.Sun ? 0.3 : 1)));
-        return new PlanetScene(body, angle, w, h, pose, await map, night is null ? null : await night, ring is null ? null : await ring, await rim, await stars);
+        return new PlanetScene(body, angle, w, h, scale, pose, await map, night is null ? null : await night, ring is null ? null : await ring, await rim, await stars);
     }
 
-    PlanetScene(SpaceBody body, SpaceAngle angle, double w, double h, Pose pose, BitmapSource map, BitmapSource? night, BitmapSource? ring, BitmapSource rim, BitmapSource stars)
+    PlanetScene(SpaceBody body, SpaceAngle angle, double w, double h, double scale, Pose pose, BitmapSource map, BitmapSource? night, BitmapSource? ring, BitmapSource rim, BitmapSource stars)
     {
         (_w, _h, Width, Height) = (w, h, w, h);
         bool shines = body == SpaceBody.Sun;
@@ -365,10 +365,12 @@ sealed class PlanetScene : SpaceScene
         (_world.Width, _world.Height) = (w, h);
         Children.Add(_world);
 
-        _globe = new Globe(map, pose.R, pose.Lean, shines, night) { Place = new Point3D(pose.X - w / 2, h / 2 - pose.Y, 0) };
+        // The Sun is lit evenly from everywhere, which shows its map just as it is.
+        _globe = new Globe(map, pose.R, pose.Lean, false, night) { Place = new Point3D(pose.X - w / 2, h / 2 - pose.Y, 0) };
         _start = pose.Start;
-        byte dark = pose.Dark;
-        var world = new Model3DGroup { Children = { new AmbientLight(Color.FromRgb(dark, dark, dark)), new DirectionalLight(Colors.White, -pose.Sun), _globe.Model } };
+        byte dark = shines ? (byte)255 : pose.Dark;
+        var world = new Model3DGroup { Children = { new AmbientLight(Color.FromRgb(dark, dark, dark)), _globe.Model } };
+        if (!shines) world.Children.Insert(1, new DirectionalLight(Colors.White, -pose.Sun));
         if (ring is not null) world.Children.Add(Globe.Rings(ring, pose.R, pose.Lean, angle == SpaceAngle.NightSide ? 0.16 : 0.8, (TranslateTransform3D)((Transform3DGroup)_globe.Model.Transform).Children[3]));
         double far = pose.R * 3 + 100;
         var port = new Viewport3D
@@ -378,6 +380,9 @@ sealed class PlanetScene : SpaceScene
             Children = { new ModelVisual3D { Content = world } },
         };
         _world.Children.Add(port);
+        _port = port;
+        _rings = ring is not null;
+        _still = new BitmapCache(scale);
         Image Glow() { var i = new Image { Source = rim, Width = w, Height = h, Stretch = Stretch.Fill }; _world.Children.Add(i); return i; }
         _rim = Glow();
         _beat = Glow();
@@ -385,9 +390,24 @@ sealed class PlanetScene : SpaceScene
     }
 
     readonly double _start;
+    readonly Viewport3D _port;
+    readonly BitmapCache _still;
+    readonly bool _rings;
+    double _rested;
+    (double, double) _at;
+    /// <summary>For the checks: 1 draws a moving planet with smooth edges, however long that takes.</summary>
+    internal static int Try;
 
     public override void Update(in SpaceMoment m, Settings s)
     {
+        // Smooth edges for a ball as large as the screen take most of the graphics card's time. The light around it covers its edge,
+        // so only Saturn's rings need them. A planet that stands still is drawn once, with smooth edges, and kept.
+        _rested = _at == (m.Turn, m.Drift) && m.Beat <= 0.001 ? _rested + m.Dt : 0;
+        _at = (m.Turn, m.Drift);
+        bool still = _rested > 0.5;
+        if (_world.CacheMode is not null != still) _world.CacheMode = still ? _still : null;
+        var edges = still || _rings || Try == 1 ? EdgeMode.Unspecified : EdgeMode.Aliased;
+        if (RenderOptions.GetEdgeMode(_port) != edges) RenderOptions.SetEdgeMode(_port, edges);
         _globe.Spin = _start + m.Turn * _speed;
         double a = m.Drift * 0.11, on = m.Drift > 0 ? Math.Min(1, m.Drift / 3) : 0;
         var size = (ScaleTransform)_move.Children[0];
@@ -422,7 +442,8 @@ sealed class PlanetScene : SpaceScene
                 double white, glow;
                 if (out_ >= 0) { white = Math.Exp(-out_ / near); glow = 0.85 * Math.Exp(-out_ / (near * 2.2)) + 0.30 * Math.Exp(-out_ / wide); }
                 else { white = 0.8 * Math.Exp(out_ / (near * 0.8)); glow = 0.62 * Math.Exp(out_ / inside) + 0.35 * Math.Exp(out_ / (near * 2)); }
-                if (sun) { glow *= out_ < 0 ? 0.35 : 1; white *= 0.5; }
+                // Bright right at the edge, to cover its steps, but the Sun itself stays clear.
+                if (sun) { if (out_ < 0) glow = 0.22 * Math.Exp(out_ / inside) + 0.78 * Math.Exp(out_ / (near * 0.7)); white *= 0.5; }
                 double a = Math.Clamp(glow * lit, 0, 1), t = Math.Clamp(white * lit * 0.85, 0, 1);
                 // Slightly uneven, so that the fading does not show as steps
                 double grain = ((x * 7 + y * 13 + (x ^ y) * 5 & 15) - 7.5) / 15 / 255;

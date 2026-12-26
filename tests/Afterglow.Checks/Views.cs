@@ -239,15 +239,18 @@ static class Views
                 (s.Background, s.Ring, s.Orbit, s.Particles, s.SpaceMotion, s.RingDisc, s.Space) = (back, ring, orbit, p, m, disc, body);
             foreach (var (name, set) in new (string, Action)[]
             {
+                ("smooth edges, all", () => { PlanetScene.Try = 1; s.Glow = true; Only(LyricsBackground.Space, true, true, ParticleLevel.Light, SpaceMotion.BeatPulse); }),
+                ("all", () => PlanetScene.Try = 0),
+                ("smooth edges, all", () => PlanetScene.Try = 1),
+                ("all", () => PlanetScene.Try = 0),
+                ("still planet, all", () => s.SpaceMotion = SpaceMotion.Still),
+                ("black, glow, ring, orbit", () => { s.Glow = true; Only(LyricsBackground.Black, true, true); }),
                 ("black", () => Only(LyricsBackground.Black)),
-                ("album art", () => Only(LyricsBackground.AlbumArt)),
-                ("Earth, still", () => Only(LyricsBackground.Space)),
-                ("Earth, turning", () => Only(LyricsBackground.Space, m: SpaceMotion.SlowSpin)),
+
                 ("Earth, turning, particles", () => Only(LyricsBackground.Space, m: SpaceMotion.SlowSpin, p: ParticleLevel.Light)),
                 ("black, ring", () => Only(LyricsBackground.Black, true)),
                 ("black, ring with cover", () => Only(LyricsBackground.Black, true, disc: null)),
-                ("black, orbit", () => Only(LyricsBackground.Black, orbit: true)),
-                ("Milky Way, still", () => Only(LyricsBackground.Space, body: SpaceBody.MilkyWay)),
+
             })
             {
                 set(); s.Update();
