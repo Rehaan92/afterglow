@@ -46,6 +46,9 @@ Thank you
 
 I put them into the package, because Microsoft refuses a package with other names. Then you get the file `Afterglow.msix`.
 
+Done on 26 December 2026: the names `Afterglow Lyrics` and `Afterglow Lyric` are reserved, and the lines are in `identity.json`.
+The Store page and the Start menu show `Afterglow Lyrics`.
+
 ## 3. Fill in the submission
 
 **Pricing and availability:** all markets, free.
@@ -130,7 +133,7 @@ Notes for certification:
 ```text
 No account is needed. To test:
 1. Play any song in a music app or on a music website that shows media controls in Windows.
-2. Open Afterglow. The full-screen view opens with the song's cover, and the edges of the screen light up in its colours.
+2. Open Afterglow Lyrics. The full-screen view opens with the song's cover, and the edges of the screen light up in its colours.
 3. The cover turns into the lyrics while the song plays. Ctrl+Alt+S changes the lyrics style. Esc closes the view.
 4. Afterglow stays in the notification area next to the clock. Right-click its icon for every option, or to quit.
 5. To see the space backgrounds: right-click the icon, then Background > Space.
