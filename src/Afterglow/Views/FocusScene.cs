@@ -86,12 +86,15 @@ sealed class FocusScene : LyricScene
 sealed class CardScene : LyricScene
 {
     readonly List<(WordVisual Visual, double Strength)> _card = [];
-    readonly double _unit, _start = Services.MediaSource.Now();
+    readonly double _unit;
+    double _start = double.NaN;
 
-    public CardScene(StageLayout l, string? title, string artist)
+    /// <param name="settled">It was on screen already, so it does not fade in again.</param>
+    public CardScene(StageLayout l, string? title, string artist, bool settled = false)
     {
         _unit = l.Unit;
-        double u = l.Unit, width = l.Width * 0.8;
+        if (settled) _start = double.NegativeInfinity;
+        double u = l.Unit, width = Math.Min(l.Width * 0.8, l.Moved ? l.Free.Width : double.PositiveInfinity), middle = l.Moved ? l.Free.X + l.Free.Width / 2 : l.Width / 2;
         if (title is null)
         {
             var note = new WordVisual("\u200B", 110 * u, l.Face, note: WordIcons.MusicNote);
@@ -107,7 +110,7 @@ sealed class CardScene : LyricScene
 
         void Add(WordVisual v, double y, double strength)
         {
-            SetLeft(v, (l.Width - v.Width) / 2);
+            SetLeft(v, middle - v.Width / 2);
             SetTop(v, y);
             _card.Add((v, strength));
             Children.Add(v);
@@ -117,6 +120,7 @@ sealed class CardScene : LyricScene
     /// <summary>A slow float and breath, faded in when the card appears.</summary>
     public override void Update(in Moment m)
     {
+        if (double.IsNaN(_start)) _start = m.Now;
         double appear = m.Drawing ? Smooth((m.Now - _start) / 0.8) : 1;
         for (int i = 0; i < _card.Count; i++)
         {

@@ -19,38 +19,47 @@ public sealed class Settings
     /// <summary>Which version of Afterglow saved this: 0 before 1.2.</summary>
     public int Version { get; set; }
 
-    public bool Glow { get; set; } = true;
-    public double Thickness { get; set; } = 3;      // 1..10
-    public double Spread { get; set; } = 90;        // 20..220
-    public double Intensity { get; set; } = 1;      // 0.2..1.5
+    [Look] public bool Glow { get; set; } = true;
+    [Look] public double Thickness { get; set; } = 3;      // 1..10
+    [Look] public double Spread { get; set; } = 90;        // 20..220
+    [Look] public double Intensity { get; set; } = 1;      // 0.2..1.5
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public GlowMode Mode { get; set; } = GlowMode.Liquid;
-    public bool TwoColors { get; set; } = true;
+    [Look] public GlowMode Mode { get; set; } = GlowMode.Liquid;
+    [Look] public bool TwoColors { get; set; } = true;
     /// <summary>Share of the first colour.</summary>
-    public double Balance { get; set; } = 0.6;      // 0.1..0.9
-    public bool CustomColors { get; set; }
-    public string Color1 { get; set; } = "#8B7BFF";
-    public string Color2 { get; set; } = "#38D6E8";
+    [Look] public double Balance { get; set; } = 0.6;      // 0.1..0.9
+    [Look] public bool CustomColors { get; set; }
+    [Look] public string Color1 { get; set; } = "#8B7BFF";
+    [Look] public string Color2 { get; set; } = "#38D6E8";
     /// <summary>What each display shows, by Display.Key. Use the Screens class.</summary>
     public Dictionary<string, ScreenRole> Screens { get; set; } = [];
+    /// <summary>The controls on one display, the lyrics on the other. Use the Screens class.</summary>
+    public bool TwoScreens { get; set; }
+    public string? ControlDisplay { get; set; }
+    public string? StageDisplay { get; set; }
+    /// <summary>Middle of the lyrics as a share of the screen, or null for where the style puts them.</summary>
+    [Look] public double? LyricsX { get; set; }          // 0.1..0.9
+    [Look] public double? LyricsY { get; set; }
+    /// <summary>Looks the user has saved, by name.</summary>
+    public List<Preset> Presets { get; set; } = [];
     /// <summary>The single choice of versions before 1.2.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Monitor { get; set; }
     /// <summary>Seconds the cover page shows before the lyrics.</summary>
     public double CoverSeconds { get; set; } = 2;   // 1..10
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public LyricsStyle Style { get; set; } = LyricsStyle.Focus;
+    [Look] public LyricsStyle Style { get; set; } = LyricsStyle.Focus;
     /// <summary>Picks a different style for each song.</summary>
     public bool Shuffle { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public LyricsBackground Background { get; set; } = LyricsBackground.AlbumArt;
+    [Look] public LyricsBackground Background { get; set; } = LyricsBackground.AlbumArt;
     /// <summary>Specks of light over the picture behind the lyrics.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public ParticleLevel Particles { get; set; } = ParticleLevel.Light;
+    [Look] public ParticleLevel Particles { get; set; } = ParticleLevel.Light;
     /// <summary>Name of a font in TextFace.All.</summary>
-    public string Font { get; set; } = "Rounded";
+    [Look] public string Font { get; set; } = "Rounded";
     /// <summary>Size of the lyrics, 1 is normal.</summary>
-    public double TextSize { get; set; } = 1;       // 0.6..1.4
+    [Look] public double TextSize { get; set; } = 1;       // 0.6..1.4
     /// <summary>Shows the lyrics over the normal desktop.</summary>
     public bool Desktop { get; set; }
     public double DesktopOpacity { get; set; } = 1;      // 0.2..1
@@ -63,9 +72,9 @@ public sealed class Settings
     /// <summary>Also keeps the screen on when the full-screen view is closed.</summary>
     public bool KeepAwake { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public EmojiLevel Emojis { get; set; } = EmojiLevel.Maximum;
+    [Look] public EmojiLevel Emojis { get; set; } = EmojiLevel.Maximum;
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public IconStyle Icons { get; set; } = IconStyle.Mixed;
+    [Look] public IconStyle Icons { get; set; } = IconStyle.Mixed;
     /// <summary>Per-song lyric delay in seconds.</summary>
     public Dictionary<string, double> Offsets { get; set; } = [];
 
@@ -94,24 +103,34 @@ public sealed class Settings
         {
             if (File.Exists(File_) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(File_)) is { } s)
             {
-                s.Thickness = Math.Clamp(s.Thickness, 1, 10);
-                s.Spread = Math.Clamp(s.Spread, 20, 220);
-                s.Intensity = Math.Clamp(s.Intensity, 0.2, 1.5);
-                s.Balance = Math.Clamp(s.Balance, 0.1, 0.9);
-                s.CoverSeconds = Math.Clamp(s.CoverSeconds, 1, 10);
-                s.TextSize = Math.Clamp(s.TextSize, 0.6, 1.4);
-                s.DesktopOpacity = Math.Clamp(s.DesktopOpacity, 0.2, 1);
-                s.DesktopSize = Math.Clamp(s.DesktopSize, 0.5, 1.8);
-                s.DesktopAcross = Math.Clamp(s.DesktopAcross, 0, 1);
-                s.DesktopDown = Math.Clamp(s.DesktopDown, 0, 1);
-                s.Offsets ??= [];
-                s.Screens ??= [];
+                s.Clamp();
                 s.Upgrade();
                 return s;
             }
         }
         catch (Exception ex) { Log.Write("Settings", ex); }
         return new Settings();
+    }
+
+    /// <summary>Brings values from a file or a saved look back into range.</summary>
+    internal void Clamp()
+    {
+        Thickness = Math.Clamp(Thickness, 1, 10);
+        Spread = Math.Clamp(Spread, 20, 220);
+        Intensity = Math.Clamp(Intensity, 0.2, 1.5);
+        Balance = Math.Clamp(Balance, 0.1, 0.9);
+        CoverSeconds = Math.Clamp(CoverSeconds, 1, 10);
+        TextSize = Math.Clamp(TextSize, 0.6, 1.4);
+        DesktopOpacity = Math.Clamp(DesktopOpacity, 0.2, 1);
+        DesktopSize = Math.Clamp(DesktopSize, 0.5, 1.8);
+        DesktopAcross = Math.Clamp(DesktopAcross, 0, 1);
+        DesktopDown = Math.Clamp(DesktopDown, 0, 1);
+        LyricsX = Place(LyricsX);
+        LyricsY = Place(LyricsY);
+        Offsets ??= [];
+        Screens ??= [];
+        Presets ??= [];
+        static double? Place(double? v) => v is { } x ? Math.Clamp(x, 0.1, 0.9) : null;
     }
 
     internal void Upgrade()

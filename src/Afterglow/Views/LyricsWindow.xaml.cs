@@ -55,14 +55,28 @@ public partial class LyricsWindow : Window
         set
         {
             _role = value;
-            CoverLyrics.Visibility = value == ScreenRole.Lyrics ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var e in new UIElement[] { SoonerButton, LaterButton, OffsetText, CoverButton }) e.Visibility = value == ScreenRole.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var e in new UIElement[] { CoverLyrics, SoonerButton, LaterButton, OffsetText, CoverButton, EditButton }) e.Visibility = value == ScreenRole.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+            CoverEdit.Visibility = value is ScreenRole.Lyrics or ScreenRole.Controls ? Visibility.Visible : Visibility.Collapsed;
+            CoverSwap.Visibility = value == ScreenRole.Controls ? Visibility.Visible : Visibility.Collapsed;
+            // The lyrics screen of two-screen mode never shows a cover or a button and never takes the keyboard. The control screen is a
+            // window like any other, so that other programs can be used in front of it.
+            if (IsStage)
+            {
+                _shift = 1;
+                foreach (var e in new UIElement[] { CoverLayer, Side, Controls }) e.Visibility = Visibility.Collapsed;
+                ShowActivated = ShowInTaskbar = Focusable = false;
+                Title = "Afterglow lyrics screen";
+            }
+            Topmost = value != ScreenRole.Controls;
+            ShowTwo();
             _stage.Reset();
             ShowBackdrop();
             if (IsLoaded) Refresh();
         }
     }
     bool ArtOnly => _role == ScreenRole.AlbumArt;
+    /// <summary>The lyrics screen of two-screen mode.</summary>
+    internal bool IsStage => _role == ScreenRole.Stage;
     /// <summary>What is on screen, or on its way there.</summary>
     public Page Page => _page;
     /// <summary>How far the cover has turned into the lyrics, 0 to 1.</summary>
@@ -89,12 +103,16 @@ public partial class LyricsWindow : Window
         Halo.RenderTransform = _haloMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         Back.RenderTransform = OldBack.RenderTransform = _backMove = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         ClockPanel.RenderTransform = _clockMove;
+        PanelHost.RenderTransform = _panelMove;
+        CoverLayer.RenderTransform = _coverMove;
+        _spot = (settings.LyricsX, settings.LyricsY);
+        _settle.Tick += (_, _) => Settle();
         media.Volume.Changed += ShowVolume;
         VolumeSlider.ValueChanged += (_, a) => { if (!_volumeLoading) _media.Volume.Set(a.NewValue / 100); };
         Flow.SetPlaying(media.SteadyPlaying);
         Flow.CoverSeconds = settings.CoverSeconds;
         _look = Look;
-        _stage = new LyricsStage { Layout_ = Layout };
+        _stage = new LyricsStage { Layout_ = Layout, RenderTransform = _slide };
         Stage.Children.Add(_stage);
         _songKey = media.Track?.Key;
         _wake = media.SteadyPlaying ? 1 : 0;
@@ -111,6 +129,7 @@ public partial class LyricsWindow : Window
         SourceInitialized += (_, _) =>
         {
             Native.DarkFrame(this);
+            if (IsStage) Native.NeverActivate(this);
             HwndSource.FromHwnd(Native.Handle(this))!.AddHook(Hook);
         };
         Loaded += (_, _) => { Place(); ShowClock(); if (media.Track is null) _noSong.Start(); else ShowSong(); ShowArt(); OnState(); ShowOffset(); ShowVolume(); Wake(); if (ShowActivated) { Activate(); Focus(); } };
@@ -120,6 +139,8 @@ public partial class LyricsWindow : Window
     void Cleanup()
     {
         Flow.Changed -= Refresh;
+        _settle.Stop();
+        ClosePanel(false);
         _clock.Stop();
         _idle.Stop();
         _noSong.Stop();
@@ -147,16 +168,27 @@ public partial class LyricsWindow : Window
 
     void Place()
     {
-        if (_display is { } d && Native.Handle(this) != 0) Native.PlaceTopmost(this, d.X, d.Y, d.Width, d.Height);
+        if (_display is not { } d || Native.Handle(this) == 0) return;
+        if (_role == ScreenRole.Controls) Native.PlaceNormal(this, d.X, d.Y, d.Width, d.Height); else Native.PlaceTopmost(this, d.X, d.Y, d.Width, d.Height);
     }
 
-    public void DisplaysChanged(Display display) { _display = display; Place(); }
+    public void DisplaysChanged(Display display) { _display = display; Place(); ShowTwo(); }
 
     nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
         // Keep covering exactly one monitor when Windows suggests a size for a new scale.
         if (msg == Native.WM_DPICHANGED) Dispatcher.BeginInvoke(Place, DispatcherPriority.Loaded);
+        // Windows limits a window to the size of the desktop, which can be out of date for a moment while a larger monitor is being connected.
+        if (msg == 0x24) { System.Runtime.InteropServices.Marshal.WriteInt32(l, 32, 16000); System.Runtime.InteropServices.Marshal.WriteInt32(l, 36, 16000); }
+        if (IsStage && msg == Native.WM_MOUSEACTIVATE) { handled = true; return 3; }                         // a click there changes nothing, not even which window has the keyboard
+        if (IsStage && msg == 0x112 && ((int)w & 0xFFF0) == 0xF020) { handled = true; return 0; }             // "Minimise"
         return 0;
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (IsStage && WindowState != WindowState.Normal) { WindowState = WindowState.Normal; Place(); }
     }
 
     public bool Suspended { set { _suspended = value; OnState(); } }
@@ -212,15 +244,43 @@ public partial class LyricsWindow : Window
         ShowOffset();
         if (_look != Look)
         {
+            bool style = _look.Item1 != Look.Item1;
             _look = Look;
-            _stage.Reset();
+            if (style) _stage.Reset(); else _stage.Relay();
+            Refresh();
+        }
+        if (_spot != (_settings.LyricsX, _settings.LyricsY))
+        {
+            // The words follow the mouse as they are, and are laid out for their new place when it rests.
+            _spot = (_settings.LyricsX, _settings.LyricsY);
+            if (_laid is { } laid)
+            {
+                var to = Region().Where;
+                (_slide.X, _slide.Y) = (to.X + to.Width / 2 - laid.X - laid.Width / 2, to.Y + to.Height / 2 - laid.Y - laid.Height / 2);
+            }
+            _settle.Stop();
+            _settle.Start();
             Refresh();
         }
         ShowBackdrop();
+        ShowTwo();
     }
 
     /// <summary>The settings that change how the lyrics are laid out.</summary>
     (LyricsStyle, string, double) Look => (_settings.Style, _settings.Font, _settings.TextSize);
+    (double?, double?) _spot;
+    /// <summary>Where the lyrics on screen were laid out, and how far they have been dragged since.</summary>
+    Rect? _laid;
+    readonly TranslateTransform _slide = new();
+    readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromMilliseconds(160) };
+
+    void Settle()
+    {
+        _settle.Stop();
+        (_slide.X, _slide.Y) = (0, 0);
+        _stage.Relay();
+        Refresh();
+    }
 
     /// <summary>Shows a change now, and starts drawing frames if it needs an animation.</summary>
     void Refresh() { Update(); Render(Moving); }
@@ -238,8 +298,12 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && _stage.Leaving));
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && _stage.Leaving));
     double Goal => _page == Page.Lyrics ? 1 : 0;
+    /// <summary>In two-screen mode a paused song dims the lyrics screen; everything on it stays where it is.</summary>
+    double _dim;
+    double DimGoal => IsStage && !_media.SteadyPlaying && _media.Track is not null ? 1 : 0;
+    const double DimTime = 0.6, DimTo = 0.62;
 
     /// <summary>Per-frame drawing only happens while something moves.</summary>
     void Render(bool on)
@@ -347,14 +411,16 @@ public partial class LyricsWindow : Window
     /// <summary>Moves the page towards where it should be. Both values keep their place, so turning back halfway never jumps.</summary>
     void AnimateCover(double now, double dt)
     {
-        var page = _role switch { ScreenRole.CoverPage => Page.Cover, ScreenRole.AlbumArt => _media.Art is null ? Page.Cover : Page.Lyrics, _ => Flow.Page };
+        var page = _role switch { ScreenRole.CoverPage => Page.Cover, ScreenRole.AlbumArt => _media.Art is null ? Page.Cover : Page.Lyrics, ScreenRole.Controls => Page.Cover, ScreenRole.Stage => Page.Lyrics, _ => PanelOpen ? Page.Lyrics : Flow.Page };
         if (page != _page)
         {
             _page = page;
-            Side.Visibility = Controls.Visibility = page == Page.Lyrics ? Visibility.Visible : Visibility.Hidden;
+            if (!IsStage) Side.Visibility = Controls.Visibility = page == Page.Lyrics ? Visibility.Visible : Visibility.Hidden;
             CoverLayer.IsHitTestVisible = page == Page.Cover;
-            if (IsKeyboardFocusWithin) Focus();          // so that the space bar never presses a button that has gone
+            if (IsKeyboardFocusWithin && !PanelHost.IsKeyboardFocusWithin) Focus();          // so that the space bar never presses a button that has gone
         }
+        _dim = _suspended ? DimGoal : _dim < DimGoal ? Math.Min(DimGoal, _dim + dt / DimTime) : Math.Max(DimGoal, _dim - dt / DimTime);
+        Dim.Opacity = DimTo * Smooth(_dim);
         bool awake = _media.SteadyPlaying && !_suspended;
         if (_suspended) (_wake, _shift) = (0, Goal);
         _wake = awake ? Math.Min(1, _wake + dt / WakeTime) : Math.Max(0, _wake - dt / WakeTime);
@@ -365,7 +431,7 @@ public partial class LyricsWindow : Window
         // A slow breath while the music plays. It grows with the waking, so it starts and ends without a step.
         _breath += dt * 1.5;
         double wave = Math.Sin(_breath) * w;
-        CoverLayer.Visibility = _shift < 1 ? Visibility.Visible : Visibility.Hidden;
+        if (!IsStage) CoverLayer.Visibility = _shift < 1 ? Visibility.Visible : Visibility.Hidden;
         CoverLayer.Opacity = opens ? 1 - Smooth((_shift - 0.72) / 0.2) : 1 - Smooth(_shift / 0.75);
         // First the picture, then the clock, then the words; backwards, the same in reverse.
         LyricsLayer.Opacity = _shift > 0 ? 1 : 0;
@@ -485,15 +551,113 @@ public partial class LyricsWindow : Window
     {
         double w = Root.ActualWidth, h = Root.ActualHeight, u = Unit;
         ClockPanel.UpdateLayout();
-        double clock = Math.Max(ClockPanel.ActualWidth, 480 * u) + 60 * u, bar = Controls.ActualWidth + 50 * u, bottom = 62 * u + ClockPanel.ActualHeight + 10 * u, side = Side.Margin.Left + Side.ActualWidth + 12;
-        Rect[] taken =
+        double clock = Math.Max(ClockPanel.ActualWidth, 480 * u) + 60 * u, bar = Controls.ActualWidth + 50 * u, bottom = 62 * u + ClockPanel.ActualHeight + 10 * u, side = IsStage ? 48 * u : Side.Margin.Left + Side.ActualWidth + 12;
+        Rect[] taken = IsStage ? [new((w - clock) / 2, 0, clock, bottom)] :
         [
             new((w - clock) / 2, 0, clock, bottom),
             new(0, (h - Side.ActualHeight) / 2, side - 12, Side.ActualHeight),
             new((w - bar) / 2, h - Controls.ActualHeight - Controls.Margin.Bottom - 16 * u, bar, h),
         ];
-        return new StageLayout(w, h, u, new Rect(side, bottom, Math.Max(100, w - side * 2), Math.Max(100, h - bottom - 40 * u)), h * 0.57, taken, TextFace.Find(_settings.Font), _settings.TextSize);
+        _free = new Rect(side, bottom, Math.Max(100, w - side * 2), Math.Max(100, h - bottom - 40 * u));
+        var (where, moved) = Region();
+        _laid = where;
+        return new StageLayout(w, h, u, moved ? where : _free, moved ? where.Y + where.Height / 2 : h * 0.57, taken, TextFace.Find(_settings.Font), _settings.TextSize, moved);
     }
+
+    Rect _free = new(0, 0, 100, 100);
+
+    /// <summary>Where the lyrics go: where the style puts them, or around the place the user chose.</summary>
+    (Rect Where, bool Moved) Region()
+    {
+        double w = Root.ActualWidth, h = Root.ActualHeight;
+        var style = StyleSpot(_settings.Style);
+        if (_settings.LyricsX is null && _settings.LyricsY is null && style is null)
+        {
+            double half = Math.Min(h * 0.57 - _free.Y, _free.Bottom - h * 0.57);
+            return (new Rect(_free.X, h * 0.57 - half, _free.Width, half * 2), false);
+        }
+        bool small = _settings.Style is LyricsStyle.Focus;
+        return (StageLayout.Around(_free, w * (_settings.LyricsX ?? style?.X ?? 0.5), h * (_settings.LyricsY ?? style?.Y ?? 0.57), w * (small ? 0.40 : 0.54), h * (small ? 0.24 : 0.54)), true);
+    }
+
+    /// <summary>The place of a style that is not in the middle.</summary>
+    static Point? StyleSpot(LyricsStyle style) => null;
+
+    // ---- edit panel ----
+
+    EditPanel? _panel;
+    internal EditPanel? Panel => _panel;
+    /// <summary>Set by whoever owns the undo history.</summary>
+    public LookHistory? History { get; init; }
+    /// <summary>The window that shows the lyrics while this one shows the controls.</summary>
+    internal Func<LyricsWindow?>? FindStage { get; init; }
+    bool PanelOpen => _panel is not null;
+    readonly TranslateTransform _panelMove = new(), _coverMove = new();
+
+    internal void OpenPanel()
+    {
+        if (_panel is not null || _role is not (ScreenRole.Lyrics or ScreenRole.Controls)) return;
+        _panel = new EditPanel(_settings, _media, History, () => _role == ScreenRole.Controls ? FindStage?.Invoke() : this);
+        _panel.CloseAsked += () => ClosePanel();
+        PanelHost.Child = _panel;
+        PanelHost.Visibility = Visibility.Visible;
+        Controls.Margin = new Thickness(0, 0, PanelHost.Width, 56);
+        SlidePanel(true);
+        Refresh();
+    }
+
+    internal void ClosePanel(bool slowly = true)
+    {
+        if (_panel is null) return;
+        _panel.Stop();
+        _panel = null;
+        if (!slowly) return;
+        Controls.Margin = new Thickness(0, 0, 0, 56);
+        if (PanelHost.IsKeyboardFocusWithin) Focus();
+        SlidePanel(false);
+        Refresh();
+        Wake();
+    }
+
+    void SlidePanel(bool open)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var time = TimeSpan.FromSeconds(open ? 0.28 : 0.2);
+        double width = PanelHost.Width;
+        if (open) _panelMove.X = width;
+        var move = new DoubleAnimation(open ? 0 : width, time) { EasingFunction = ease };
+        if (!open) move.Completed += (_, _) => { if (_panel is null) { PanelHost.Child = null; PanelHost.Visibility = Visibility.Collapsed; } };
+        _panelMove.BeginAnimation(TranslateTransform.XProperty, move);
+        // The cover makes room.
+        bool beside = open && _role == ScreenRole.Controls;
+        CoverPanel.MaxWidth = (Root.ActualWidth - (beside ? width : 0)) * 0.8;
+        _coverMove.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(beside ? -width / 2 : 0, time) { EasingFunction = ease });
+    }
+
+    /// <summary>For the preview: the place of the lyrics as shares of the screen.</summary>
+    internal Rect LyricsPlace
+    {
+        get { var r = Region().Where; double w = Math.Max(1, Root.ActualWidth), h = Math.Max(1, Root.ActualHeight); return new Rect(r.X / w, r.Y / h, r.Width / w, r.Height / h); }
+    }
+    internal Grid Live => Show_;
+
+    // ---- two screens ----
+
+    string? _hint;
+
+    void ShowTwo()
+    {
+        bool offer = _role == ScreenRole.Lyrics && !_settings.TwoScreens && (Display.All().Count > 1 || Display.Duplicated);
+        CoverTwo.Visibility = offer ? Visibility.Visible : Visibility.Collapsed;
+        // Two screens were set up, but there is only one now: say what is missing if that is Windows' "Duplicate".
+        _hint = _role == ScreenRole.Lyrics && _settings.TwoScreens && Display.Duplicated ? Screens.TwoProblem() : null;
+        CoverHint.Text = _hint ?? "";
+        CoverHint.Visibility = _hint is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void OnTwo(object s, RoutedEventArgs e) => Screens.SetTwo(_settings, true);
+    void OnSwap(object s, RoutedEventArgs e) => Screens.Swap(_settings);
+    void OnEdit(object s, RoutedEventArgs e) { if (_panel is null) OpenPanel(); else ClosePanel(); }
 
     // ---- controls ----
 
@@ -525,6 +689,7 @@ public partial class LyricsWindow : Window
     void Wake()
     {
         Cursor = Cursors.Arrow;
+        if (IsStage) { _idle.Stop(); _idle.Start(); return; }
         Controls.IsHitTestVisible = Side.IsHitTestVisible = true;
         if (_page == Page.Lyrics) _media.Volume.Refresh();
         foreach (var e in new FrameworkElement[] { Controls, Side, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.15)));
@@ -534,7 +699,8 @@ public partial class LyricsWindow : Window
 
     void GoIdle()
     {
-        if (Mouse.Captured is not null || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
+        if (IsStage) { _idle.Stop(); Cursor = Cursors.None; return; }
+        if (Mouse.Captured is not null || PanelOpen || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
         _idle.Stop();
         Cursor = Cursors.None;
         Controls.IsHitTestVisible = Side.IsHitTestVisible = false;
@@ -553,8 +719,11 @@ public partial class LyricsWindow : Window
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        // Keys that are meant for a slider or a text box in the panel
+        if (PanelHost.IsKeyboardFocusWithin && e.Key != Key.Escape) { base.OnPreviewKeyDown(e); return; }
         switch (e.Key)
         {
+            case Key.Escape when PanelOpen: ClosePanel(); break;
             case Key.Escape: Close(); break;
             case Key.Left when _page == Page.Lyrics: Nudge(-0.1); break;
             case Key.Right when _page == Page.Lyrics: Nudge(0.1); break;

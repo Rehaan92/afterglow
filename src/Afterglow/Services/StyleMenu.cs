@@ -19,7 +19,7 @@ public sealed class StyleMenu : ContextMenuStrip
     readonly Settings _s;
     readonly MenuActions _do;
     readonly List<Action> _ticks = [];
-    readonly ToolStripMenuItem _displays;
+    readonly ToolStripMenuItem _displays, _swap;
     readonly TrackBar _size;
     readonly Label _sizeText;
     bool _loading;
@@ -62,6 +62,10 @@ public sealed class StyleMenu : ContextMenuStrip
         _displays = new ToolStripMenuItem("Displays") { ForeColor = Text_ };
         Stay(_displays);
         Items.Add(_displays);
+        Items.Add(Switch("Two screens", () => _s.TwoScreens, v => { _s.TwoScreens = v; Screens.SetTwo(_s, v); }, "The controls on one screen, the lyrics on the other"));
+        _swap = Item("Swap screens", () => { Screens.Swap(_s); Load(); });
+        _swap.ShortcutKeyDisplayString = "Ctrl+Alt+M";
+        Items.Add(_swap);
         var desktop = Switch("Desktop lyrics", () => _s.Desktop, v => _s.Desktop = v, "The lyrics over your normal desktop");
         desktop.ShortcutKeyDisplayString = "Ctrl+Alt+D";
         Items.AddRange([new ToolStripSeparator(), desktop, Switch("Keep screen awake", () => _s.KeepAwake, v => _s.KeepAwake = v, "While music plays"), new ToolStripSeparator()]);
@@ -138,6 +142,7 @@ public sealed class StyleMenu : ContextMenuStrip
         _size.Value = (int)Math.Clamp(Math.Round(_s.TextSize * 100), 60, 140);
         _sizeText.Text = "  Text size  " + (_s.TextSize * 100).ToString("0", CultureInfo.CurrentCulture) + "%";
         var roles = Screens.Roles(_s);
+        _swap.Enabled = Screens.Two(_s) is not null;
         string now = string.Join("|", roles.Select(r => r.Display));
         if (now != (string?)_displays.Tag)
         {

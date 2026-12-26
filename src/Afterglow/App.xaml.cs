@@ -27,6 +27,7 @@ public partial class App : Application
     DesktopLyrics? _desktop;
     SettingsWindow? _settingsWindow;
     LightPanel? _panel;
+    LookHistory _history = null!;
     string _shortcuts = "";
 
     LyricsTimeline? _lyrics;
@@ -61,7 +62,8 @@ public partial class App : Application
         _colors = new ColorFade(MediaSource.Now, ColorPair.Default);
         _lyricsService = new LyricsService();
         _glow = new GlowController(_settings, _media, _pulse, _colors);
-        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse);
+        _history = new LookHistory(_settings, MediaSource.Now);
+        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history);
         _view.OpenChanged += OnView;
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; };
         _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page));
@@ -74,7 +76,7 @@ public partial class App : Application
             taken.Add($"Ctrl+Alt+{key}");
             return $"Ctrl+Alt+{key} {what} (used by another app)";
         }
-        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "goes to the next lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}.";
+        _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "goes to the next lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}, {Shortcut('M', SwapScreens, "swaps the two screens")}.";
         if (taken.Count > 0) _tray.Notify($"Another app already uses {string.Join(" and ", taken)}. You can still use the tray menu.");
 
         _media.SteadyChanged += OnPlaying;
@@ -124,7 +126,7 @@ public partial class App : Application
         // The same song again only means that a detail, such as the album, arrived late.
         if (t is not null && t.Key != _songKey)
         {
-            if (_settings.Shuffle && _songKey is not null) { _settings.Style = Settings.Another(_settings.Style, Random.Shared); _settings.Update(); }
+            if (_settings.Shuffle && _songKey is not null) _history.Quietly(() => _settings.Style = Settings.Another(_settings.Style, Random.Shared));
             _view.Flow.NewSong();
         }
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
@@ -242,8 +244,22 @@ public partial class App : Application
         _settings.Update();
     }
 
+    /// <summary>Swaps the controls and the lyrics. Without two-screen mode it starts it.</summary>
+    void SwapScreens()
+    {
+        if (Screens.Two(_settings) is null)
+        {
+            if (Screens.TwoProblem() is { } problem) { _tray.Notify(problem); return; }
+            Screens.SetTwo(_settings, true);
+            return;
+        }
+        Screens.Swap(_settings);
+        if (!_view.IsOpen) _view.Show();
+    }
+
     void ToggleLyrics()
     {
+        if (_view.IsTwo) { _view.Close(); return; }
         if (_view.Page == Page.Lyrics) { _view.Close(); return; }
         bool opened = !_view.IsOpen;
         _view.AskLyrics();
@@ -253,6 +269,7 @@ public partial class App : Application
 
     void ToggleCover()
     {
+        if (_view.IsTwo) { _view.Close(); return; }
         if (_view.Page == Page.Cover && (_view.Flow.Pinned || !_media.SteadyPlaying)) { _view.Close(); return; }
         _view.AskCover();
     }

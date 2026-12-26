@@ -7,8 +7,10 @@ namespace Afterglow.Views;
 /// The full-screen view on every display that shows one. All windows share one CoverFlow and draw from the same song
 /// clock, so they turn and move together. Closing one closes the view.
 /// </summary>
-public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade colors, Action openSettings, AudioPulse? pulse)
+public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade colors, Action openSettings, AudioPulse? pulse, LookHistory? history = null)
 {
+    /// <summary>The controls are on one display and the lyrics on another.</summary>
+    public bool IsTwo => _windows.Any(w => w.Window.Role == ScreenRole.Stage);
     readonly List<(string Key, LyricsWindow Window)> _windows = [];
     LyricsTimeline? _lyrics;
     LyricsState _state;
@@ -50,7 +52,7 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
     void Open(Func<ScreenRole, bool> wanted)
     {
         Flow.SetPlaying(media.SteadyPlaying);
-        if (!Targets().Any(t => wanted(t.Role))) _borrow = true;
+        if (!Targets().Any(t => wanted(t.Role) || t.Role is ScreenRole.Controls or ScreenRole.Stage)) _borrow = true;
         Arrange();
     }
 
@@ -87,8 +89,9 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
     List<(Display Display, ScreenRole Role)> Targets()
     {
         var all = Screens.Roles(settings);
-        if (_borrow && all.Count > 0 && !all.Any(r => r.Role == ScreenRole.Lyrics)) all[0] = (all[0].Display, ScreenRole.Lyrics);
-        return all.Where(r => r.Role.Fills()).OrderBy(r => r.Role).ToList();      // lyrics first: that window gets the keyboard
+        if (_borrow && all.Count > 0 && !all.Any(r => r.Role is ScreenRole.Lyrics or ScreenRole.Stage)) all[0] = (all[0].Display, ScreenRole.Lyrics);
+        // The lyrics come first, because the first window gets the keyboard; in two-screen mode the controls do.
+        return all.Where(r => r.Role.Fills()).OrderBy(r => r.Role == ScreenRole.Controls ? -1 : (int)r.Role).ToList();
     }
 
     /// <summary>One window for each display that needs one; those that can stay do.</summary>
@@ -98,27 +101,38 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
         _roles = Signature();
         _changing = true;
         var targets = Targets();
-        foreach (var gone in _windows.Where(w => !targets.Any(t => t.Display.Key == w.Key)).ToList())
-        {
-            _windows.Remove(gone);
-            gone.Window.Close();
-        }
+        var before = _windows.ToList();
+        bool front = before.Any(b => b.Window.IsActive), panel = before.Any(b => b.Window.Panel is not null);
+        _windows.Clear();
         foreach (var (display, role) in targets)
         {
-            if (_windows.FirstOrDefault(w => w.Key == display.Key).Window is { } there)
+            // The two halves of two-screen mode are different kinds of window. When the screens are swapped each window moves with
+            // everything it shows, so nothing starts again. Any other window just shows something else.
+            static bool Half(ScreenRole r) => r is ScreenRole.Controls or ScreenRole.Stage;
+            var there = before.FirstOrDefault(b => Half(role) ? b.Window.Role == role : b.Key == display.Key && !Half(b.Window.Role));
+            if (there.Window is { } same)
             {
-                there.Role = role;
-                there.DisplaysChanged(display);
+                before.Remove(there);
+                _windows.Add((display.Key, same));
+                if (same.Role != role) same.Role = role;
+                same.DisplaysChanged(display);
                 continue;
             }
-            var w = new LyricsWindow(media, settings, colors, openSettings, pulse, Flow) { Role = role };
-            if (IsOpen) w.ShowActivated = w.ShowInTaskbar = false;
+            var w = new LyricsWindow(media, settings, colors, openSettings, pulse, Flow) { Role = role, History = history, FindStage = () => Windows.FirstOrDefault(x => x.IsStage) };
+            // Only the first window gets the keyboard, and only if the view had it.
+            if (_windows.Count > 0 || role == ScreenRole.Stage || was && !front) w.ShowActivated = false;
+            if (_windows.Count > 0 || role == ScreenRole.Stage) w.ShowInTaskbar = false;
             _windows.Add((display.Key, w));
             w.Closed += (_, _) => { if (!_changing) { _windows.RemoveAll(x => x.Window == w); if (IsOpen) Close(); else { _borrow = false; OpenChanged?.Invoke(); Arranged?.Invoke(); } } };
             w.SetLyrics(_lyrics, _state);
             if (_suspended) w.Suspended = true;
             w.OpenOn(display);
         }
+        // Old windows go last, so that the desktop never shows in between.
+        foreach (var gone in before) gone.Window.Close();
+        // An open Edit panel stays open when two screens start or end.
+        if (panel && !Windows.Any(w => w.Panel is not null)) Windows.FirstOrDefault(w => w.Role is ScreenRole.Controls or ScreenRole.Lyrics)?.OpenPanel();
+        foreach (var w in Windows) w.Panel?.Preview.Attach();
         _changing = false;
         if (was != IsOpen) OpenChanged?.Invoke();
         Arranged?.Invoke();

@@ -44,6 +44,37 @@ static class Native
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(nint hwnd, int id);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
 
+    [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out int paths, out int modes);
+    [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref int paths, [Out] byte[] path, ref int modes, [Out] byte[] mode, nint topology);
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo([In, Out] byte[] request);
+
+    /// <summary>Which displays (by Display.Id) are the laptop's own, and whether Windows shows the same picture on two screens ("Duplicate").</summary>
+    public static (HashSet<string> Internal, bool Duplicated) Wiring()
+    {
+        var own = new HashSet<string>();
+        var sources = new HashSet<(ulong, uint)>();
+        bool twice = false;
+        const int PathSize = 72, ModeSize = 64;
+        if (GetDisplayConfigBufferSizes(2, out int paths, out int modes) != 0) return (own, false);
+        byte[] path = new byte[paths * PathSize], mode = new byte[modes * ModeSize];
+        if (QueryDisplayConfig(2, ref paths, path, ref modes, mode, 0) != 0) return (own, false);
+        for (int i = 0; i < paths; i++)
+        {
+            var p = path.AsSpan(i * PathSize, PathSize);
+            var source = (BitConverter.ToUInt64(p), BitConverter.ToUInt32(p[8..]));
+            twice |= !sources.Add(source);
+            // LVDS, embedded DisplayPort, embedded UDI and "internal"
+            if (BitConverter.ToUInt32(p[36..]) is not (6 or 11 or 13 or 0x80000000)) continue;
+            var ask = new byte[84];                       // DISPLAYCONFIG_SOURCE_DEVICE_NAME
+            BitConverter.TryWriteBytes(ask.AsSpan(0), 1);
+            BitConverter.TryWriteBytes(ask.AsSpan(4), ask.Length);
+            BitConverter.TryWriteBytes(ask.AsSpan(8), source.Item1);
+            BitConverter.TryWriteBytes(ask.AsSpan(16), source.Item2);
+            if (DisplayConfigGetDeviceInfo(ask) == 0) own.Add(System.Text.Encoding.Unicode.GetString(ask, 20, 64).TrimEnd('\0'));
+        }
+        return (own, twice);
+    }
+
     public static nint Handle(Window w) => new WindowInteropHelper(w).Handle;
 
     public static void AddExStyle(Window w, bool clickThrough)
@@ -53,9 +84,20 @@ static class Native
         SetWindowLongPtr(Handle(w), GWL_EXSTYLE, style | TOOLWINDOW | (clickThrough ? TRANSPARENT | NOACTIVATE : 0));
     }
 
+    /// <summary>Clicks and Alt+Tab never bring this window to the front of the others or give it the keyboard.</summary>
+    public static void NeverActivate(Window w)
+    {
+        const int TOOLWINDOW = 0x80, NOACTIVATE = 0x08000000;
+        SetWindowLongPtr(Handle(w), GWL_EXSTYLE, GetWindowLongPtr(Handle(w), GWL_EXSTYLE) | TOOLWINDOW | NOACTIVATE);
+    }
+
     /// <summary>Places a window in physical pixels, above everything, without giving it focus.</summary>
     public static void PlaceTopmost(Window w, int x, int y, int width, int height) =>
         SetWindowPos(Handle(w), HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+
+    /// <summary>Places a window in physical pixels like any other window, so that others can go in front of it.</summary>
+    public static void PlaceNormal(Window w, int x, int y, int width, int height) =>
+        SetWindowPos(Handle(w), -2, x, y, width, height, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 
     public static void RaiseTopmost(Window w) =>
         SetWindowPos(Handle(w), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
@@ -84,9 +126,26 @@ public sealed record Display(string Id, string Name, int X, int Y, int Width, in
 {
     /// <summary>Stays the same when Windows numbers the displays differently, for example after docking.</summary>
     public string Key { get; init; } = Id;
+    /// <summary>The laptop's own screen.</summary>
+    public bool Internal { get; init; }
 
     /// <summary>Lets the checks pretend other monitors exist.</summary>
     internal static List<Display>? Pretend { get; set; }
+
+    /// <summary>Lets the checks pretend that Windows shows the same picture on two screens.</summary>
+    internal static bool? PretendDuplicated { get; set; }
+    static (string For, HashSet<string> Internal) _wiring = ("", []);
+
+    /// <summary>Windows is set to "Duplicate", so two screens count as one display.</summary>
+    public static bool Duplicated
+    {
+        get
+        {
+            if (PretendDuplicated is { } p) return p;
+            try { return Pretend is null && Native.Wiring().Duplicated; }
+            catch (Exception ex) { Log.Write("Displays", ex); return false; }
+        }
+    }
 
     public static List<Display> All()
     {
@@ -106,6 +165,14 @@ public sealed record Display(string Id, string Name, int X, int Y, int Width, in
             list.Add(new Display(info.Device, name, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, scale, (info.Flags & 1) != 0) { Key = key });
             return true;
         }, 0);
-        return list.OrderByDescending(d => d.Primary).ThenBy(d => d.X).ToList();
+        // How the displays are wired is only asked again when they change, because this is called often.
+        string now = string.Join("|", list);
+        if (_wiring.For != now)
+        {
+            _wiring = (now, []);
+            try { _wiring = (now, Native.Wiring().Internal); }
+            catch (Exception ex) { Log.Write("Displays", ex); }
+        }
+        return list.Select(d => d with { Internal = _wiring.Internal.Contains(d.Id) }).OrderByDescending(d => d.Primary).ThenBy(d => d.X).ToList();
     }
 }

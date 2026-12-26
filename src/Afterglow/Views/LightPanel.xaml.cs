@@ -58,7 +58,11 @@ public partial class LightPanel : Window
         }
     }
 
-    static void Check(Panel row, int index) => ((RadioButton)row.Children[index]).IsChecked = true;
+    /// <summary>In two-screen mode a display shows something that is not in its list; then none is marked.</summary>
+    static void Check(Panel row, int index)
+    {
+        for (int i = 0; i < row.Children.Count; i++) ((RadioButton)row.Children[i]).IsChecked = i == index;
+    }
     static string Hex(ColorWheel w, Slider bright) { var c = Palette.FromHsv(w.Hue, w.Strength, bright.Value / 100); return $"#{c.R:X2}{c.G:X2}{c.B:X2}"; }
     void PickFirst() => _s.Color1 = Hex(Wheel1, Bright1);
     void PickSecond() => _s.Color2 = Hex(Wheel2, Bright2);

@@ -43,6 +43,7 @@ public partial class SettingsWindow : Window
         ParticleBox.SelectionChanged += (_, _) => Apply(() => _s.Particles = (ParticleLevel)Math.Max(0, ParticleBox.SelectedIndex));
         StyleBox.SelectionChanged += (_, _) => Apply(() => _s.Style = (LyricsStyle)Math.Max(0, StyleBox.SelectedIndex));
         BackgroundBox.SelectionChanged += (_, _) => Apply(() => _s.Background = (LyricsBackground)Math.Max(0, BackgroundBox.SelectedIndex));
+        TwoBox.Click += (_, _) => { if (!_loading) Screens.SetTwo(_s, TwoBox.IsChecked == true); };
         AutoColors.Checked += (_, _) => Apply(() => _s.CustomColors = false);
         OwnColors.Checked += (_, _) => Apply(() => _s.CustomColors = true);
         StartupBox.Click += OnStartup;
@@ -90,7 +91,12 @@ public partial class SettingsWindow : Window
         Swatch2Fill.Background = new SolidColorBrush(_s.CustomPair.B);
         var roles = Screens.Roles(_s);
         foreach (var (row, i) in ScreenRows.Children.OfType<Grid>().Select((r, i) => (r, i)))
-            if (i < roles.Count) row.Children.OfType<ComboBox>().First().SelectedIndex = (int)roles[i].Role;
+            if (i < roles.Count) row.Children.OfType<ComboBox>().First().SelectedIndex = Shows(roles[i].Role);
+        TwoBox.IsChecked = _s.TwoScreens;
+        SwapButton.IsEnabled = Screens.Two(_s) is not null;
+        string? missing = _s.TwoScreens ? Screens.TwoProblem() : null;
+        TwoText.Text = missing ?? "";
+        TwoText.Visibility = missing is null ? Visibility.Collapsed : Visibility.Visible;
         try { StartupBox.IsChecked = AutoStart.Enabled; } catch (Exception ex) { Log.Write("Startup", ex); }
 
         var t = _media.Track;
@@ -101,6 +107,10 @@ public partial class SettingsWindow : Window
         OffsetText.Text = o.ToString("+0.0;\u22120.0;0.0", CultureInfo.CurrentCulture) + " s";
         _loading = false;
     }
+
+    /// <summary>The place of a role in the lists. What two-screen mode shows is not in them.</summary>
+    static int Shows(ScreenRole role) => (int)role < Screens.Names.Length ? (int)role : -1;
+    void OnSwap(object s, RoutedEventArgs e) => Screens.Swap(_s);
 
     /// <summary>Also called when a monitor is plugged in or removed.</summary>
     public void ShowMonitors()
@@ -116,7 +126,7 @@ public partial class SettingsWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(new TextBlock { Style = (Style)FindResource("Label"), Text = name });
-            var box = new ComboBox { ItemsSource = Screens.Names.Select(n => n.Name).ToList(), SelectedIndex = (int)role };
+            var box = new ComboBox { ItemsSource = Screens.Names.Select(n => n.Name).ToList(), SelectedIndex = Shows(role) };
             System.Windows.Automation.AutomationProperties.SetName(box, name + " shows");
             box.SelectionChanged += (_, _) => { if (!_loading && box.SelectedIndex >= 0) Screens.Choose(_s, display, (ScreenRole)box.SelectedIndex); };
             Grid.SetColumn(box, 1);

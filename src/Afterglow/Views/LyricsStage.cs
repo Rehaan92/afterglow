@@ -54,6 +54,15 @@ sealed class LyricsStage : Canvas
         _scene = new Scene('?', 0);
     }
 
+    /// <summary>The same, for a change the user is trying out: what is on screen is replaced at once, at the same moment of the song.</summary>
+    public void Relay()
+    {
+        Reset();
+        _relaid = true;
+    }
+    bool _relaid;
+    double _idle, _last = double.NaN;
+
     /// <summary>Drops everything at once.</summary>
     public void Clear()
     {
@@ -79,7 +88,10 @@ sealed class LyricsStage : Canvas
         // A new colour means redrawing the letters, so take a dozen steps per fade rather than sixty.
         var pair = colors.Current;
         if (!colors.Active || now - _colorTime > 0.08) (_color, _colorTime) = (OnPicture ? Palette.OnPicture(pair.A) : Palette.ForText(pair.A), now);
-        _current?.Update(new Moment(t, now, _color, pair, drawing));
+        // While a paused song needs no frames, floating things stand still, and carry on from there.
+        if (now - _last > 0.5) _idle += now - _last;
+        _last = now;
+        _current?.Update(new Moment(t, now - _idle, _color, pair, drawing));
     }
 
     Scene Choose(double t, bool open)
@@ -121,13 +133,16 @@ sealed class LyricsStage : Canvas
     {
         var l = _layout!;
         double edge = 34 * l.Unit, drift = StarField.DriftLimit * l.Unit + 2;
-        return new StarPlan(_lyrics!, new Rect(edge, edge, l.Width - edge * 2, l.Height - edge * 2), [.. l.Taken.Select(r => Rect.Inflate(r, drift, drift))],
+        return new StarPlan(_lyrics!, l.Moved ? l.Free : new Rect(edge, edge, l.Width - edge * 2, l.Height - edge * 2), [.. l.Taken.Select(r => Rect.Inflate(r, drift, drift))],
             190 * l.Unit * l.TextSize, s => WordArt.Measure(l.Face, s));
     }
 
     void Swap(Scene next)
     {
         if (_leaving is not null) Children.Remove(_leaving);
+        bool relaid = _relaid;
+        _relaid = false;
+        if (relaid && _current is not null) { Children.Remove(_current); _current = null; }
         _leaving = _current;
         _leavingFrom = _leaving?.Opacity ?? 1;
         _leaveStart = MediaSource.Now();
@@ -138,8 +153,8 @@ sealed class LyricsStage : Canvas
             'S' => new StarField(_plan!, next.Index, _layout),
             'F' => new FisheyeScene(_wheel!, next.Index, _layout),
             'C' => new ChatScene(_chat!, _layout),
-            'T' => new CardScene(_layout, _track?.Title ?? "Nothing playing", _track?.Artist ?? ""),
-            'R' => new CardScene(_layout, null, ""),
+            'T' => new CardScene(_layout, _track?.Title ?? "Nothing playing", _track?.Artist ?? "", relaid),
+            'R' => new CardScene(_layout, null, "", relaid),
             _ => null,
         };
         if (_current is not null) Children.Add(_current);

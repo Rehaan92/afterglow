@@ -59,6 +59,11 @@
         <TextBlock Style="{StaticResource Head}" Text="Displays" />
         <TextBlock Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,8" Text="What each display shows. Afterglow remembers this for every display you connect." />
         <StackPanel x:Name="ScreenRows" />
+        <DockPanel Margin="0,6,0,0">
+            <Button x:Name="SwapButton" DockPanel.Dock="Right" Content="Swap screens" ToolTip="Ctrl+Alt+M" Click="OnSwap" />
+            <CheckBox x:Name="TwoBox" Content="Two screens: controls on one, lyrics on the other" />
+        </DockPanel>
+        <TextBlock x:Name="TwoText" TextWrapping="Wrap" Margin="0,4,0,0" />
         <CheckBox x:Name="StartupBox" Content="Start with Windows (in the tray)" Margin="0,6,0,0" />
 
         <TextBlock Style="{StaticResource Head}" Text="Desktop lyrics" />

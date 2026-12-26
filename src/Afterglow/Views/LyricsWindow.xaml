@@ -9,6 +9,8 @@
         </ResourceDictionary.MergedDictionaries></ResourceDictionary>
     </Window.Resources>
     <Grid x:Name="Root" Background="Black">
+        <!-- Everything that belongs to the lyrics screen. The Edit panel shows a small live copy of it. -->
+        <Grid x:Name="Show_" ClipToBounds="True">
         <!-- One ready-made picture per song (see Backdrop.cs). -->
         <Grid x:Name="BackLayer" IsHitTestVisible="False" Opacity="0">
             <Image x:Name="OldBack" Stretch="Fill" RenderTransformOrigin="0.5,0.5" />
@@ -25,6 +27,9 @@
                        LineStackingStrategy="BlockLineHeight" Typography.NumeralAlignment="Tabular" />
         </StackPanel>
         </Grid>
+        </Grid>
+        <!-- A paused song on the lyrics screen of two-screen mode. -->
+        <Border x:Name="Dim" Background="Black" Opacity="0" IsHitTestVisible="False" />
 
         <!-- The cover page. Its pictures are drawn once at their final size, so that moving them costs next to nothing. -->
         <Grid x:Name="CoverLayer">
@@ -44,7 +49,13 @@
                         <Button x:Name="CoverForward" Style="{StaticResource IconButton}" Width="52" Height="52" ContentTemplate="{StaticResource Forward15}" Content="" AutomationProperties.Name="Forward 15 seconds" Click="OnForward15" />
                         <Button x:Name="CoverNext" Style="{StaticResource IconButton}" Width="52" Height="52" Margin="14,0,0,0" FontSize="17" Content="&#xE893;" ToolTip="Next" AutomationProperties.Name="Next" Click="OnNext" />
                     </StackPanel>
-                    <Button x:Name="CoverLyrics" Style="{StaticResource GlassButton}" Content="Lyrics" Height="38" Padding="24,0" Margin="0,20,0,0" HorizontalAlignment="Center" Click="OnLyrics" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                        <Button x:Name="CoverLyrics" Style="{StaticResource GlassButton}" Content="Lyrics" Height="38" Padding="24,0" Margin="4,0" Click="OnLyrics" />
+                        <Button x:Name="CoverEdit" Style="{StaticResource GlassButton}" Content="Edit" Height="38" Padding="24,0" Margin="4,0" ToolTip="Change how the lyrics screen looks" Click="OnEdit" />
+                        <Button x:Name="CoverSwap" Style="{StaticResource GlassButton}" Content="Swap screens" Height="38" Padding="24,0" Margin="4,0" ToolTip="The controls and the lyrics change places (Ctrl+Alt+M)" Click="OnSwap" />
+                        <Button x:Name="CoverTwo" Style="{StaticResource GlassButton}" Content="Use two screens" Height="38" Padding="24,0" Margin="4,0" ToolTip="Controls here, lyrics on the other screen" Click="OnTwo" />
+                    </StackPanel>
+                    <TextBlock x:Name="CoverHint" FontFamily="{StaticResource TextFont}" FontSize="14" Foreground="#E0FFFFFF" TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,0" Visibility="Collapsed" />
                 </StackPanel>
             </StackPanel>
             <StackPanel x:Name="CoverCorner" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,40,0" Opacity="0">
@@ -73,7 +84,10 @@
                        FontFamily="{StaticResource TextFont}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
             <Button x:Name="LaterButton" Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Content="Lyrics later" ToolTip="0.1 s later (right arrow)" Click="OnLater" />
             <Button x:Name="CoverButton" Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Margin="32,0,0,0" Content="Cover" ToolTip="Show the cover page (Ctrl+Alt+C)" Click="OnCover" />
+            <Button x:Name="EditButton" Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Margin="8,0,0,0" Content="Edit" ToolTip="Change how the lyrics look" Click="OnEdit" />
             <Button Style="{StaticResource GlassButton}" Height="40" Padding="18,0" Margin="8,0,0,0" Content="Exit (Esc)" Click="OnExit" />
         </StackPanel>
+
+        <Border x:Name="PanelHost" Width="384" HorizontalAlignment="Right" Visibility="Collapsed" />
     </Grid>
 </Window>
