@@ -67,6 +67,10 @@ public sealed class Settings
     /// <summary>The user's own photos, copied into the app's folder, and the one that is shown.</summary>
     public List<string> Photos { get; set; } = [];
     [Look] public string? Photo { get; set; }
+    /// <summary>The songs around a small moon in the corner.</summary>
+    [Look] public bool Orbit { get; set; }
+    /// <summary>The user's own Client ID from Spotify's dashboard. Not a secret; the key itself is kept elsewhere, encrypted.</summary>
+    public string SpotifyClientId { get; set; } = "";
     /// <summary>The round visualizer. Its disc is a planet, or the album cover when null.</summary>
     [Look] public bool Ring { get; set; }
     [Look] public SpaceBody? RingDisc { get; set; } = SpaceBody.Moon;
@@ -155,6 +159,7 @@ public sealed class Settings
         SpaceBrightness = Math.Clamp(SpaceBrightness, 0.4, 1.6);
         SpaceBlur = Math.Clamp(SpaceBlur, 0, 1);
         Photos ??= [];
+        SpotifyClientId ??= "";
         if (RingDisc is { } disc && !disc.IsPlanet()) RingDisc = SpaceBody.Moon;
         RingSize = Math.Clamp(RingSize, 0.5, 2);
         RingBars = Math.Clamp(RingBars, 40, 240) / 2 * 2;

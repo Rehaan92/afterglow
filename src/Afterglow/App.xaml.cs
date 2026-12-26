@@ -28,6 +28,7 @@ public partial class App : Application
     SettingsWindow? _settingsWindow;
     LightPanel? _panel;
     LookHistory _history = null!;
+    SongList _songs = null!;
     string _shortcuts = "";
 
     LyricsTimeline? _lyrics;
@@ -63,7 +64,9 @@ public partial class App : Application
         _lyricsService = new LyricsService();
         _glow = new GlowController(_settings, _media, _pulse, _colors);
         _history = new LookHistory(_settings, MediaSource.Now);
-        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history);
+        // The songs that have played stay on this PC; the demo remembers nothing.
+        _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
+        _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs);
         _view.OpenChanged += OnView;
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; };
         _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page));

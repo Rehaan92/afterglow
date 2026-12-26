@@ -7,7 +7,7 @@ namespace Afterglow.Views;
 /// The full-screen view on every display that shows one. All windows share one CoverFlow and draw from the same song
 /// clock, so they turn and move together. Closing one closes the view.
 /// </summary>
-public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade colors, Action openSettings, AudioPulse? pulse, LookHistory? history = null)
+public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade colors, Action openSettings, AudioPulse? pulse, LookHistory? history = null, SongList? songs = null)
 {
     /// <summary>The controls are on one display and the lyrics on another.</summary>
     public bool IsTwo => _windows.Any(w => w.Window.Role == ScreenRole.Stage);
@@ -118,7 +118,7 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
                 same.DisplaysChanged(display);
                 continue;
             }
-            var w = new LyricsWindow(media, settings, colors, openSettings, pulse, Flow) { Role = role, History = history, FindStage = () => Windows.FirstOrDefault(x => x.IsStage) };
+            var w = new LyricsWindow(media, settings, colors, openSettings, pulse, Flow) { Role = role, History = history, Songs = songs, FindStage = () => Windows.FirstOrDefault(x => x.IsStage) };
             // Only the first window gets the keyboard, and only if the view had it.
             if (_windows.Count > 0 || role == ScreenRole.Stage || was && !front) w.ShowActivated = false;
             if (_windows.Count > 0 || role == ScreenRole.Stage) w.ShowInTaskbar = false;

@@ -20,6 +20,7 @@
         </Grid>
 
         <Canvas x:Name="RingLayer" IsHitTestVisible="False" Opacity="0" />
+        <Canvas x:Name="OrbitLayer" IsHitTestVisible="False" Opacity="0" />
         <Grid x:Name="LyricsLayer" IsHitTestVisible="False" Opacity="0">
         <Canvas x:Name="Stage" />
 

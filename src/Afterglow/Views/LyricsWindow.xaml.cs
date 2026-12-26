@@ -30,7 +30,7 @@ public partial class LyricsWindow : Window
     readonly LyricsStage _stage;
     readonly ParticleField _specks = new();
     readonly AudioPulse.Listener? _beat;
-    (LyricsStyle, string, double) _look;
+    (LyricsStyle, string, double, bool) _look;
     /// <summary>0 is asleep or cover, 1 is awake or lyrics.</summary>
     double _wake, _shift, _breath, _last, _artSince = double.NegativeInfinity, _backSince = double.NegativeInfinity, _drift;
     /// <summary>What the picture behind the lyrics was made from.</summary>
@@ -100,6 +100,8 @@ public partial class LyricsWindow : Window
         SpaceHost.Children.Add(_space);
         RingLayer.Children.Add(_ring);
         _ring.Ready += Refresh;
+        OrbitLayer.Children.Add(_orbit);
+        _orbit.Ready += Refresh;
         _notes = pulse?.NewSpectrum() ?? new Spectrum(new SoundTail());
         _space.Ready += Refresh;
         (_media, _settings, _colors, _openSettings) = (media, settings, colors, openSettings);
@@ -272,7 +274,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>The settings that change how the lyrics are laid out.</summary>
-    (LyricsStyle, string, double) Look => (_settings.Style, _settings.Font, _settings.TextSize);
+    (LyricsStyle, string, double, bool) Look => (_settings.Style, _settings.Font, _settings.TextSize, HasOrbit);
     (double?, double?) _spot;
     /// <summary>Where the lyrics on screen were laid out, and how far they have been dragged since.</summary>
     Rect? _laid;
@@ -303,7 +305,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0) || _ringOn != (_settings.Ring && !ArtOnly ? 1 : 0))) || (_shift > 0 && _stage.Leaving));
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || MediaSource.Now() - _artSince < ArtFade || (_shift > 0 && OldBack.Source is not null) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0) || _ringOn != (_settings.Ring && !ArtOnly ? 1 : 0) || _orbitOn != (HasOrbit ? 1 : 0) || _orbit.Turning)) || (_shift > 0 && _stage.Leaving));
     double Goal => _page == Page.Lyrics ? 1 : 0;
     /// <summary>In two-screen mode a paused song dims the lyrics screen; everything on it stays where it is.</summary>
     double _dim;
@@ -329,6 +331,7 @@ public partial class LyricsWindow : Window
         TimeText.FontSize = 138 * u;
         TimeText.LineHeight = 146 * u;
         _stage.Reset();
+        OnSongs();
         SizeCover();
         ShowBackdrop();
         Update();
@@ -522,6 +525,7 @@ public partial class LyricsWindow : Window
         double bass = _beat?.Next(dt) ?? 0;
         AnimateRing(ring, dt, bass);
         BackLayer.Opacity = Opens ? Smooth((_shift - 0.08) / 0.42) : Smooth((_shift - 0.1) / 0.8);
+        AnimateOrbit(dt);
         if (_shift == 0) { OldBack.Source = null; Back.Opacity = 1; return; }
         double p = Smooth((now - _backSince) / BackFade);
         Back.Opacity = p;
@@ -583,6 +587,35 @@ public partial class LyricsWindow : Window
         }
     }
 
+    // ---- the songs in the corner ----
+
+    readonly OrbitList _orbit = new();
+    internal OrbitList Orbit => _orbit;
+    double _orbitOn;
+    /// <summary>Null in windows that have no list.</summary>
+    public SongList? Songs { get => _songs; init { _songs = value; if (value is not null) { value.Changed += OnSongs; Closed += (_, _) => value.Changed -= OnSongs; } } }
+    readonly SongList? _songs;
+    bool HasOrbit => _settings.Orbit && _songs is not null && !ArtOnly;
+
+    void OnSongs()
+    {
+        if (!HasOrbit || Root.ActualWidth <= 0) return;
+        _orbit.Set(_songs!.Items, _songs.Current, _songs.Ahead, Unit);
+        if (IsLoaded) Refresh();
+    }
+
+    void AnimateOrbit(double dt)
+    {
+        bool on = HasOrbit;
+        if (on && _orbitOn == 0) _orbit.Set(_songs!.Items, _songs.Current, _songs.Ahead, Unit);
+        _orbitOn = on ? Math.Min(1, _orbitOn + dt / 0.5) : Math.Max(0, _orbitOn - dt / 0.35);
+        OrbitLayer.Visibility = _orbitOn > 0 && _shift > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (OrbitLayer.Visibility != Visibility.Visible) return;
+        OrbitLayer.Opacity = Smooth(_orbitOn) * Smooth((_shift - 0.5) / 0.4);
+        _orbit.Update(Root.ActualHeight, Palette.ForText(_colors.Current.A));
+        _orbit.Label(1);
+    }
+
     // ---- stage ----
 
     void Update()
@@ -608,19 +641,32 @@ public partial class LyricsWindow : Window
         double w = Root.ActualWidth, h = Root.ActualHeight, u = Unit;
         ClockPanel.UpdateLayout();
         double clock = Math.Max(ClockPanel.ActualWidth, 480 * u) + 60 * u, bar = Controls.ActualWidth + 50 * u, bottom = 62 * u + ClockPanel.ActualHeight + 10 * u, side = IsStage ? 48 * u : Side.Margin.Left + Side.ActualWidth + 12;
+        // The buttons on the left move up to make room for the songs in the corner.
+        double lift = HasOrbit ? Math.Clamp((h + Side.ActualHeight) / 2 - (h - (OrbitList.Reach + 34) * u), 0, Math.Max(0, (h - Side.ActualHeight) / 2 - 16)) : 0;
+        if (Math.Abs(Side.Margin.Bottom - lift * 2) > 0.5) Side.Margin = new Thickness(Side.Margin.Left, 0, 0, lift * 2);
         Rect[] taken = IsStage ? [new((w - clock) / 2, 0, clock, bottom)] :
         [
             new((w - clock) / 2, 0, clock, bottom),
-            new(0, (h - Side.ActualHeight) / 2, side - 12, Side.ActualHeight),
+            new(0, (h - Side.ActualHeight) / 2 - lift, side - 12, Side.ActualHeight),
             new((w - bar) / 2, h - Controls.ActualHeight - Controls.Margin.Bottom - 16 * u, bar, h),
         ];
-        _free = new Rect(side, bottom, Math.Max(100, w - side * 2), Math.Max(100, h - bottom - 40 * u));
+        double below = 40 * u;
+        if (HasOrbit)
+        {
+            // The songs take a quarter of a circle. On a wide screen the words keep to its right, on a tall one above it.
+            double reach = OrbitList.Reach * u;
+            taken = [.. taken, new Rect(0, h - reach, reach * 0.94, reach)];
+            if (w > h * 1.2) side = Math.Max(side, reach * 0.74); else below = reach * 0.86;
+        }
+        _free = new Rect(side, bottom, Math.Max(100, w - side * 2), Math.Max(100, h - bottom - below));
         var (where, moved) = Region();
         _laid = where;
-        return new StageLayout(w, h, u, moved ? where : _free, moved ? where.Y + where.Height / 2 : h * 0.57, taken, TextFace.Find(_settings.Font), _settings.TextSize, moved);
+        return new StageLayout(w, h, u, moved ? where : _free, moved ? where.Y + where.Height / 2 : Middle, taken, TextFace.Find(_settings.Font), _settings.TextSize, moved);
     }
 
     Rect _free = new(0, 0, 100, 100);
+    /// <summary>The height at which lyrics are centred: a little below the middle, or higher when the free space ends early.</summary>
+    double Middle => Math.Min(Root.ActualHeight * 0.57, _free.Y + _free.Height * 0.56);
 
     /// <summary>Where the lyrics go: where the style puts them, or around the place the user chose.</summary>
     (Rect Where, bool Moved) Region()
@@ -629,15 +675,15 @@ public partial class LyricsWindow : Window
         var style = StyleSpot(_settings.Style);
         if (_settings.LyricsX is null && _settings.LyricsY is null && style is null)
         {
-            double half = Math.Min(h * 0.57 - _free.Y, _free.Bottom - h * 0.57);
-            return (new Rect(_free.X, h * 0.57 - half, _free.Width, half * 2), false);
+            double half = Math.Min(Middle - _free.Y, _free.Bottom - Middle);
+            return (new Rect(_free.X, Middle - half, _free.Width, half * 2), false);
         }
         var (wide, high) = _settings.Style switch { LyricsStyle.Focus => (0.40, 0.24), LyricsStyle.Poster => (w > h ? 0.46 : 0.90, 0.54), _ => (0.54, 0.54) };
         return (StageLayout.Around(_free, w * (_settings.LyricsX ?? style?.X ?? 0.5), h * (_settings.LyricsY ?? style?.Y ?? 0.57), w * wide, h * high), true);
     }
 
     /// <summary>The place of a style that is not in the middle.</summary>
-    Point? StyleSpot(LyricsStyle style) => style == LyricsStyle.Poster ? new Point(Root.ActualWidth > Root.ActualHeight ? 0.29 : 0.5, 0.58) : null;
+    Point? StyleSpot(LyricsStyle style) => style == LyricsStyle.Poster ? new Point(Root.ActualWidth > Root.ActualHeight ? HasOrbit ? 0.36 : 0.29 : 0.5, HasOrbit ? 0.50 : 0.58) : null;
 
     // ---- edit panel ----
 
@@ -653,7 +699,7 @@ public partial class LyricsWindow : Window
     internal void OpenPanel()
     {
         if (_panel is not null || _role is not (ScreenRole.Lyrics or ScreenRole.Controls)) return;
-        _panel = new EditPanel(_settings, _media, History, () => _role == ScreenRole.Controls ? FindStage?.Invoke() : this);
+        _panel = new EditPanel(_settings, _media, History, () => _role == ScreenRole.Controls ? FindStage?.Invoke() : this, _songs);
         _panel.CloseAsked += () => ClosePanel();
         PanelHost.Child = _panel;
         PanelHost.Visibility = Visibility.Visible;

@@ -28,9 +28,11 @@ public sealed partial class EditPanel : UserControl
 
     public event Action? CloseAsked;
 
-    public EditPanel(Settings settings, MediaSource media, LookHistory? history, Func<LyricsWindow?> stage)
+    readonly SongList? _songs;
+
+    public EditPanel(Settings settings, MediaSource media, LookHistory? history, Func<LyricsWindow?> stage, SongList? songs = null)
     {
-        (_s, _media, _history, _stage) = (settings, media, history, stage);
+        (_s, _media, _history, _stage, _songs) = (settings, media, history, stage, songs);
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Afterglow;component/Views/Theme.xaml") });
         Resources[typeof(ScrollBar)] = Find("ThinBar");
         var text = new Style(typeof(TextBlock));
@@ -69,6 +71,7 @@ public sealed partial class EditPanel : UserControl
         settings.Changed += Load;
         media.TrackChanged += Load;
         if (history is not null) history.Changed += Load;
+        if (songs is not null) songs.Spotify.Changed += Load;
     }
 
     /// <summary>The panel has been closed.</summary>
@@ -77,6 +80,7 @@ public sealed partial class EditPanel : UserControl
         _s.Changed -= Load;
         _media.TrackChanged -= Load;
         if (_history is not null) _history.Changed -= Load;
+        if (_songs is not null) _songs.Spotify.Changed -= Load;
         _preview.Detach();
     }
 
@@ -155,6 +159,7 @@ public sealed partial class EditPanel : UserControl
         Add(back, "Particles", Choice(Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
 
         BuildRing(Part("Visualizer"));
+        if (_songs is not null) BuildSongs(Part("Song list"), _songs);
 
         var edge = Part("Edge light");
         Add(edge, "Edge light", Toggle("Edge light", () => _s.Glow, v => _s.Glow = v));
@@ -368,6 +373,54 @@ public sealed partial class EditPanel : UserControl
         wheel.Margin = new Thickness(0, 8, 0, 8);
         more.Children.Add(wheel);
         _loads.Add(() => wheel.Visibility = _s.RingColor == RingColor.MyColour ? Visibility.Visible : Visibility.Collapsed);
+    }
+
+    void BuildSongs(Panel part, SongList songs)
+    {
+        Add(part, "Song list", Toggle("Song list", () => _s.Orbit, v => _s.Orbit = v));
+        part.Children.Add(Note("Songs around a small moon in the bottom left corner. Afterglow keeps the songs you have played on this PC only."));
+        var clear = Push("Clear the list", songs.History.Clear, "Forgets the songs you have played");
+        clear.Margin = new Thickness(0, 6, 0, 10);
+        part.Children.Add(clear);
+
+        // Spotify, for the songs to come
+        var state = Note("");
+        var steps = new StackPanel();
+        steps.Children.Add(Note("With Spotify Premium the list can show the songs that come next. You need a free Client ID from Spotify:"));
+        steps.Children.Add(Note("1. Open Spotify's dashboard, log in and choose \u201CCreate app\u201D.\n2. Any name will do. Tick \u201CWeb API\u201D.\n3. Paste this as the Redirect URI:"));
+        var address = new TextBox { Style = (Style)Find("GlassBox"), Text = Spotify.RedirectUri, IsReadOnly = true, Margin = new Thickness(0, 4, 0, 4) };
+        AutomationProperties.SetName(address, "Redirect URI");
+        steps.Children.Add(address);
+        steps.Children.Add(Note("4. Save, copy the Client ID and paste it here:"));
+        var id = new TextBox { Style = (Style)Find("GlassBox"), MaxLength = 64, Margin = new Thickness(0, 4, 0, 8), Text = _s.SpotifyClientId };
+        AutomationProperties.SetName(id, "Client ID");
+        id.TextChanged += (_, _) => Apply(() => _s.SpotifyClientId = id.Text.Trim());
+        steps.Children.Add(id);
+        var open = Push("Open the dashboard", () => Browse("https://developer.spotify.com/dashboard"), "developer.spotify.com/dashboard");
+        var connect = Push("Connect Spotify", () => _ = songs.Spotify.ConnectAsync(id.Text), "Opens Spotify's own login page in your browser");
+        connect.Margin = new Thickness(8, 0, 0, 0);
+        steps.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { open, connect } });
+        steps.Children.Add(Note("You log in on Spotify's page in your browser. Afterglow never asks for your password and can only read what plays."));
+        var off = Push("Disconnect Spotify", songs.Spotify.Disconnect);
+        off.HorizontalAlignment = HorizontalAlignment.Left;
+        part.Children.Add(state);
+        part.Children.Add(steps);
+        part.Children.Add(off);
+        _loads.Add(() =>
+        {
+            bool on = songs.Spotify.Connected;
+            state.Text = songs.Spotify.Problem ?? (on ? "Connected to Spotify. The songs to come are shown while Spotify plays." : songs.Spotify.Waiting ? "Waiting for you to log in on Spotify's page in your browser\u2026" : "");
+            state.Visibility = state.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            steps.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            off.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            connect.IsEnabled = !songs.Spotify.Waiting && Spotify.IsClientId(id.Text.Trim());
+        });
+    }
+
+    static void Browse(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Write("Browser", ex); }
     }
 
     StackPanel OneWheel(string name, Func<string> get, Action<string> set)
