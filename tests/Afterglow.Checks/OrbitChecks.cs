@@ -65,6 +65,12 @@ static class OrbitChecks
     public static async Task RunAsync(Action<string, bool, string> check, string? dir)
     {
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        int broken = 0;
+        Parallel.For(0, 16, new ParallelOptions { MaxDegreeOfParallelism = 16 }, _ =>
+        {
+            for (int i = 0; i < 1500; i++) try { using var one = Sky.Open("thumb-earth.jpg"); if (one.ReadByte() != 0xFF) Interlocked.Increment(ref broken); } catch { Interlocked.Increment(ref broken); }
+        });
+        check("many parts can load the same picture at once", broken == 0, $"{broken} of 24000 failed");
         LyricsWindow.Quiet = true;
         var covers = SideControls.Covers.Select(c => c.Image).ToArray();
         string folder = Path.Combine(Path.GetTempPath(), "afterglow-orbit-" + Guid.NewGuid().ToString("N"));

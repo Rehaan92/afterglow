@@ -53,7 +53,13 @@ public static class Sky
 
     static readonly Dictionary<(string, int), WeakReference<BitmapSource>> Loaded = [];
 
-    static Stream Open(string file) => Application.GetResourceStream(new Uri($"pack://application:,,,/Afterglow;component/Assets/sky/{file}")).Stream;
+    static readonly object Opening = new();
+
+    /// <summary>One at a time, because WPF loses count when several threads open the same file at once.</summary>
+    internal static Stream Open(string file)
+    {
+        lock (Opening) return Application.GetResourceStream(new Uri($"pack://application:,,,/Afterglow;component/Assets/sky/{file}")).Stream;
+    }
 
     public static string Credits { get { using var r = new StreamReader(Open("credits.txt")); return r.ReadToEnd(); } }
 
