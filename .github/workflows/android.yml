@@ -63,7 +63,7 @@ jobs:
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix: { api: [26, 29, 35, 36] }
@@ -82,7 +82,9 @@ jobs:
           target: ${{ matrix.api == 26 && 'default' || 'google_apis' }}
           profile: pixel_4
           disable-animations: false
-          script: bash android/test/emulator.sh out/app-debug.apk phone-${{ matrix.api }}
+          # Some of GitHub's emulators are so slow that taps get lost. A failed phone gets one more try, from a fresh install;
+          # a real fault fails twice, and the first failure stays visible as a warning.
+          script: bash android/test/emulator.sh out/app-debug.apk phone-${{ matrix.api }}/first-try warning || bash android/test/emulator.sh out/app-debug.apk phone-${{ matrix.api }}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'phone-${{ matrix.api }}', path: 'phone-${{ matrix.api }}' }

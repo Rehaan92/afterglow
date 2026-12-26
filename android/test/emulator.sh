@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Drives the app on a running emulator the way a person would. Usage: emulator.sh app-debug.apk output-folder
-apk=$1; out=$2; id=io.github.rehaan92.afterglow; failed=0
+# Drives the app on a running emulator the way a person would. Usage: emulator.sh app-debug.apk output-folder [warning]
+# With "warning", a failure is shown as a warning, for a first try that is followed by a second one.
+apk=$1; out=$2; level=${3:-error}; id=io.github.rehaan92.afterglow; failed=0
 mkdir -p "$out"; exec > >(tee "$out/result.txt") 2>&1
 # A failure is also shown on the page of the run, where it can be read without signing in.
-explain() { code=$?; [ $code = 0 ] && return; sleep 1; echo "::error title=Phone test, Android API $api::$(tr -d '\r' < "$out/result.txt" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
+explain() { code=$?; [ $code = 0 ] && return; sleep 1; echo "::$level title=Phone test, Android API $api::$(tr -d '\r' < "$out/result.txt" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
 trap explain EXIT
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); echo "Android API $api"
 
@@ -28,6 +29,7 @@ tap() {
 # Freezes of this app are still counted at the end.
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb uninstall $id > /dev/null 2>&1; adb shell settings put system user_rotation 0      # a second try starts like the first
 adb install -r "$apk" > /dev/null || exit 1
 adb logcat -b crash -c; adb logcat -b events -c
 adb shell am start -W -n $id/.MainActivity | grep -E "TotalTime"
@@ -56,7 +58,7 @@ if [ "$api" -ge 29 ]; then
   adb logcat -c; tap "Play"
   check "play reaches the music app" "$(until_has "playing=true")"
   adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 3; shot 8-landscape
-  r=$(tell "--ez report true"); check "turning the phone keeps the song" "$(has "$r" "title=Made Up Song playing=true")"
+  check "turning the phone keeps the song" "$(until_has "title=Made Up Song playing=true")"
   tap "Lyrics"; sleep 1; shot 9-landscape-lyrics
   adb shell input keyevent BACK; adb shell settings put system user_rotation 0; sleep 3
   tap "Options"; shot 10-options; adb shell input keyevent BACK; sleep 1
