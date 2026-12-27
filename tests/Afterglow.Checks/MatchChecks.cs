@@ -91,16 +91,27 @@ static class MatchChecks
         check("and it stays", s.Space == SpaceBody.Uranus, "");
         s.SpaceMatch = true; s.Update(); await Task.Delay(100);
 
+        await Task.Delay(700);
         Start("Untitled 1"); set = 0;
         media.Cover(318);
-        check("a new song waits for its words", set == 0 && s.Space == SpaceBody.Moon, "");
+        check("a new song gets its background with its cover, at once", set == 1 && s.Space == SpaceBody.Nebula, $"{set} {s.Space}");
+        await Task.Delay(700);
         match.SetLyrics(Sung("sunshine on the hill", 9, 4), LyricsState.Found);
-        check("then changes once", set == 1 && s.Space == SpaceBody.Sun, $"{set} {s.Space}");
+        check("clear words that come later correct it", set == 2 && s.Space == SpaceBody.Sun, $"{set} {s.Space}");
+        await Task.Delay(700);
+        Start("Untitled 2"); media.Cover(224); set = 0; var stays = s.Space;
+        match.SetLyrics(Sung("nothing here to see at all", 11, 4), LyricsState.Found);
+        check("other words leave the picture alone", s.Space == stays && set <= 1, $"{set} {s.Space}");
+        await Task.Delay(700); set = 0;
+        for (int i = 0; i < 6; i++) { Start($"Untitled {i + 10}"); media.Cover(i * 60); await Task.Delay(60); }
+        int quick = set; await Task.Delay(700);
+        check("songs that are skipped quickly do not each get one", quick <= 1 && set - quick == 1, $"{quick} during, {set - quick} after");
+        await Task.Delay(700);
         Start("Neptune"); match.SetLyrics(null, LyricsState.None); set = 0;
-        await Task.Delay(3400);
-        check("the same cover as before is not announced again, so it does not wait forever", set == 1 && s.Space == SpaceBody.Neptune, $"{set} {s.Space}");
+        await Task.Delay(1500);
+        check("without a cover it does not wait forever", set == 1 && s.Space == SpaceBody.Neptune, $"{set} {s.Space}");
         var filter = s.SpaceFilter;
-        media.Cover(224);
+        media.Cover(224); await Task.Delay(700);
         check("a cover that comes late still counts", set == 2 && s.SpaceFilter == SpaceFilter.Natural && filter != SpaceFilter.Natural, $"{filter} {s.SpaceFilter}");
 
         SpacePicker.Open(s, null);

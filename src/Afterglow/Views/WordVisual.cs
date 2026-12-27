@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Effects;
 using Afterglow.Core;
 
@@ -18,6 +19,8 @@ sealed class WordVisual : FrameworkElement
     readonly bool _shadow;
     readonly double _dpi;
     bool _litDrawn, _pictureDrawn;
+    /// <summary>The dark rim. It takes far longer to draw than the letters and has no colour, so it is kept while the colour fades.</summary>
+    BitmapSource? _rim;
     BlurEffect? _blur;
     Color _color;
 
@@ -52,7 +55,8 @@ sealed class WordVisual : FrameworkElement
         {
             _color = color;
             _litDrawn = _pictureDrawn = false;
-            Show(_face, dc => _art.DrawFace(dc, color, _shadow));
+            if (_shadow) _rim ??= _art.Image(_dpi, _art.Shadow);
+            Show(_face, dc => _art.DrawFace(dc, color, false), _rim);
         }
         if (highlight > 0 && !_litDrawn)
         {
@@ -62,12 +66,14 @@ sealed class WordVisual : FrameworkElement
         if (_lit.Opacity != highlight) _lit.Opacity = highlight;
     }
 
-    void Show(DrawingVisual layer, Action<DrawingContext> draw)
+    void Show(DrawingVisual layer, Action<DrawingContext> draw, BitmapSource? under = null)
     {
         double e = _art.Edge;
         var image = _art.Image(_dpi, draw);
         using var dc = layer.RenderOpen();
-        dc.DrawImage(image, new Rect(-e, -e, image.Width, image.Height));
+        var place = new Rect(-e, -e, image.Width, image.Height);
+        if (under is not null) dc.DrawImage(under, place);
+        dc.DrawImage(image, place);
     }
 
     /// <summary>Slide-in progress, 0 (just starting) to 1 (settled).</summary>

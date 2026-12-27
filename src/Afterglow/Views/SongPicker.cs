@@ -34,6 +34,7 @@ public sealed class SongPicker : Window
             _open.Closed += (_, _) => _open = null;
             _open.Show();
         }
+        if (!_open.IsVisible) _open.Show();
         if (message is not null) _open.Tell(message);
         if (!LyricsWindow.Quiet) _open.Activate();
     }
@@ -262,8 +263,12 @@ public sealed class SongPicker : Window
         Tell($"Starting \u201C{line.Title}\u201D\u2026");
         try
         {
-            string? problem = await _songs.PlayAsync(line.Title, line.Artist, line.Uri, line.Ahead);
+            var playing = _songs.PlayAsync(line.Title, line.Artist, line.Uri, line.Ahead, line.Cover);
+            // The song is on the screen already, so the window only comes back if something goes wrong.
+            if (_media.Guessing) Hide();
+            string? problem = await playing;
             Tell(problem);
+            if (problem is not null && !IsVisible) Show();
             // The song plays, and its lyrics are shown.
             if (problem is null) Close();
         }

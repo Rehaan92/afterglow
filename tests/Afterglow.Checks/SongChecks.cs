@@ -24,7 +24,20 @@ static class SongChecks
         public override void PlayPause() => SetPlaying(!IsPlaying);
         public override void Next() { }
         public override void Previous() { }
-        public void Song(string title, string artist, BitmapSource? art = null) { Clock.Reset(5); SetDuration(180); SetTrack(new Track(title, artist, "", "test")); SetPlaying(true); if (art is not null) SetArt(ArtworkLoader.FromBitmap(art)); }
+        SongGuess? _guess; bool _guesses; Track? _was;
+        /// <summary>From now on it shows a chosen song before it plays, as the real one does.</summary>
+        public bool Guesses { set { _guesses = value; _guess ??= new SongGuess(Now); } }
+        public override bool Guessing => _guess?.Song is not null;
+        public override void Expect(string title, string artist, BitmapSource? cover, IReadOnlyList<string>? passing = null)
+        {
+            if (!_guesses || Track is null) return;
+            var song = new Track(title, artist, "", "test");
+            if (_guess!.Song is null) _was = Track;
+            _guess.Start(song, Track, passing); SetTrack(song);
+        }
+        public override void Unexpect() { if (Guessing) { _guess!.Stop(); SetTrack(_was); } }
+        public void Report(string title, string artist) { var t = new Track(title, artist, "Album", "test"); if (_guess!.Hear(t) != SongGuess.Answer.Old) SetTrack(t); }
+        public void Song(string title, string artist, BitmapSource? art = null) { if (_guesses) return; Clock.Reset(5); SetDuration(180); SetTrack(new Track(title, artist, "", "test")); SetPlaying(true); if (art is not null) SetArt(ArtworkLoader.FromBitmap(art)); }
     }
 
     sealed class Server : HttpMessageHandler
@@ -255,6 +268,34 @@ static class SongChecks
             await Until(() => web.Now == "Salt & Neon");
             check("and a click plays that one", web.Now == "Salt & Neon" && web.Next.SequenceEqual(["Northbound", "Low Tide"]) && SongPicker.Current is null, web.Now);
             Save(win, "lyrics");
+
+            // ---- a chosen song is shown before Spotify has it ----
+            Set("Glass Harbour", queue);
+            media.Song("Low Tide", "Mira Vale");
+            past.Clear();                                    // keeps the song that plays
+            media.Song("Glass Harbour", "Mira Vale", covers[0]);
+            await Until(() => songs.Ahead && songs.Next.Count == 4);
+            media.Guesses = true;
+            var play = songs.PlayAsync("Salt & Neon", "Mira Vale, Tidewater", Server.Uri("Salt & Neon"), true);
+            check("a chosen song is shown before Spotify plays it", media.Track is { Title: "Salt & Neon", Artist: "Mira Vale" } && songs.Items[songs.Current].Title == "Salt & Neon" && songs.Next[0].Title == "Northbound", $"{media.Track} {web.Now}");
+            await play;
+            media.Report("Glass Harbour", "Mira Vale"); media.Report("Paper Lanterns", "Mira Vale");
+            check("a late word about the old song, or one on the way, changes nothing", media.Track?.Title == "Salt & Neon" && media.Guessing, "");
+            media.Report("Salt & Neon", "Mira Vale");
+            check("the player confirms it, and it is in the list once", !media.Guessing && past.Songs.Count(e => e.Title == "Salt & Neon") == 1 && past.Songs[0].Title == "Salt & Neon", string.Join(", ", past.Songs.Select(e => e.Title)));
+            var list = past.Songs.Select(e => e.Title + e.Artist).ToList();
+            (web.Refuse, web.With) = ("{}", HttpStatusCode.Forbidden);
+            string? no = await songs.PlayAsync("Lighthouse", "Mira Vale", Server.Uri("Lighthouse"), false);
+            web.Refuse = null;
+            check("a song that Spotify refuses disappears again, from the list too", no is not null && media.Track?.Title == "Salt & Neon" && past.Songs.Select(e => e.Title + e.Artist).SequenceEqual(list), $"{media.Track?.Title}: {string.Join(", ", past.Songs.Select(e => e.Title))}");
+            await Until(() => songs.Next.Count > 0 && songs.Next[0].Title == "Northbound");
+            songs.Skip(true); songs.Skip(true);
+            check("Next shows the next song at once, also twice quickly", media.Track?.Title == "Low Tide", media.Track?.Title ?? "");
+            media.Report("Salt & Neon", "Mira Vale"); media.Report("Northbound", "Mira Vale");
+            check("while the player catches up nothing flickers", media.Track?.Title == "Low Tide", media.Track?.Title ?? "");
+            media.Report("Something Else", "Another");
+            check("if something else plays, that is shown", media.Track?.Title == "Something Else" && past.Songs[0].Title == "Something Else" && past.Songs.Count(e => e.Title == "Low Tide") == 1, string.Join(", ", past.Songs.Select(e => e.Title)));
+            media.Guesses = false;
 
             // ---- the wheel ----
             for (int i = 0; i < 20; i++) past.Played(new Track("Old song " + i, "Mira Vale", "", "test"));

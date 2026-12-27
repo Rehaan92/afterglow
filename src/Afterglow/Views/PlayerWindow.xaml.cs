@@ -128,9 +128,11 @@ public partial class PlayerWindow : Window
         if (e.Key == Key.Escape && _expanded) ToggleExpand();
     }
 
-    void OnPrevious(object s, RoutedEventArgs e) => _media.Previous();
+    void OnPrevious(object s, RoutedEventArgs e) { if (Skip is null) _media.Previous(); else Skip(false); }
     void OnPlayPause(object s, RoutedEventArgs e) => _media.PlayPause();
-    void OnNext(object s, RoutedEventArgs e) => _media.Next();
+    void OnNext(object s, RoutedEventArgs e) { if (Skip is null) _media.Next(); else Skip(true); }
+    /// <summary>One song forward or back.</summary>
+    public Action<bool>? Skip { get; init; }
     void OnLyrics(object s, RoutedEventArgs e) => _lyrics();
     void OnSongs(object s, RoutedEventArgs e) => Songs?.Invoke();
     void OnSettings(object s, RoutedEventArgs e) => _settings();

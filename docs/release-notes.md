@@ -5,6 +5,8 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 
 **New in 1.5**
 - Match the song: Afterglow chooses the space background that suits each song, from the colours of its cover and from what it sings about. Switch it on where you choose a space picture. It works on your PC and sends nothing away
+- A song that you choose or skip to in Afterglow shows at once, before Spotify has changed it, and its background comes much sooner
+- Skipping quickly through songs no longer makes the app stutter, and the planets need less memory
 
 **New in 1.4**
 - Change the song without opening Spotify's window: choose **Songs**, then search, or click a song that comes next or that you have played (needs Spotify Premium)

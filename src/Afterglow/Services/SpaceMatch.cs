@@ -26,7 +26,8 @@ public static partial class SpaceMatch
 
     /// <param name="Motion">Null leaves it as it is.</param>
     /// <param name="Why">For the user, such as: the song mentions "moon".</param>
-    public sealed record Choice(SpaceBody Body, SpaceAngle View, SpaceFilter Filter, double Strength, SpaceMotion? Motion, string Why);
+    /// <param name="Sure">The words name it clearly, not only the colours.</param>
+    public sealed record Choice(SpaceBody Body, SpaceAngle View, SpaceFilter Filter, double Strength, SpaceMotion? Motion, string Why, bool Sure);
 
     /// <param name="Hue">The cover colour it goes with, in degrees.</param>
     /// <param name="Colour">How strong its colour is; a grey cover goes with a grey world.</param>
@@ -133,7 +134,7 @@ public static partial class SpaceMatch
         SpaceMotion? motion = still || rate == 0 ? null : rate > 2.7 ? SpaceMotion.BeatPulse : rate < 1.4 ? SpaceMotion.SlowDrift : SpaceMotion.SlowSpin;
         string why = best[first].Points >= 0.6 ? named.Contains(best[first].Word) ? $"for the word \u201c{best[first].Word}\u201d in the title" : $"because the song sings \u201c{best[first].Word}\u201d"
             : cover is null ? "" : "for the colours of the cover";
-        return new(world.Body, view, filter, strength, motion, why);
+        return new(world.Body, view, filter, strength, motion, why, said[first] >= 3);
     }
 
     static double Hue(Color c) => Palette.ToHsv(c.R, c.G, c.B).H;
@@ -157,68 +158,81 @@ public static partial class SpaceMatch
     }
 }
 
-/// <summary>Waits until the cover and the words of a new song are there, and then sets its background once.</summary>
+/// <summary>Sets the background of each new song as soon as its cover is there. Its words come later, and correct that only when they are clear.</summary>
 public sealed class SongSpace
 {
-    /// <summary>After this the background is chosen from what is known.</summary>
-    static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
+    /// <summary>Without a cover by then, the background is chosen from what is known.</summary>
+    const double Patience = 1.2;
+    /// <summary>Songs that are skipped quickly do not each get a background of their own.</summary>
+    const double Apart = 0.6;
+    /// <summary>Words that come later than this change nothing any more.</summary>
+    const double Late = 8;
 
     readonly Settings _s;
     readonly MediaSource _media;
     readonly LookHistory _history;
-    readonly DispatcherTimer _late;
+    readonly DispatcherTimer _soon = new(DispatcherPriority.Normal);
     LyricsTimeline? _lyrics;
-    bool _art, _words, _done, _on, _artUsed;
+    bool _art, _done, _on, _artUsed;
     SpaceBody? _before, _chosen;
+    double _started, _last = double.NegativeInfinity;
 
     public SongSpace(Settings settings, MediaSource media, LookHistory history)
     {
         (_s, _media, _history) = (settings, media, history);
-        _late = new DispatcherTimer { Interval = Patience };
-        _late.Tick += (_, _) => { _late.Stop(); if (!_done) Set(); };
+        _soon.Tick += (_, _) => { _soon.Stop(); Set(); };
         _on = On;
-        media.ArtChanged += () =>
+        media.ArtSettled += () =>
         {
-            if (_media.Art is null) return;
             _art = true;
-            if (_done && !_artUsed) Set(); else Ready();
+            if (!_done || !_artUsed) In(0);
         };
         settings.Changed += () =>
         {
             bool was = _on;
             _on = On;
             // Later, so that everyone has heard of the switch before the next change comes.
-            if (_on && !was) _late.Dispatcher.BeginInvoke(Set);
+            if (_on && !was) _soon.Dispatcher.BeginInvoke(Set);
         };
     }
 
     bool On => _s.SpaceMatch && _s.Background == LyricsBackground.Space;
 
+    void In(double seconds)
+    {
+        seconds = Math.Max(seconds, _last + Apart - MediaSource.Now());
+        _soon.Stop();
+        if (seconds <= 0) { Set(); return; }
+        _soon.Interval = TimeSpan.FromSeconds(seconds);
+        _soon.Start();
+    }
+
     public void NewSong()
     {
-        (_art, _words, _done, _artUsed, _lyrics) = (false, false, false, false, null);
+        (_art, _done, _artUsed, _lyrics, _started) = (false, false, false, null, MediaSource.Now());
         _before = _chosen;
-        _late.Stop();
-        _late.Start();
+        In(Patience);
     }
 
     public void SetLyrics(LyricsTimeline? lyrics, LyricsState state)
     {
         _lyrics = lyrics;
-        _words = state != LyricsState.Looking;
-        Ready();
+        if (lyrics is null || !_done || !On || MediaSource.Now() - _started > Late || Choose() is not { } c) return;
+        if (c.Sure && c.Body != _chosen) In(0);
+        else if (c.Motion is { } m && m != _s.SpaceMotion) _history.Quietly(() => _s.SpaceMotion = m);
     }
 
-    void Ready() { if (_art && _words && !_done) Set(); }
+    SpaceMatch.Choice? Choose() => _media.Track is { } track
+        ? SpaceMatch.Choose(track, _media.Art is { } art ? SpaceMatch.Cover.Of(art) : null, _lyrics, _s.SpaceMotion == SpaceMotion.Still, _before) : null;
 
     void Set()
     {
-        if (_media.Track is not { } track) return;
-        (_done, _artUsed) = (true, _art);      // until the new cover is announced, Art can still be that of the song before
-        _late.Stop();
+        if (Choose() is not { } c) return;
+        // Until the new cover is announced, Art can still be that of the song before.
+        (_done, _artUsed) = (true, _art);
+        _soon.Stop();
         if (!On) return;
-        var c = SpaceMatch.Choose(track, _media.Art is { } art ? SpaceMatch.Cover.Of(art) : null, _lyrics, _s.SpaceMotion == SpaceMotion.Still, _before);
-        _chosen = c.Body;
+        (_chosen, _last) = (c.Body, MediaSource.Now());
         _s.MatchNote = $"{c.Body.Name()}{(c.Why.Length > 0 ? ", " + c.Why : "")}.";
         _history.Quietly(() =>
         {

@@ -686,7 +686,7 @@ public partial class LyricsWindow : Window
         // The lyrics screen never takes the keyboard, so the window goes where the controls are.
         var near = IsStage ? null : this;
         if (!songs.Spotify.CanPlay) { SongPicker.Open(songs, _media, near); return; }
-        try { if (await songs.PlayAsync(song.Title, song.Artist, song.Uri, song.Uri is not null) is { } problem && IsVisible) SongPicker.Open(songs, _media, near, problem); }
+        try { if (await songs.PlayAsync(song.Title, song.Artist, song.Uri, song.Uri is not null, song.Cover) is { } problem && IsVisible) SongPicker.Open(songs, _media, near, problem); }
         catch (Exception ex) { Log.Write("Choosing a song", ex); }
     }
     /// <summary>The songs in the corner turn like a wheel, wherever the mouse is on the lyrics.</summary>
@@ -959,9 +959,9 @@ public partial class LyricsWindow : Window
         e.Handled = true;
     }
 
-    void OnPrevious(object s, RoutedEventArgs e) { Flow.Chosen(); _media.Previous(); }
+    void OnPrevious(object s, RoutedEventArgs e) { Flow.Chosen(); if (_songs is null) _media.Previous(); else _songs.Skip(false); }
     void OnPlayPause(object s, RoutedEventArgs e) => _media.PlayPause();
-    void OnNext(object s, RoutedEventArgs e) { Flow.Chosen(); _media.Next(); }
+    void OnNext(object s, RoutedEventArgs e) { Flow.Chosen(); if (_songs is null) _media.Next(); else _songs.Skip(true); }
     void OnBack15(object s, RoutedEventArgs e) => _media.SeekBy(-15);
     void OnForward15(object s, RoutedEventArgs e) => _media.SeekBy(15);
     void OnSooner(object s, RoutedEventArgs e) => Nudge(-0.1);

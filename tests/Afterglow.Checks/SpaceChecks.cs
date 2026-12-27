@@ -46,6 +46,21 @@ static class SpaceChecks
         public RenderTargetBitmap Shot(double scale = 1) { View.UpdateLayout(); return SpaceChecks.Shot(View, w, h, scale); }
     }
 
+    /// <summary>The same planet from a large and a smaller map, side by side.</summary>
+    public static async Task SharpAsync(string dir)
+    {
+        foreach (var body in new[] { SpaceBody.Moon, SpaceBody.Earth, SpaceBody.Sun })
+            foreach (int most in new[] { 6144, 4096 })
+            {
+                PlanetScene.Most = most;
+                var r = new Rig(1920, 1080) { Words = new Rect(-4000, -4000, 10, 10) };
+                (r.S.Space, r.S.SpaceView, r.S.SpaceMotion) = (body, SpaceAngle.Horizon, SpaceMotion.Still);
+                await r.Settle();
+                Save(new CroppedBitmap(r.Shot(), new Int32Rect(660, 560, 600, 420)), Path.Combine(dir, $"sharp-{body}-{most}.png"));
+            }
+        PlanetScene.Most = null;
+    }
+
     /// <summary>The small pictures of the menu.</summary>
     public static async Task ThumbsAsync(string dir)
     {

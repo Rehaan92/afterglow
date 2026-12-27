@@ -59,6 +59,9 @@ public partial class App : Application
         if (!isFirst) { _showSignal.Set(); Shutdown(); return; }
         ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowView), null, -1, false);
 
+        if (!demo) Log.Write($"Afterglow {typeof(App).Assembly.GetName().Version?.ToString(3)} starts");
+        Watchdog.Start(Dispatcher);
+        AppDomain.CurrentDomain.UnhandledException += (_, a) => Log.Write($"Ended by an error: {a.ExceptionObject}");
         DispatcherUnhandledException += (_, a) => { Log.Write("Unhandled", a.Exception); a.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, a) => { Log.Write("Background", a.Exception); a.SetObserved(); };
 
@@ -106,7 +109,8 @@ public partial class App : Application
         _settings.Changed += KeepAwake;
         _media.ArtChanged += PickColors;
         _media.TrackChanged += OnTrack;
-        _media.DurationChanged += () => LookUp(600);
+        // The length is the last thing that was missing.
+        _media.DurationChanged += () => LookUp(60);
         _settings.Changed += PickColors;
         _settings.Changed += Remake;
         _settings.Changed += _view.SettingsChanged;
@@ -209,7 +213,8 @@ public partial class App : Application
     {
         _lookup?.Cancel();
         _lookupOffline = false;
-        if (_media.Track is not { } track) return;
+        // A song that has not started yet has no length to look for.
+        if (_media.Track is not { } track || _media.Guessing) return;
         if (_media is DemoMedia)
         {
             // The second demo song has no lyrics on purpose, to show the cover page staying up.
@@ -251,7 +256,7 @@ public partial class App : Application
 
     void ShowPlayer()
     {
-        _player ??= new PlayerWindow(_media, ToggleLyrics, ShowSettings) { Songs = () => SongPicker.Open(_songs, _media, _player) };
+        _player ??= new PlayerWindow(_media, ToggleLyrics, ShowSettings) { Songs = () => SongPicker.Open(_songs, _media, _player), Skip = _songs.Skip };
         _player.Reveal();
     }
 
@@ -411,6 +416,7 @@ public partial class App : Application
             SystemEvents.DisplaySettingsChanged -= OnDisplays;
             NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
             _settings.SaveNow();
+            if (_media is not DemoMedia) Log.Write("Afterglow closes");
             _wallpaper.Close();
             _songs.History.Saved.Wait(1500);
             _hotkeys.Dispose();

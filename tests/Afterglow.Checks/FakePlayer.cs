@@ -28,6 +28,15 @@ sealed class FakePlayer : IDisposable
         _player.Play();
     }
 
+    /// <summary>What it plays gets another name, as if the next song had begun.</summary>
+    public void Rename(string title)
+    {
+        var item = (MediaPlaybackItem)_player.Source;
+        var p = item.GetDisplayProperties();
+        p.MusicProperties.Title = title;
+        item.ApplyDisplayProperties(p);
+    }
+
     public static async Task RunAsync(int seconds)
     {
         using var p = new FakePlayer();

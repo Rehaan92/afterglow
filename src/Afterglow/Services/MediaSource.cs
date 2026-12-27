@@ -21,6 +21,8 @@ public abstract class MediaSource
 
     public event Action? TrackChanged;
     public event Action? ArtChanged;
+    /// <summary>The cover belongs to the song that plays. Also when it is the same as before, as within an album.</summary>
+    public event Action? ArtSettled;
     public event Action? StateChanged;
     public event Action? DurationChanged;
 
@@ -63,7 +65,17 @@ public abstract class MediaSource
     public virtual void Reconnect() { }
 
     protected void SetTrack(Track? track) { Track = track; TrackChanged?.Invoke(); }
-    protected void SetArt(Artwork? art) { Art = art; ArtChanged?.Invoke(); }
+    protected void SetArt(Artwork? art) { Art = art; ArtChanged?.Invoke(); if (art is not null) ArtSettled?.Invoke(); }
+    protected void KeepArt() { if (Art is not null) ArtSettled?.Invoke(); }
+
+    /// <summary>The song shown was chosen here, and the player has not confirmed it yet.</summary>
+    public virtual bool Guessing => false;
+    /// <summary>Shows a song that was just asked for, without waiting for the player.</summary>
+    /// <param name="cover">A small one will do; the player's own replaces it.</param>
+    /// <param name="passing">Titles that the player goes through on its way there.</param>
+    public virtual void Expect(string title, string artist, BitmapSource? cover, IReadOnlyList<string>? passing = null) { }
+    /// <summary>It will not come after all.</summary>
+    public virtual void Unexpect() { }
 
     protected void SetPlaying(bool playing)
     {

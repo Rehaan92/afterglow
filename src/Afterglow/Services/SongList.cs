@@ -43,6 +43,15 @@ public sealed class SongHistory
     }
 
     string ListFile => Path.Combine(_folder!, "songs.json");
+    /// <summary>Takes back a song that was shown but never came.</summary>
+    internal void Restore(IReadOnlyList<Entry> songs)
+    {
+        _songs.Clear();
+        _songs.AddRange(songs);
+        Save();
+        Changed?.Invoke();
+    }
+
     static string Key(string title, string artist) => $"{artist}|{title}".Trim().ToLowerInvariant();
 
     /// <summary>Newest first; the first one is the song that plays now.</summary>
@@ -187,6 +196,12 @@ public sealed class SongList
     void OnTrack()
     {
         if (_media.Track is not { } t) return;
+        if (_undo is { } undo && !_media.Guessing)
+        {
+            _undo = null;
+            // Something else came, or the player writes the artist differently.
+            if (t.Key != undo.Guess) History.Restore(undo.Songs);
+        }
         // The song that was next is the current one now; the rest of the queue moves up without waiting for Spotify.
         if (_queue.Count > 0 && _queueOf?.Key != t.Key)
         {
@@ -200,6 +215,20 @@ public sealed class SongList
         Ask(1200);
     }
 
+    (string Guess, List<SongHistory.Entry> Songs)? _undo;
+
+    /// <summary>Shows a song that was just asked for before the player has it.</summary>
+    void Guess(string title, string artist, BitmapSource? cover)
+    {
+        // Windows often names only the first artist, Spotify all of them. How it was named last time is best.
+        var known = History.Songs.FirstOrDefault(e => Same(e.Title, title) && e.Artist.Length > 0 && (artist.Contains(e.Artist, StringComparison.OrdinalIgnoreCase) || e.Artist.Contains(artist, StringComparison.OrdinalIgnoreCase)));
+        string by = known?.Artist ?? artist.Split(", ")[0];
+        _undo = ($"{by}|{title}".Trim().ToLowerInvariant(), [.. History.Songs]);
+        int at = _queue.ToList().FindIndex(q => Same(q.Title, title));
+        _media.Expect(title, by, cover ?? (known is null ? null : History.CoverOf(known)), [.. _queue.Take(Math.Max(0, at)).Select(q => q.Title)]);
+        if (!_media.Guessing) _undo = null;
+    }
+
     void OnArt() { if (_media.Track is { } t && _media.Art is { } art) History.Painted(t, art.Image); }
 
     static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -211,6 +240,7 @@ public sealed class SongList
         try
         {
             if (delay > 0) await Task.Delay(delay);
+            for (int i = 0; i < 12 && _media.Guessing; i++) await Task.Delay(400);      // Spotify has not changed the song yet
             if (!Wanted) return;
             var answer = await Spotify.QueueAsync(_choosing || _whole ? 20 : 6);
             if (answer is null) return;
@@ -226,16 +256,16 @@ public sealed class SongList
 
     /// <summary>Plays a song of the list or one that was found. Returns what went wrong in words for the user, or null.</summary>
     /// <param name="ahead">It is one of the songs to come.</param>
-    public async Task<string?> PlayAsync(string title, string artist, string? uri, bool ahead)
+    public async Task<string?> PlayAsync(string title, string artist, string? uri, bool ahead, BitmapSource? cover = null)
     {
         // A second click while Spotify is still busy would skip too far.
         if (_starting) return null;
         (_starting, _chosen) = (true, DateTime.UtcNow);
         try
         {
-            if (Spotify.CanPlay) Picking?.Invoke();
+            if (Spotify.CanPlay) { Picking?.Invoke(); Guess(title, artist, cover); }
             string? problem = await Spotify.PlayAsync(new Spotify.Song(title, artist, null, uri), ahead);
-            if (problem is null) { Ask(1200); Picked?.Invoke(); }
+            if (problem is null) { Ask(1200); Picked?.Invoke(); } else _media.Unexpect();
             return problem;
         }
         finally { _starting = false; }
@@ -245,7 +275,11 @@ public sealed class SongList
     public void Skip(bool forward)
     {
         Picking?.Invoke();
-        if (forward) _media.Next(); else _media.Previous();
+        if (!forward) { _media.Previous(); return; }
+        // What comes next is only known while Spotify's queue is.
+        var next = Wanted && _media.Track is { } t && _queueOf?.Key == t.Key ? _queue.FirstOrDefault() : null;
+        _media.Next();
+        if (next is not null) Guess(next.Title, next.Artist, next.Cover);
     }
 
     void Build()

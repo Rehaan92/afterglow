@@ -21,7 +21,7 @@ readonly record struct SpaceMoment(double Turn, double Drift, double Beat, doubl
 /// </summary>
 sealed class SpaceView : Grid
 {
-    const double FadeTime = 1.3;
+    const double FadeTime = 0.7;
 
     /// <summary>What to show; anything else can change without starting again.</summary>
     readonly record struct Want(SpaceBody Body, SpaceAngle Angle, string? Photo, double Width, double Height);
@@ -133,6 +133,7 @@ sealed class SpaceView : Grid
     async void Build(Want want, double scale)
     {
         _loading = true;
+        Watchdog.Doing = $"a new background, {want.Body}";
         SpaceScene? made = null;
         try
         {
@@ -342,22 +343,27 @@ sealed class PlanetScene : SpaceScene
         var about = Sky.Bodies[body];
         var pose = Find(body, angle, w, h);
         // One pixel of the map for one of the screen where the ball faces you, as far as the map goes.
-        int width = Math.Clamp((int)Math.Ceiling(2 * Math.PI * pose.R * scale / 1024) * 1024, 1024, 6144);
+        // Few sizes, so that two screens can share one, and no more than 4096: beyond that nobody sees a difference, but the memory doubles.
+        double need = 2 * Math.PI * pose.R * scale;
+        int width = Most ?? (need <= 1024 ? 1024 : need <= 2048 ? 2048 : 4096);
         var map = Sky.Load(about.Map, width);
         var night = body == SpaceBody.Earth && angle == SpaceAngle.NightSide ? Sky.Load("earth-night", 3072) : null;
         var ring = body == SpaceBody.Saturn ? Sky.Load("ring", 0) : null;
         var rim = Task.Run(() => Rim(about, body == SpaceBody.Sun, pose, w, h));
         var stars = Task.Run(() => (Stars((int)Math.Min(2560, w * scale), (int)(Math.Min(2560, w * scale) * h / w), body == SpaceBody.Sun ? 0.3 : 1)));
-        return new PlanetScene(body, angle, w, h, scale, pose, await map, night is null ? null : await night, ring is null ? null : await ring, await rim, await stars);
+        var sheet = await map;
+        // Measuring a picture this large takes a moment in which nothing else could happen.
+        double light = await Task.Run(() => Brightness(sheet, true));
+        return new PlanetScene(body, angle, w, h, scale, pose, sheet, light, night is null ? null : await night, ring is null ? null : await ring, await rim, await stars);
     }
 
-    PlanetScene(SpaceBody body, SpaceAngle angle, double w, double h, double scale, Pose pose, BitmapSource map, BitmapSource? night, BitmapSource? ring, BitmapSource rim, BitmapSource stars)
+    PlanetScene(SpaceBody body, SpaceAngle angle, double w, double h, double scale, Pose pose, BitmapSource map, double bright, BitmapSource? night, BitmapSource? ring, BitmapSource rim, BitmapSource stars)
     {
         (_w, _h, Width, Height) = (w, h, w, h);
         bool shines = body == SpaceBody.Sun;
         double strong = angle switch { SpaceAngle.NightSide => 0.45, SpaceAngle.Horizon => 0.9, _ => 1 };
         // The light at the edge is bright too, whatever the planet is like.
-        Light = Math.Max(1.3 * Brightness(map, true) * (shines ? 1.1 : strong), angle switch { SpaceAngle.Horizon => 0.52, SpaceAngle.NightSide => 0.27, _ => 0.16 });
+        Light = Math.Max(1.3 * bright * (shines ? 1.1 : strong), angle switch { SpaceAngle.Horizon => 0.52, SpaceAngle.NightSide => 0.27, _ => 0.16 });
         _speed = angle == SpaceAngle.Horizon ? 0.55 : 1.5;
         _sky = Put(stars, -w * 0.02, -h * 0.02, w * 1.04, h * 1.04);
         _sky.RenderTransform = _skyMove;
@@ -390,6 +396,8 @@ sealed class PlanetScene : SpaceScene
         _beat.Opacity = 0;
     }
 
+    /// <summary>For the checks.</summary>
+    internal static int? Most;
     readonly double _start;
     readonly Viewport3D _port;
     readonly BitmapCache _still;

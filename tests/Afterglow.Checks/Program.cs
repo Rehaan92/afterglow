@@ -77,6 +77,7 @@ static class Program
             case "inside": Run(() => Views.InsideAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "behind": Run(() => WallpaperChecks.BehindAsync(Check)); break;
             case "edit": Run(() => RingChecks.PanelAsync(args[1])); break;
+            case "sharp": Run(() => SpaceChecks.SharpAsync(args[1])); break;
             case "thumbs": Run(() => SpaceChecks.ThumbsAsync(args[1])); break;
             case "shader": ShaderMaker.Run(args[1], args[2]); break;
             case "sheet": SkyMaker.Sheet(args[1], int.Parse(args[2]), int.Parse(args[3]), args[4..]); break;
@@ -85,6 +86,7 @@ static class Program
             case "desktop": Run(() => DesktopChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "menu": Run(() => MenuChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
+            case "skip": SkipChecks.Run(Check, args.Length > 1 && int.TryParse(args[1], out int rounds) ? rounds : 5); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => args.Length > 1 ? Views.SpeedAllAsync(Check, args[1]) : Views.SpeedAsync(Check)); break;
             default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); TwoChecks.Logic(Check); Styles.Logic(Check); MatchChecks.Logic(Check); break;
@@ -287,6 +289,24 @@ static class Program
             await Task.Delay(400);
         }
 
+        // A song that is chosen in Afterglow is there before the player has it.
+        int changes = tracks;
+        media.Expect("Second Signal", "Afterglow Checks", null);
+        Check("a chosen song shows at once", media.Track?.Title == "Second Signal" && media.Guessing && media.Position < 0.2, $"{media.Track?.Title} {media.Position:0.0}");
+        await Task.Delay(2600);
+        Check("the old song that the player still reports does not come back", media.Track?.Title == "Second Signal" && media.Guessing && tracks == changes + 1, $"{media.Track?.Title} {tracks - changes}");
+        player.Rename("Second Signal");
+        await Until(() => !media.Guessing, 4);
+        Check("then the player confirms it", media.Track is { Title: "Second Signal", Album: "Bench" } && !media.Guessing, $"{media.Track}");
+        media.Expect("Never Played", "Nobody", null);
+        await Task.Delay(300);
+        media.Unexpect();
+        await Until(() => media.Track?.Title == "Second Signal", 3);
+        Check("a song that Spotify refuses goes away again", media.Track?.Title == "Second Signal", media.Track?.Title ?? "");
+        media.Expect("Never Played", "Nobody", null);
+        await Until(() => media.Track?.Title == "Second Signal", 10);
+        Check("and so does one that simply never comes", media.Track?.Title == "Second Signal" && !media.Guessing, media.Track?.Title ?? "");
+
         media.PlayPause();
         await Until(() => !media.IsPlaying, 4);
         double held = media.Position; await Task.Delay(700);
@@ -294,7 +314,7 @@ static class Program
         media.PlayPause();
         await Until(() => media.IsPlaying, 4);
         Check("resume", media.IsPlaying);
-        Check("no repeated change events", tracks <= 3 && arts <= 3, $"{tracks} track, {arts} art");
+        Check("no repeated change events", tracks <= 3 + 6 && arts <= 3, $"{tracks} track, {arts} art");
     }
 
     static async Task Until(Func<bool> done, double seconds)
