@@ -33,8 +33,9 @@ static class SpaceChecks
     {
         public readonly SpaceView View = new() { Width = w, Height = h };
         public readonly Settings S = new() { InMemoryOnly = true, Background = LyricsBackground.Space };
+        public ColorPair Colors = new(Color.FromRgb(230, 60, 160), Color.FromRgb(60, 150, 240));
         public Rect Words = new(w * 0.08, h * 0.28, w * 0.84, h * 0.58);
-        public void Step(double dt, double bass = 0) => View.Update(S, w, h, 1, new ColorPair(Color.FromRgb(230, 60, 160), Color.FromRgb(60, 150, 240)), dt, bass, Words, false);
+        public void Step(double dt, double bass = 0) => View.Update(S, w, h, 1, Colors, dt, bass, Words, false);
         /// <summary>Until what the settings ask for has been loaded and has faded in.</summary>
         public async Task Settle()
         {

@@ -181,6 +181,15 @@ static class Cover
                 bool open = app.Windows.OfType<LightPanel>().Any(w => w.IsVisible);
                 app.TogglePanel(); await Task.Delay(300);
                 check("a click on the tray icon opens the light panel, another closes it", open && !app.Windows.OfType<LightPanel>().Any(w => w.IsVisible), "");
+                // Glass Tide has no lyrics and is blue; Paper Lanterns sings about the moon.
+                var (s, media) = app.Inner;
+                async Task Until(string title) { for (int i = 0; i < 3 && media.Track!.Title != title; i++) media.Next(); await Task.Delay(3600); }
+                await Until("Glass Tide");
+                (s.Background, s.SpaceMatch) = (LyricsBackground.Space, true); s.Update(); await Task.Delay(300);
+                string one = s.MatchNote ?? "";
+                await Until("Paper Lanterns"); string two = s.MatchNote ?? "";
+                await Until("Glass Tide"); string three = s.MatchNote ?? "";
+                check("Match the song: every song gets its own sky", one.Length > 0 && two.Length > 0 && three.Length > 0 && one != two && two != three, $"{one} | {two} | {three}");
                 await Press(1); await Press(1);
                 check("Ctrl+Alt+G still works", true, "");
             }

@@ -16,6 +16,8 @@ public partial class App : Application
     EventWaitHandle? _showSignal;
     Settings _settings = null!;
     MediaSource _media = null!;
+    /// <summary>For the checks.</summary>
+    internal (Settings Settings, MediaSource Media) Inner => (_settings, _media);
     AudioPulse _pulse = null!;
     ColorFade _colors = null!;
     GlowController _glow = null!;
@@ -37,6 +39,7 @@ public partial class App : Application
     LyricsState _lyricsState;
     /// <summary>What the lyrics on screen were made from, so that a new emoji setting shows at once.</summary>
     (string? Lrc, double Duration, EmojiLevel Level, IconStyle Icons, bool Book) _made;
+    SongSpace _songSpace = null!;
     EmojiBook? _emojis;
     string? _songKey;
     CancellationTokenSource? _lookup;
@@ -109,6 +112,7 @@ public partial class App : Application
         _settings.Changed += _view.SettingsChanged;
         _settings.Changed += ShowDesktop;
         _settings.ScreenChosen += _view.Show;
+        _songSpace = new SongSpace(_settings, _media, _history);
         LoadEmojis();
         var planets = new DispatcherTimer { Interval = PlanetTime };
         planets.Tick += (_, _) => { if (_settings.SpaceShuffle == SpaceShuffle.EveryFewMinutes && (_view.IsOpen || _wallpaper.IsOpen) && _media.SteadyPlaying && !_locked) NextPlanet(); };
@@ -152,6 +156,7 @@ public partial class App : Application
             if (_settings.Shuffle && _songKey is not null) _history.Quietly(() => _settings.Style = Settings.Another(_settings.Style, Random.Shared));
             if (_songKey is not null && _settings.SpaceShuffle == SpaceShuffle.EverySong) NextPlanet();
             _view.Flow.NewSong();
+            _songSpace.NewSong();
         }
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
         if (t is not null) _songKey = t.Key;
@@ -162,6 +167,7 @@ public partial class App : Application
     /// <summary>Another planet, or another of the user's photos.</summary>
     void NextPlanet()
     {
+        if (_settings.Background == LyricsBackground.Space && _settings.SpaceMatch) return;
         if (_settings.Background == LyricsBackground.Space) _history.Quietly(() => (_settings.Space, _settings.SpaceFocus) = (Sky.Another(_settings.Space, Random.Shared), null));
         else if (_settings.Background == LyricsBackground.Photo && _settings.Photos.Where(p => p != _settings.Photo).ToList() is { Count: > 0 } others) _history.Quietly(() => _settings.Photo = others[Random.Shared.Next(others.Count)]);
     }
@@ -193,6 +199,7 @@ public partial class App : Application
     {
         if (lyrics is null) _made = default;
         (_lyrics, _lyricsState) = (lyrics, state);
+        _songSpace.SetLyrics(lyrics, state);
         _view.SetLyrics(lyrics, state);
         _wallpaper.SetLyrics(lyrics, state);
         _desktop?.SetLyrics(lyrics);

@@ -32,7 +32,8 @@ sealed record SpaceChoice(string Name, string Thumb, SpaceBody Body, SpaceBody? 
 
     public void Choose(Settings s)
     {
-        (s.Background, s.Space, s.SpaceFocus) = (LyricsBackground.Space, Body, Focus);
+        // Who chooses a picture wants to keep it.
+        (s.Background, s.Space, s.SpaceFocus, s.SpaceMatch) = (LyricsBackground.Space, Body, Focus, false);
         // Shooting stars that stand still would be no shooting stars.
         if (Body == SpaceBody.ShootingStars && s.SpaceMotion == SpaceMotion.Still) s.SpaceMotion = SpaceMotion.SlowSpin;
     }
@@ -66,6 +67,7 @@ public sealed class SpacePicker : Window
     readonly List<Action> _loads = [];
     bool _loading;
     internal Button DoneButton { get; }
+    internal CheckBox MatchBox { get; }
     internal List<(SpaceChoice Choice, RadioButton Tile)> Tiles { get; } = [];
 
     SpacePicker(Settings settings)
@@ -81,6 +83,17 @@ public sealed class SpacePicker : Window
         SourceInitialized += (_, _) => Native.DarkFrame(this);
 
         var all = new StackPanel { Margin = new Thickness(22, 8, 22, 18) };
+        MatchBox = new CheckBox { Style = (Style)FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(MatchBox, "Match the song");
+        MatchBox.Click += (_, _) => Apply(() => { _s.SpaceMatch = MatchBox.IsChecked == true; if (_s.SpaceMatch) _s.Background = LyricsBackground.Space; });
+        DockPanel.SetDock(MatchBox, Dock.Right);
+        var note = new TextBlock { FontSize = 12, Opacity = 0.62, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis };
+        _loads.Add(() => { MatchBox.IsChecked = _s.SpaceMatch; note.Text = _s.SpaceMatch && _s.MatchNote is { } n ? "Now: " + n : "Chooses the best picture, view and colours for each song, from its cover and its words."; });
+        all.Children.Add(new DockPanel
+        {
+            Margin = new Thickness(4, 8, 4, 4),
+            Children = { MatchBox, new StackPanel { Children = { new TextBlock { Text = "Match the song", FontFamily = (FontFamily)FindResource("DisplayFont"), FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White }, note } } },
+        });
         string group = Guid.NewGuid().ToString();
         foreach (var (name, choices) in SpaceChoice.All)
         {

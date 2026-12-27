@@ -25,6 +25,7 @@ using NAudio.Wave;
 //   dotnet run --project tests/Afterglow.Checks -- two [DIR]  two-screen mode with its Edit panel: changes during a song, dragging, pausing, swapping, unplugging
 //   dotnet run --project tests/Afterglow.Checks -- space [DIR [planets|rest]]  every planet, view, motion and filter, and the solar system
 //   dotnet run --project tests/Afterglow.Checks -- poster [DIR]           the Poster style on several screens
+//   dotnet run --project tests/Afterglow.Checks -- match [DIR]            the space background that is chosen for each song
 //   dotnet run --project tests/Afterglow.Checks -- ring [DIR]             the round visualizer: frequencies, smoothness, pictures
 //   dotnet run --project tests/Afterglow.Checks -- edit DIR                a picture of the whole Edit panel
 //   dotnet run --project tests/Afterglow.Checks -- desktop [DIR]  the lyrics over the desktop: click-through, place, size, every style
@@ -71,6 +72,7 @@ static class Program
             case "songs": Run(() => SongChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "wallpaper": Run(() => WallpaperChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "picker": Run(() => PickerChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "match": Run(() => MatchChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "paused": Run(() => Views.PausedAsync(Check)); break;
             case "inside": Run(() => Views.InsideAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "behind": Run(() => WallpaperChecks.BehindAsync(Check)); break;
@@ -85,7 +87,7 @@ static class Program
             case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => args.Length > 1 ? Views.SpeedAllAsync(Check, args[1]) : Views.SpeedAsync(Check)); break;
-            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); TwoChecks.Logic(Check); Styles.Logic(Check); break;
+            default: Logic(); Cover.Logic(Check); Emojis.Logic(Check); Lights.Logic(Check); Stars.Logic(Check); SideControls.Logic(Check); TwoChecks.Logic(Check); Styles.Logic(Check); MatchChecks.Logic(Check); break;
         }
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

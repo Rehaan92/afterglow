@@ -11,6 +11,8 @@ public readonly record struct ColorPair(Color A, Color B)
 public static class Palette
 {
     const int Bins = 36;
+    /// <summary>For covers without colour.</summary>
+    public static readonly ColorPair Grey = new(Color.FromRgb(0xC9, 0xD6, 0xFF), Color.FromRgb(0x7E, 0x8C, 0xC4));
 
     /// <param name="bgra">32-bit BGRA pixels, tightly packed.</param>
     public static ColorPair Extract(byte[] bgra)
@@ -39,7 +41,7 @@ public static class Palette
 
         double sum = weight.Sum();
         if (total == 0 || sum < total * 0.004)   // black-and-white cover
-            return new ColorPair(Color.FromRgb(0xC9, 0xD6, 0xFF), Color.FromRgb(0x7E, 0x8C, 0xC4));
+            return Grey;
 
         double Score(int b) => weight[b] + 0.5 * (weight[(b + 1) % Bins] + weight[(b + Bins - 1) % Bins]);
         double Hue(int b) => (Math.Atan2(sinSum[b], cosSum[b]) * 180 / Math.PI + 360) % 360;

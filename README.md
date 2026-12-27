@@ -52,6 +52,7 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Lyrics over the normal desktop | Ctrl+Alt+D, or the tray menu |
 | Lyrics on one screen, controls on the other | **Two screens** in the tray menu or the Edit panel |
 | Choose a picture of space | Choose **Space** as the background anywhere: a window with all of them opens |
+| A space background that suits each song | **Match the song**, at the top of that window |
 | Choose a song on Spotify | **Songs** on the cover page, in the lyrics view or in the player, or **Choose a song** in the tray menu |
 | Turn the songs around the moon | Mouse wheel, or Up and Down, in the lyrics view; a click or Enter plays one |
 | Swap the two screens | Ctrl+Alt+M, or **Swap screens** |

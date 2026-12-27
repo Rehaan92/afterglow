@@ -64,6 +64,10 @@ public sealed class Settings
     [Look] public double SpaceBrightness { get; set; } = 1;      // 0.4..1.6
     [Look] public double SpaceBlur { get; set; }                 // 0..1
     [Look, JsonConverter(typeof(JsonStringEnumConverter))] public SpaceShuffle SpaceShuffle { get; set; }
+    /// <summary>The space background is chosen for each song by SpaceMatch.</summary>
+    [Look] public bool SpaceMatch { get; set; }
+    /// <summary>What was chosen for this song, and why.</summary>
+    [JsonIgnore] public string? MatchNote { get; set; }
     /// <summary>The planet that the camera has flown to in the solar system.</summary>
     [Look] public SpaceBody? SpaceFocus { get; set; }
     /// <summary>The user's own photos, copied into the app's folder, and the one that is shown.</summary>

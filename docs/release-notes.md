@@ -3,6 +3,9 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.5**
+- Match the song: Afterglow chooses the space background that suits each song, from the colours of its cover and from what it sings about. Switch it on where you choose a space picture. It works on your PC and sends nothing away
+
 **New in 1.4**
 - Change the song without opening Spotify's window: choose **Songs**, then search, or click a song that comes next or that you have played (needs Spotify Premium)
 - The songs around the moon turn like a wheel: scroll over the lyrics (or press Up and Down), then click a song to play it
