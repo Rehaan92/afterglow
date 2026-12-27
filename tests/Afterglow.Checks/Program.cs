@@ -68,6 +68,7 @@ static class Program
             case "space": Run(() => SpaceChecks.RunAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
             case "ring": Run(() => RingChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "orbit": Run(() => OrbitChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "songs": Run(() => SongChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "wallpaper": Run(() => WallpaperChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "picker": Run(() => PickerChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "paused": Run(() => Views.PausedAsync(Check)); break;

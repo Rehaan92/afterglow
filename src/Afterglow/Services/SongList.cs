@@ -7,7 +7,8 @@ using Afterglow.Core;
 namespace Afterglow.Services;
 
 /// <param name="Id">Stays the same while the song is in the list, also when it is in there twice.</param>
-public sealed record SongItem(string Id, string Title, string Artist, BitmapSource? Cover);
+/// <param name="Uri">Known for the songs to come, which are in Spotify's queue.</param>
+public sealed record SongItem(string Id, string Title, string Artist, BitmapSource? Cover, string? Uri = null);
 
 /// <summary>The songs that have played, kept in the app's own folder on this PC.</summary>
 public sealed class SongHistory
@@ -144,7 +145,9 @@ public sealed class SongList
     readonly DispatcherTimer _ask = new() { Interval = Every };
     IReadOnlyList<Spotify.Song> _queue = [];
     Track? _queueOf;
-    bool _asking;
+    bool _asking, _choosing, _starting, _whole;
+    /// <summary>When a song was last chosen here.</summary>
+    DateTime _chosen;
 
     public SongHistory History { get; }
     public Spotify Spotify { get; }
@@ -153,6 +156,16 @@ public sealed class SongList
     public int Current { get; private set; } = -1;
     /// <summary>Whether what comes next is known.</summary>
     public bool Ahead { get; private set; }
+    /// <summary>All songs to come that Spotify has told, also when the list around the moon is off.</summary>
+    public IReadOnlyList<SongItem> Next { get; private set; } = [];
+    /// <summary>The window for choosing a song is open, which shows more of the queue.</summary>
+    public bool Choosing { get => _choosing; set { if (_choosing == value) return; _choosing = value; Watch(); } }
+    /// <summary>The user is turning the list, so it holds everything instead of the few songs that show.</summary>
+    public bool Whole { get => _whole; set { if (_whole == value) return; _whole = value; Build(); if (value) Ask(0); } }
+    /// <summary>The user is changing the song.</summary>
+    public event Action? Picking;
+    /// <summary>A song that the user chose has been started.</summary>
+    public event Action? Picked;
     public event Action? Changed;
 
     public SongList(MediaSource media, Settings settings, SongHistory history, Spotify spotify)
@@ -168,7 +181,7 @@ public sealed class SongList
         Build();
     }
 
-    bool Wanted => _settings.Orbit && Spotify.Connected;
+    bool Wanted => (_settings.Orbit || _choosing) && Spotify.Connected;
     void Watch() { _ask.IsEnabled = Wanted; if (Wanted) Ask(0); }
 
     void OnTrack()
@@ -178,7 +191,8 @@ public sealed class SongList
         if (_queue.Count > 0 && _queueOf?.Key != t.Key)
         {
             int at = _queue.ToList().FindIndex(q => Same(q.Title, t.Title));
-            _queue = at >= 0 ? [.. _queue.Skip(at + 1)] : [];
+            // A song that was chosen here goes in front of the queue, so what comes next stays as it was.
+            _queue = at >= 0 ? [.. _queue.Skip(at + 1)] : _starting || DateTime.UtcNow - _chosen < TimeSpan.FromSeconds(4) ? _queue : [];
         }
         _queueOf = t;
         History.Played(t);
@@ -197,7 +211,8 @@ public sealed class SongList
         try
         {
             if (delay > 0) await Task.Delay(delay);
-            var answer = await Spotify.QueueAsync();
+            if (!Wanted) return;
+            var answer = await Spotify.QueueAsync(_choosing || _whole ? 20 : 6);
             if (answer is null) return;
             // Another player may be the one that is heard; then Spotify's queue says nothing about what comes next.
             bool ours = _media.Track is { } t && answer.Playing is { } p && Same(p.Title, t.Title);
@@ -209,6 +224,30 @@ public sealed class SongList
         finally { _asking = false; }
     }
 
+    /// <summary>Plays a song of the list or one that was found. Returns what went wrong in words for the user, or null.</summary>
+    /// <param name="ahead">It is one of the songs to come.</param>
+    public async Task<string?> PlayAsync(string title, string artist, string? uri, bool ahead)
+    {
+        // A second click while Spotify is still busy would skip too far.
+        if (_starting) return null;
+        (_starting, _chosen) = (true, DateTime.UtcNow);
+        try
+        {
+            if (Spotify.CanPlay) Picking?.Invoke();
+            string? problem = await Spotify.PlayAsync(new Spotify.Song(title, artist, null, uri), ahead);
+            if (problem is null) { Ask(1200); Picked?.Invoke(); }
+            return problem;
+        }
+        finally { _starting = false; }
+    }
+
+    /// <summary>One song forward or back in whatever player is heard.</summary>
+    public void Skip(bool forward)
+    {
+        Picking?.Invoke();
+        if (forward) _media.Next(); else _media.Previous();
+    }
+
     void Build()
     {
         var played = History.Songs;
@@ -218,8 +257,9 @@ public sealed class SongList
         // The current song gets its name first, so that it keeps it when the same song is in the queue again.
         var now = played.Count > 0 && _media.Track is not null ? new[] { played[0] } : [];
         var current = now.Select(e => new SongItem(Id(e.Title, e.Artist), e.Title, e.Artist, History.CoverOf(e))).ToList();
-        var ahead = next.Take(6).Select(q => new SongItem(Id(q.Title, q.Artist), q.Title, q.Artist, q.Cover)).ToList();
-        var before = played.Skip(now.Length).Take(8).Select(e => new SongItem(Id(e.Title, e.Artist), e.Title, e.Artist, History.CoverOf(e))).Reverse().ToList();
+        Next = next.Select(q => new SongItem(Id(q.Title, q.Artist), q.Title, q.Artist, q.Cover, q.Uri)).ToList();
+        var ahead = Next.Take(_whole ? 20 : 6).ToList();
+        var before = played.Skip(now.Length).Take(_whole ? 40 : 8).Select(e => new SongItem(Id(e.Title, e.Artist), e.Title, e.Artist, History.CoverOf(e))).Reverse().ToList();
         Items = [.. before, .. current, .. ahead];
         Current = before.Count - (current.Count == 0 ? 1 : 0);
         Ahead = ahead.Count > 0;

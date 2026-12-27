@@ -20,8 +20,9 @@ On a Mac, when you listen in the Spotify app, Afterglow also downloads the album
 That server can see your IP address too.
 
 **Only if you connect Spotify** (in the Windows version, off unless you set it up): Afterglow then asks Spotify which songs come next in
-your queue, and downloads their small covers from Spotify. You log in on Spotify's own page in your browser; Afterglow never sees your
-password and can only read what is playing. Spotify's own [privacy policy](https://www.spotify.com/legal/privacy-policy/) applies to that.
+your queue, and downloads their small covers from Spotify. When you search for a song or choose one in Afterglow, the words you typed and
+the song you chose are sent to Spotify. You log in on Spotify's own page in your browser; Afterglow never sees your password. It can read what
+is playing and change what plays, and nothing else in your account. Spotify's own [privacy policy](https://www.spotify.com/legal/privacy-policy/) applies to that.
 You can choose **Disconnect Spotify** in the Edit panel at any time, and remove the permission on your Spotify account page.
 
 The built-in demo songs are not looked up, so the demo sends nothing. The maker of Afterglow receives no data from the app.

@@ -97,6 +97,18 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
         return all.Where(r => r.Role.Fills()).OrderBy(r => r.Role == ScreenRole.Controls ? -1 : (int)r.Role).ToList();
     }
 
+    /// <summary>Lets the browser be seen while the user logs in to Spotify there.</summary>
+    public bool Aside { set { foreach (var w in Windows) w.Aside = value; } }
+
+    /// <summary>Opens the Edit panel at the steps for connecting Spotify.</summary>
+    public void ShowSongSetup()
+    {
+        if (!IsOpen) Show();
+        var w = Windows.FirstOrDefault(w => w.Role is ScreenRole.Controls or ScreenRole.Lyrics);
+        w?.OpenPanel();
+        w?.Panel?.Go("Song list");
+    }
+
     /// <summary>One window for each display that needs one; those that can stay do.</summary>
     void Arrange()
     {

@@ -668,7 +668,7 @@ public partial class LyricsWindow : Window
     internal OrbitList Orbit => _orbit;
     double _orbitOn;
     /// <summary>Null in windows that have no list.</summary>
-    public SongList? Songs { get => _songs; init { _songs = value; if (value is not null) { value.Changed += OnSongs; Closed += (_, _) => value.Changed -= OnSongs; } } }
+    public SongList? Songs { get => _songs; init { _songs = value; if (value is not null) { value.Changed += OnSongs; value.Picking += Flow.Chosen; _orbit.Clicked += OnOrbitSong; _orbit.Browsing += on => value.Whole = on; Closed += (_, _) => { value.Changed -= OnSongs; value.Picking -= Flow.Chosen; _orbit.Rest(); }; } } }
     readonly SongList? _songs;
     bool HasOrbit => _settings.Orbit && _songs is not null && !ArtOnly;
 
@@ -678,6 +678,38 @@ public partial class LyricsWindow : Window
         _orbit.Set(_songs!.Items, _songs.Current, _songs.Ahead, Unit);
         if (IsLoaded) Refresh();
     }
+
+    /// <summary>A click on a song in the corner plays it.</summary>
+    async void OnOrbitSong(SongItem song)
+    {
+        if (IsWallpaper || _songs is not { } songs) return;
+        // The lyrics screen never takes the keyboard, so the window goes where the controls are.
+        var near = IsStage ? null : this;
+        if (!songs.Spotify.CanPlay) { SongPicker.Open(songs, _media, near); return; }
+        try { if (await songs.PlayAsync(song.Title, song.Artist, song.Uri, song.Uri is not null) is { } problem && IsVisible) SongPicker.Open(songs, _media, near, problem); }
+        catch (Exception ex) { Log.Write("Choosing a song", ex); }
+    }
+    /// <summary>The songs in the corner turn like a wheel, wherever the mouse is on the lyrics.</summary>
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnPreviewMouseWheel(e);
+        if (e.Handled || PanelHost.IsMouseOver || Side.IsMouseOver || Turner is not { } wheel) return;
+        e.Handled = true;
+        wheel.TurnSongs(-e.Delta / 120.0);
+    }
+    bool CanTurn => HasOrbit && !IsWallpaper && _page == Page.Lyrics;
+    /// <summary>The window with the songs that this one turns: with two screens they are on the other one.</summary>
+    LyricsWindow? Turner => (_role == ScreenRole.Controls ? FindStage?.Invoke() : this) is { CanTurn: true } w ? w : null;
+    internal void TurnSongs(double by)
+    {
+        Wake();
+        _orbit.Turn(by);
+        Refresh();
+    }
+    void OnSongList(object s, RoutedEventArgs e) { if (_songs is not null) SongPicker.Open(_songs, _media, this); }
+
+    /// <summary>Makes room for the browser while the user logs in there.</summary>
+    internal bool Aside { set { if (_role != ScreenRole.Controls && !IsStage) Topmost = !value; } }
 
     void AnimateOrbit(double dt)
     {
@@ -719,11 +751,12 @@ public partial class LyricsWindow : Window
         // The buttons on the left move up to make room for the songs in the corner.
         double lift = HasOrbit ? Math.Clamp((h + Side.ActualHeight) / 2 - (h - (OrbitList.Reach + 34) * u), 0, Math.Max(0, (h - Side.ActualHeight) / 2 - (ClockAt == ClockPlace.TopLeft ? corner : 16))) : 0;
         if (Math.Abs(Side.Margin.Bottom - lift * 2) > 0.5) Side.Margin = new Thickness(Side.Margin.Left, 0, 0, lift * 2);
+        double aside = PlaceControls();
         Rect[] taken = IsStage ? [new((w - clock) / 2, 0, clock, bottom)] :
         [
             new((w - clock) / 2, 0, clock, bottom),
             new(0, (h - Side.ActualHeight) / 2 - lift, side - 12, Side.ActualHeight),
-            new((w - bar) / 2, h - Controls.ActualHeight - Controls.Margin.Bottom - 16 * u, bar, h),
+            new((w - bar) / 2 + aside, h - Controls.ActualHeight - Controls.Margin.Bottom - 16 * u, bar, h),
         ];
         double below = ClockBelow ? corner : 40 * u;
         if (HasOrbit)
@@ -737,6 +770,16 @@ public partial class LyricsWindow : Window
         var (where, moved) = Region();
         _laid = where;
         return new StageLayout(w, h, u, moved ? where : _free, moved ? where.Y + where.Height / 2 : Middle, taken, TextFace.Find(_settings.Font), _settings.TextSize, moved);
+    }
+
+    /// <summary>The buttons at the bottom keep clear of the songs in the corner and of the Edit panel. Returns how far they are from the middle.</summary>
+    double PlaceControls()
+    {
+        double w = Root.ActualWidth, wide = Controls.ActualWidth;
+        double left = HasOrbit && !IsStage && !PanelOpen ? Math.Clamp(2 * (OrbitList.Reach * Unit + 8) - (w - wide), 0, Math.Max(0, w - wide - 32)) : 0;
+        var margin = new Thickness(left, 0, PanelOpen ? PanelHost.Width : 0, 56);
+        if (Controls.Margin != margin) Controls.Margin = margin;
+        return left / 2;
     }
 
     Rect _free = new(0, 0, 100, 100);
@@ -778,7 +821,7 @@ public partial class LyricsWindow : Window
         _panel.CloseAsked += () => ClosePanel();
         PanelHost.Child = _panel;
         PanelHost.Visibility = Visibility.Visible;
-        Controls.Margin = new Thickness(0, 0, PanelHost.Width, 56);
+        PlaceControls();
         SlidePanel(true);
         Refresh();
     }
@@ -789,7 +832,7 @@ public partial class LyricsWindow : Window
         _panel.Stop();
         _panel = null;
         if (!slowly) return;
-        Controls.Margin = new Thickness(0, 0, 0, 56);
+        PlaceControls();
         if (PanelHost.IsKeyboardFocusWithin) Focus();
         SlidePanel(false);
         Refresh();
@@ -866,6 +909,7 @@ public partial class LyricsWindow : Window
     void Wake()
     {
         Cursor = Cursors.Arrow;
+        _orbit.IsHitTestVisible = !IsWallpaper;
         if (IsStage) { _idle.Stop(); _idle.Start(); return; }
         Controls.IsHitTestVisible = Side.IsHitTestVisible = true;
         if (_page == Page.Lyrics) _media.Volume.Refresh();
@@ -876,11 +920,11 @@ public partial class LyricsWindow : Window
 
     void GoIdle()
     {
-        if (IsStage) { _idle.Stop(); Cursor = Cursors.None; return; }
+        if (IsStage) { _idle.Stop(); Cursor = Cursors.None; _orbit.IsHitTestVisible = false; return; }
         if (Mouse.Captured is not null || PanelOpen || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
         _idle.Stop();
         Cursor = Cursors.None;
-        Controls.IsHitTestVisible = Side.IsHitTestVisible = false;
+        Controls.IsHitTestVisible = Side.IsHitTestVisible = _orbit.IsHitTestVisible = false;
         foreach (var e in new FrameworkElement[] { Controls, Side, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromSeconds(0.5)));
     }
 
@@ -904,6 +948,8 @@ public partial class LyricsWindow : Window
             case Key.Escape: Close(); break;
             case Key.Left when _page == Page.Lyrics: Nudge(-0.1); break;
             case Key.Right when _page == Page.Lyrics: Nudge(0.1); break;
+            case Key.Up or Key.Down when !Side.IsKeyboardFocusWithin && Turner is { } wheel: wheel.TurnSongs(e.Key == Key.Down ? 1 : -1); break;
+            case Key.Enter when !Controls.IsKeyboardFocusWithin && !Side.IsKeyboardFocusWithin && !CoverLayer.IsKeyboardFocusWithin && Turner is { _orbit.Browsed: true } turned: turned._orbit.Choose(); break;
             case Key.Space when !Controls.IsKeyboardFocusWithin && !Side.IsKeyboardFocusWithin && !CoverLayer.IsKeyboardFocusWithin: _media.PlayPause(); break;
             default:
                 if (e.Key == Key.Tab) Wake();
@@ -913,9 +959,9 @@ public partial class LyricsWindow : Window
         e.Handled = true;
     }
 
-    void OnPrevious(object s, RoutedEventArgs e) => _media.Previous();
+    void OnPrevious(object s, RoutedEventArgs e) { Flow.Chosen(); _media.Previous(); }
     void OnPlayPause(object s, RoutedEventArgs e) => _media.PlayPause();
-    void OnNext(object s, RoutedEventArgs e) => _media.Next();
+    void OnNext(object s, RoutedEventArgs e) { Flow.Chosen(); _media.Next(); }
     void OnBack15(object s, RoutedEventArgs e) => _media.SeekBy(-15);
     void OnForward15(object s, RoutedEventArgs e) => _media.SeekBy(15);
     void OnSooner(object s, RoutedEventArgs e) => Nudge(-0.1);
