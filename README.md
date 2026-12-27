@@ -68,7 +68,8 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 ## Two screens
 
 With a second monitor, choose **Two screens** in the tray menu. One screen shows the cover with the controls and the **Edit** panel; the
-other shows only the lyrics, and nothing you click or type disturbs it. The Edit panel has a small live picture of the lyrics screen: drag
+other shows only the lyrics, and nothing you click or type disturbs it. Only the songs around the moon can be turned and clicked there; the
+mouse wheel turns them over the controls too. The Edit panel has a small live picture of the lyrics screen: drag
 the words and the visualizer in it to move them. Looks can be undone, reset, and saved under a name.
 
 If the monitor doesn't appear, press Win+P and choose **Extend**. When it is unplugged Afterglow goes back to one screen, and when it returns, to two.

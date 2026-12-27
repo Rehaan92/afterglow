@@ -300,6 +300,28 @@ static class SongChecks
             check("a pause still shows the cover, and there the wheel does nothing", win.Page == Page.Cover && !win.Orbit.Browsed, $"{win.Page}");
             media.PlayPause();
 
+            // ---- with two screens the songs are on the other one ----
+            Set("Glass Harbour", queue);
+            media.Song("Glass Harbour", "Mira Vale", covers[0]);
+            LyricsWindow Two(ScreenRole role, int x, Func<LyricsWindow?>? find = null)
+            {
+                var w = new LyricsWindow(media, settings, new ColorFade(MediaSource.Now, ColorPair.Default), () => { }) { Role = role, Songs = songs, FindStage = find, ShowActivated = false };
+                w.OpenOn(new Display("fake" + role, "", x, -20000, 1366, 768, 1, true));
+                return w;
+            }
+            var lyricsScreen = Two(ScreenRole.Stage, -24000);
+            var controls = Two(ScreenRole.Controls, -28000, () => lyricsScreen);
+            await Until(() => songs.Ahead && songs.Next.Count == 4 && lyricsScreen.Orbit.Chosen?.Title == "Glass Harbour");
+            MouseWheelEventArgs Down() => new(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+            lyricsScreen.RaiseEvent(Down());
+            string? first = lyricsScreen.Orbit.Chosen?.Title;
+            controls.RaiseEvent(Down());
+            check("two screens: the wheel turns over the lyrics and over the controls", first == "Paper Lanterns" && lyricsScreen.Orbit.Chosen?.Title == "Salt & Neon" && lyricsScreen.Orbit.IsHitTestVisible, $"{first} {lyricsScreen.Orbit.Chosen?.Title}");
+            lyricsScreen.Orbit.Choose();
+            await Until(() => web.Now == "Salt & Neon");
+            check("and a click there plays the song", web.Now == "Salt & Neon" && lyricsScreen.Page == Page.Lyrics && controls.Page == Page.Cover, web.Now);
+            lyricsScreen.Close(); controls.Close();
+
             // ---- without a connection, and with an old one ----
             spotify.Disconnect();
             Click((Button)win.FindName("SongsButton"));

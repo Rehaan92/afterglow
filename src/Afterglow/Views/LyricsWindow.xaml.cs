@@ -682,20 +682,24 @@ public partial class LyricsWindow : Window
     /// <summary>A click on a song in the corner plays it.</summary>
     async void OnOrbitSong(SongItem song)
     {
-        if (IsStage || _songs is not { } songs) return;
-        if (!songs.Spotify.CanPlay) { SongPicker.Open(songs, _media, this); return; }
-        try { if (await songs.PlayAsync(song.Title, song.Artist, song.Uri, song.Uri is not null) is { } problem && IsVisible) SongPicker.Open(songs, _media, this, problem); }
+        if (IsWallpaper || _songs is not { } songs) return;
+        // The lyrics screen never takes the keyboard, so the window goes where the controls are.
+        var near = IsStage ? null : this;
+        if (!songs.Spotify.CanPlay) { SongPicker.Open(songs, _media, near); return; }
+        try { if (await songs.PlayAsync(song.Title, song.Artist, song.Uri, song.Uri is not null) is { } problem && IsVisible) SongPicker.Open(songs, _media, near, problem); }
         catch (Exception ex) { Log.Write("Choosing a song", ex); }
     }
     /// <summary>The songs in the corner turn like a wheel, wherever the mouse is on the lyrics.</summary>
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
         base.OnPreviewMouseWheel(e);
-        if (e.Handled || PanelHost.IsMouseOver || Side.IsMouseOver || !CanTurn) return;
+        if (e.Handled || PanelHost.IsMouseOver || Side.IsMouseOver || Turner is not { } wheel) return;
         e.Handled = true;
-        TurnSongs(-e.Delta / 120.0);
+        wheel.TurnSongs(-e.Delta / 120.0);
     }
-    bool CanTurn => HasOrbit && !IsStage && _page == Page.Lyrics;
+    bool CanTurn => HasOrbit && !IsWallpaper && _page == Page.Lyrics;
+    /// <summary>The window with the songs that this one turns: with two screens they are on the other one.</summary>
+    LyricsWindow? Turner => (_role == ScreenRole.Controls ? FindStage?.Invoke() : this) is { CanTurn: true } w ? w : null;
     internal void TurnSongs(double by)
     {
         Wake();
@@ -905,8 +909,9 @@ public partial class LyricsWindow : Window
     void Wake()
     {
         Cursor = Cursors.Arrow;
+        _orbit.IsHitTestVisible = !IsWallpaper;
         if (IsStage) { _idle.Stop(); _idle.Start(); return; }
-        Controls.IsHitTestVisible = Side.IsHitTestVisible = _orbit.IsHitTestVisible = true;
+        Controls.IsHitTestVisible = Side.IsHitTestVisible = true;
         if (_page == Page.Lyrics) _media.Volume.Refresh();
         foreach (var e in new FrameworkElement[] { Controls, Side, CoverCorner }) e.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.15)));
         _idle.Stop();
@@ -915,7 +920,7 @@ public partial class LyricsWindow : Window
 
     void GoIdle()
     {
-        if (IsStage) { _idle.Stop(); Cursor = Cursors.None; return; }
+        if (IsStage) { _idle.Stop(); Cursor = Cursors.None; _orbit.IsHitTestVisible = false; return; }
         if (Mouse.Captured is not null || PanelOpen || CoverPanel.IsMouseOver || CoverCorner.IsMouseOver) return;
         _idle.Stop();
         Cursor = Cursors.None;
@@ -943,8 +948,8 @@ public partial class LyricsWindow : Window
             case Key.Escape: Close(); break;
             case Key.Left when _page == Page.Lyrics: Nudge(-0.1); break;
             case Key.Right when _page == Page.Lyrics: Nudge(0.1); break;
-            case Key.Up or Key.Down when CanTurn && !Side.IsKeyboardFocusWithin: TurnSongs(e.Key == Key.Down ? 1 : -1); break;
-            case Key.Enter when CanTurn && _orbit.Browsed && !Controls.IsKeyboardFocusWithin && !Side.IsKeyboardFocusWithin: _orbit.Choose(); break;
+            case Key.Up or Key.Down when !Side.IsKeyboardFocusWithin && Turner is { } wheel: wheel.TurnSongs(e.Key == Key.Down ? 1 : -1); break;
+            case Key.Enter when !Controls.IsKeyboardFocusWithin && !Side.IsKeyboardFocusWithin && !CoverLayer.IsKeyboardFocusWithin && Turner is { _orbit.Browsed: true } turned: turned._orbit.Choose(); break;
             case Key.Space when !Controls.IsKeyboardFocusWithin && !Side.IsKeyboardFocusWithin && !CoverLayer.IsKeyboardFocusWithin: _media.PlayPause(); break;
             default:
                 if (e.Key == Key.Tab) Wake();
