@@ -9,7 +9,16 @@ public final class Player {
 
     public private(set) var track: Track?
     public private(set) var art: CGImage?
+    /// The colours of the album cover.
     public private(set) var colours = ColourPair.standard
+    /// The colours that are shown: the album's or the person's own, gliding from one to the next.
+    let shown = ColourFade(.standard)
+    /// Cover or lyrics.
+    let flow = CoverFlow(Player.now)
+    /// Whether music plays. Pauses shorter than half a second, as between two songs, don't count.
+    public private(set) var steady = false
+    /// 0 to 100, or nil while no music app is there.
+    public private(set) var volume: Double?
     public private(set) var timeline: LyricsTimeline?
     public private(set) var lyrics = Lyrics.none
     /// The demo song being shown.
@@ -25,9 +34,10 @@ public final class Player {
     public var lyricsTime: Double { clock.position + offset }
 
     /// The person has just changed the song here, so its lyrics are shown as soon as they are known, without the cover first.
-    public var chose: Bool { Player.now() - choice < 6 }
+    public var chose: Bool { flow.chose }
 
-    private var choice = -Double.infinity, held = false
+    private var held = false, raw: String?, made: (EmojiLevel, IconStyle)?, resting: Timer?, volumeSet = -Double.infinity
+    private var settings: Settings { .shared }
     private var current: MusicApp?
     private var timer: Timer?
     private var asked = Set<String>(), allowed = Set<String>()
@@ -39,8 +49,12 @@ public final class Player {
     private init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         finder = LyricsFinder(folder: caches.appendingPathComponent("Afterglow/lyrics"))
-        emojis = Bundle.main.url(forResource: "emojis", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap(EmojiBook.init)
+        // The person's own list, if there is one
+        let own = (try? Data(contentsOf: Self.ownEmojis)).flatMap { EmojiBook(json: $0) }
+        emojis = own ?? Bundle.main.url(forResource: "emojis", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { EmojiBook(json: $0) }
     }
+
+    static let ownEmojis = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Afterglow/emojis.json")
 
     public func start() {
         for app in MusicApp.all {
@@ -53,12 +67,14 @@ public final class Player {
         t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        settings.watchers.append { [weak self] in self?.settingsChanged() }
+        settingsChanged()
         check()
     }
 
     /// The person changes the song, which leads straight to its lyrics.
     public func choose() {
-        choice = Player.now()
+        flow.chosen()
         changed()
         DispatchQueue.main.asyncAfter(deadline: .now() + 6.1) { [weak self] in self?.changed() }
     }
@@ -76,6 +92,8 @@ public final class Player {
         held = true; demo = nil
         show(song, song == nil ? 0 : 180)
         clock.setPlaying(playing)
+        resting?.invalidate(); resting = nil
+        steady = playing; flow.set(playing: playing)
         finish(lookup, lrc)
         lookup += 1
         changed()
@@ -103,6 +121,8 @@ public final class Player {
         show(s.track, s.duration)
         clock.setPlaying(s.playing)
         clock.report(s.position)
+        // What has just been set takes a moment to arrive.
+        if Player.now() - volumeSet > 2 { volume = s.volume }
         if was.0 != track { loadArt(app, s.artLink) }
         if was.0 != track || was.1 != clock.playing { changed() }
     }
@@ -143,8 +163,16 @@ public final class Player {
         picture += 1
         art = nil
         colours = .standard
+        pickColours()
         timeline = nil
+        raw = nil
         lyrics = .none
+        if next != nil {
+            // The look can change with every song.
+            if let first = lastSong, first != next { newLook() }
+            lastSong = next
+            flow.newSong()
+        }
         offset = next.map { saved.double(forKey: "offset " + $0.key) } ?? 0
         lookup += 1
         if next != nil { findLyrics() }
@@ -174,9 +202,40 @@ public final class Player {
 
     private func finish(_ id: Int, _ lrc: String?) {
         if id != lookup { return }
-        timeline = LyricsTimeline(lrc: lrc, duration: clock.duration, emojis: emojis)
+        raw = lrc
+        make()
         lyrics = timeline == nil ? .none : .found
         changed()
+    }
+
+    private func make() {
+        made = (settings.look.emojis, settings.look.icons)
+        timeline = LyricsTimeline(lrc: raw, duration: clock.duration, emojis: emojis, level: settings.look.emojis, icons: settings.look.icons)
+    }
+
+    private func settingsChanged() {
+        flow.coverSeconds = settings.choices.coverSeconds
+        pickColours()
+        if raw != nil, let made, made != (settings.look.emojis, settings.look.icons) { make() }
+        changed()
+    }
+
+    private func pickColours() { shown.go(settings.look.ownColours ? settings.look.ownPair : colours) }
+
+    private var lastSong: Track?
+    private func newLook() {
+        var l = settings.look
+        if settings.choices.shuffle { l.style = l.style.another() }
+        settings.change(quietly: l)
+        if l.spaceShuffle == .everySong { nextPlanet() }
+    }
+
+    /// Another planet, or another of the person's photos.
+    func nextPlanet() {
+        var l = settings.look
+        if l.background == .space { l.space = Heavens.another(l.space); l.focus = nil }
+        else if l.background == .photo, let other = settings.choices.photos.filter({ $0 != l.photo }).randomElement() { l.photo = other }
+        settings.change(quietly: l)
     }
 
     private func loadArt(_ app: MusicApp, _ link: String) {
@@ -196,6 +255,7 @@ public final class Player {
     private func setArt(_ image: CGImage?) {
         art = image
         colours = image.map { Palette.extract($0) } ?? .standard
+        pickColours()
     }
 
     // Controls
@@ -207,6 +267,20 @@ public final class Player {
     public func skip(_ by: Int) {
         choose()
         if let demo { playDemo((demo + by + Demo.tracks.count) % Demo.tracks.count) } else { act(by > 0 ? "next track" : "previous track") }
+    }
+
+    /// Forward or back inside the song.
+    public func seek(_ by: Double) {
+        let to = min(max(0, clock.position + by), max(0, clock.duration - 1))
+        if demo == nil { act("set player position to \(String(format: "%.2f", to))") }
+        clock.reset(to)
+        changed()
+    }
+
+    /// The volume of the music app itself, 0 to 100.
+    public func setVolume(_ to: Double) {
+        volume = to; volumeSet = Player.now()
+        if demo == nil { current?.tell("set sound volume to \(Int(to.rounded()))") }
     }
 
     private func act(_ command: String) {
@@ -242,5 +316,19 @@ public final class Player {
         changed()
     }
 
-    private func changed() { watchers.forEach { $0() } }
+    private func changed() {
+        flow.lyrics = lyrics
+        if clock.playing {
+            resting?.invalidate(); resting = nil
+            steady = true; flow.set(playing: true)
+        } else if steady, resting == nil {
+            resting = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                self.resting = nil
+                self.steady = false; self.flow.set(playing: false)
+                self.changed()
+            }
+        }
+        watchers.forEach { $0() }
+    }
 }

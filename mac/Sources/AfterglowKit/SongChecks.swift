@@ -212,8 +212,9 @@ extension SelfCheck {
         window.contentView?.layoutSubtreeIfNeeded()
         check("fills the screen exactly", window.frame == screen.frame && window.words.frame.size == screen.frame.size, "\(window.frame) on \(screen.frame)")
         check("the buttons keep clear of the songs", window.barFrame.minX >= window.words.aside && window.barFrame.maxX <= screen.frame.width, "\(window.barFrame)")
+        player.flow.coverSeconds = 0
         window.words.refresh()
-        check("shows the lyrics", !window.words.page && window.words.aside > 0)
+        check("shows the lyrics", window.words.page == .lyrics && window.words.aside > 0)
         func scroll(_ by: Int32) { if let c = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: by, wheel2: 0, wheel3: 0), let e = NSEvent(cgEvent: c) { window.scrollWheel(with: e) } }
         scroll(-1); scroll(-1)
         check("scrolling down goes to the songs to come", window.wheel.chosen?.title == "Slow Comet", window.wheel.chosen?.title ?? "")
@@ -227,10 +228,10 @@ extension SelfCheck {
         check("a chosen song plays", chosen == 1 && world.playing?.title == "Glass Tide" && player.chose)
         player.pretend(song(1), lyrics: Demo.lyrics, playing: false)
         window.words.refresh()
-        check("it leads straight to the lyrics, even while the song is still starting", !window.words.page && window.wheel.chosen?.title == "Glass Tide" && !window.wheel.browsed)
+        check("it leads straight to the lyrics, even while the song is still starting", window.words.page == .lyrics && window.wheel.chosen?.title == "Glass Tide" && !window.wheel.browsed)
         player.pretend(song(1), lyrics: nil)
         window.words.refresh()
-        check("a song without lyrics shows its cover", window.words.page)
+        check("a song without lyrics shows its cover", window.words.page == .cover)
         s.disconnect()
         window.wheel.turn(-1)
         var problem: String?
@@ -270,6 +271,56 @@ extension SelfCheck {
         check("a click plays the song once and closes the window", picked && world.playing?.title == "Low Orbit" && world.count("POST me/player/next") == 1 && list.viewers == 0)
     }
 
+    /// Every style over some background, the Edit panel, the lyrics over the desktop and the other windows.
+    @MainActor private static func looksOnScreen(_ screen: NSScreen, _ list: SongList, _ shot: (String) async -> Void) async {
+        let player = Player.shared, s = Settings.shared, song = Track(title: "Paper Lanterns", artist: "The Demo Lights", album: "")
+        player.pretend(song, lyrics: Demo.lyrics)
+        player.flow.coverSeconds = 0
+        let w = LyricsWindow(screen: screen, list: list)
+        w.onTop = true
+        w.makeKeyAndOrderFront(nil)
+        for (style, body) in zip(LyricsStyle.allCases, [SpaceBody.earth, .stars, .nebula, .saturn, .solarSystem]) {
+            var l = Look()
+            l.style = style; l.background = .space; l.space = body; l.ring = style == .poster
+            s.look = l
+            player.clock.reset(11); w.songsChanged(); w.refresh()
+            await wait(3.2)
+            await shot("style-\(style.rawValue)")
+        }
+        s.look.style = .focus; s.look.ring = true
+        w.edit(true)
+        player.clock.reset(11); w.refresh()
+        await wait(3)
+        await shot("edit")
+        w.close()
+        s.look = Look()
+        let d = DesktopLyrics()
+        player.clock.reset(12); d.wake()
+        await wait(1.2)
+        await shot("desktop")
+        d.close()
+        let panes: [(String, PaneWindow)] = [("space", PaneWindow("Choose a space background", SpacePicker {})), ("settings", PaneWindow("Afterglow settings", SettingsPane())), ("player", PaneWindow("Afterglow", SmallPlayer(lyrics: {}, songs: {}, settings: {}), resizable: true))]
+        for (name, p) in panes { p.makeKeyAndOrderFront(nil); await wait(0.8); await shot(name); p.close() }
+        // Two screens: what each of them shows
+        s.choices.twoScreens = true; s.look.background = .space
+        for (name, role) in [("two-controls", ViewRole.controls), ("two-lyrics", .stage)] {
+            let w = LyricsWindow(screen: screen, list: list, role: role)
+            w.onTop = true
+            player.clock.reset(11); w.makeKeyAndOrderFront(nil); w.refresh()
+            await wait(2)
+            w.wake()
+            await wait(0.6)
+            await shot(name)
+            w.close()
+        }
+        s.choices.twoScreens = false; s.look = Look()
+        let wall = LyricsWindow(screen: screen, list: list, role: .wallpaper, behind: true)
+        player.clock.reset(12); wall.orderFrontRegardless(); wall.refresh()
+        await wait(2)
+        await shot("wallpaper")
+        wall.close()
+    }
+
     /// Real windows with a pretend Spotify, for looking at.
     @MainActor public static func pictures(_ folder: String) async {
         let world = PretendSpotify(), s = await connected(world), player = Player.shared, list = SongList(player: player, spotify: s, file: nil)
@@ -305,5 +356,8 @@ extension SelfCheck {
         songs.box.stringValue = "demo"; songs.typed()
         await wait(1.5)
         await shot("songs-found")
+        songs.close(); w.close()
+        await looksOnScreen(screen, list, shot)
+        await sheets(folder)
     }
 }

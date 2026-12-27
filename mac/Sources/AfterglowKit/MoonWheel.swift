@@ -1,7 +1,7 @@
 import AppKit
 
 /// Calls back for every picture the screen shows.
-@MainActor final class Ticker: NSObject {
+final class Ticker: NSObject {
     private weak var view: NSView?
     private let tick: () -> Void
     private var link: AnyObject?, timer: Timer?

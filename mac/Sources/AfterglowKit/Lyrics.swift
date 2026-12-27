@@ -4,10 +4,13 @@ public struct TimedWord: Equatable {
     public var text: String
     public var start: Double
     public var end: Double
-    public var emoji: String?
+    /// False inside a line without spaces, such as a Chinese one.
+    public var spaceBefore = true
+    /// An emoji, or "#" and the name of an icon (see IconShapes), that appears beside the word.
+    public var icon: String?
 }
 
-public struct LyricLine { public let start: Double, end: Double, words: [TimedWord] }
+public struct LyricLine { public let start: Double, end: Double; public var words: [TimedWord] }
 
 /// The few words that are on screen together.
 public struct Phrase: Equatable { public let start: Double, end: Double, words: [TimedWord] }
@@ -81,7 +84,7 @@ public enum LrcParser {
     /// Shares a line's time between its words by length, without stretching over long pauses.
     public static func estimate(_ text: String, _ start: Double, _ end: Double) -> [TimedWord] {
         let tokens = tokenize(text)
-        let natural = tokens.reduce(0) { $0 + weight($1) } * 0.14 + 0.5
+        let natural = tokens.reduce(0) { $0 + weight($1.text) } * 0.14 + 0.5
         return spread(tokens, start, start + max(0.1, min((end - start) * 0.94, natural)))
     }
 
@@ -90,22 +93,22 @@ public enum LrcParser {
         return Double(max(1, letters)) + 1.5 + (",;.!?".contains(word.last ?? " ") ? 1.5 : 0)
     }
 
-    private static func spread(_ tokens: [String], _ start: Double, _ end: Double) -> [TimedWord] {
-        let total = tokens.reduce(0) { $0 + weight($1) }
+    private static func spread(_ tokens: [(text: String, space: Bool)], _ start: Double, _ end: Double) -> [TimedWord] {
+        let total = tokens.reduce(0) { $0 + weight($1.text) }
         var t = start
-        return tokens.map { text in
+        return tokens.map { text, space in
             let next = t + (end - start) * weight(text) / total
             defer { t = next }
-            return TimedWord(text: text, start: t, end: next)
+            return TimedWord(text: text, start: t, end: next, spaceBefore: space)
         }
     }
 
-    private static func tokenize(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace).map(String.init).flatMap { part -> [String] in
+    private static func tokenize(_ text: String) -> [(text: String, space: Bool)] {
+        text.split(whereSeparator: \.isWhitespace).map(String.init).flatMap { part -> [(text: String, space: Bool)] in
             // Chinese and Japanese lines have no spaces, so show them in short groups.
-            guard part.count > 3, part.contains(where: isCjk) else { return [part] }
+            guard part.count > 3, part.contains(where: isCjk) else { return [(part, true)] }
             let all = Array(part)
-            return stride(from: 0, to: all.count, by: 3).map { String(all[$0..<min($0 + 3, all.count)]) }
+            return stride(from: 0, to: all.count, by: 3).map { (String(all[$0..<min($0 + 3, all.count)]), $0 == 0) }
         }
     }
 
@@ -114,21 +117,16 @@ public enum LrcParser {
 
 public final class LyricsTimeline {
     public let phrases: [Phrase]
-    private static let maxWords = 4, maxChars = 20, linger = 1.4, emojiGap = 4.0
+    /// The whole lines, for the styles that need them.
+    public let lines: [LyricLine]
+    private static let maxWords = 4, maxChars = 20, linger = 1.4
 
-    public init?(lrc: String?, duration: Double = 0, emojis: EmojiBook? = nil) {
+    public init?(lrc: String?, duration: Double = 0, emojis: EmojiBook? = nil, level: EmojiLevel = .maximum, icons: IconStyle = .emoji) {
         guard let lrc, !lrc.isEmpty else { return nil }
-        var groups = LrcParser.parse(lrc, duration: duration).flatMap { Self.split($0.words) }
-        if groups.isEmpty { return nil }
-        var last = -Double.infinity
-        for g in groups.indices {
-            for w in groups[g].indices where groups[g][w].start - last >= Self.emojiGap {
-                guard let found = emojis?.pick(groups[g][w].text) else { continue }
-                groups[g][w].emoji = found
-                last = groups[g][w].start
-                break
-            }
-        }
+        let plain = LrcParser.parse(lrc, duration: duration)
+        if plain.isEmpty { return nil }
+        lines = emojis?.decorate(plain, level, icons) ?? plain
+        let groups = lines.flatMap { Self.split($0.words) }
         phrases = groups.enumerated().map { i, words in
             let end = words.last!.end + Self.linger
             return Phrase(start: words[0].start, end: i + 1 < groups.count ? min(end, groups[i + 1][0].start) : end, words: words)
@@ -144,6 +142,9 @@ public final class LyricsTimeline {
         }
         return found >= 0 && t < phrases[found].end ? found : nil
     }
+
+    /// When the next phrase begins; infinity after the last one.
+    public func nextStart(_ t: Double) -> Double { phrases.first { $0.start > t }?.start ?? .infinity }
 
     /// Splits a line into evenly sized groups so a lone word is not left at the end.
     private static func split(_ words: [TimedWord]) -> [[TimedWord]] {
@@ -162,45 +163,120 @@ public final class LyricsTimeline {
     }
 }
 
-/// The list of words and emojis that the Windows app uses too (src/Afterglow/Assets/emojis.json).
+/// Chooses emojis for lyrics from emojis.json, which the Windows app uses too: phrases first, then words in any form, then the mood of the line.
 public final class EmojiBook {
+    /// With "some", the least time between two emojis.
+    private static let someGap = 7.0
     private var words: [String: [String]] = [:]
-    private var forms: [String: String] = [:]
-    private var skip = Set<String>()
-    private var turn: [String: Int] = [:]
-    public var count: Int { words.count }
+    private var phrases: [String: [(tokens: [String], emojis: [String])]] = [:]
+    private var skip = Set<String>(), other: [String: String] = [:]
+    private var moods: [(words: Set<String>, emojis: [String])] = [], anyMood: [String] = []
+    public private(set) var count = 0
 
-    public init?(json: Data) {
+    /// `canShow`: leaves out emojis that this version of macOS can't draw.
+    public init?(json: Data, canShow: ((String) -> Bool)? = nil) {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any], let groups = root["words"] as? [String: [String: String]] else { return nil }
-        for group in groups.values {
-            for (names, emojis) in group {
-                let list = emojis.split(separator: " ").map(String.init)
-                for name in names.split(separator: ",").map({ Self.plain(String($0)) }) where !name.contains(" ") && !list.isEmpty { words[name] = list }
+        func emojis(_ s: String) -> [String] { s.split(separator: " ").map(String.init).filter { canShow?($0) ?? true } }
+        for (_, group) in groups.sorted(by: { $0.key < $1.key }) {
+            for (names, text) in group.sorted(by: { $0.key < $1.key }) {
+                let list = emojis(text)
+                for entry in names.split(separator: ",") {
+                    let tokens = entry.split(separator: " ").map { Self.plain(String($0)) }.filter { !$0.isEmpty }
+                    if tokens.isEmpty { continue }
+                    count += 1
+                    if list.isEmpty { continue }
+                    if tokens.count == 1 { words[tokens[0]] = list } else { phrases[tokens[0], default: []].append((tokens, list)) }
+                }
             }
         }
-        for (form, word) in root["forms"] as? [String: String] ?? [:] { forms[form] = word }
+        for key in phrases.keys { phrases[key]!.sort { ($1.tokens.count, $0.tokens.joined()) < ($0.tokens.count, $1.tokens.joined()) } }
+        for (form, word) in root["forms"] as? [String: String] ?? [:] { other[Self.plain(form)] = Self.plain(word) }
         skip = Set((root["skip"] as? String ?? "").split(separator: " ").map { Self.plain(String($0)) })
+        for (name, text) in (root["moods"] as? [String: String] ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let list = emojis(text)
+            if name.trimmingCharacters(in: .whitespaces).isEmpty { anyMood = list }
+            else if !list.isEmpty { moods.append((Set(name.split(separator: " ").map { Self.plain(String($0)) }), list)) }
+        }
     }
 
+    /// Lower case, straight apostrophes, no punctuation around it.
     private static func plain(_ s: String) -> String {
         s.replacingOccurrences(of: "\u{2019}", with: "'").lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
     }
 
-    /// Takes turns when a word has several emojis.
-    public func pick(_ raw: String) -> String? {
+    /// The word itself, then the plain words it may be a form of: running, runs, run's, runnin'.
+    private func forms(_ raw: String) -> [String] {
         var w = Self.plain(raw)
-        if let cut = w.firstIndex(of: "'"), !skip.contains(w) { w = String(w[..<cut]) }
-        if w.isEmpty || skip.contains(w) { return nil }
-        var tries = [w]
-        if let f = forms[w] { tries.append(f) }
-        for ending in ["s", "es", "ing", "ed", "d"] where w.count > ending.count + 2 && w.hasSuffix(ending) {
-            let stem = String(w.dropLast(ending.count))
-            tries += [stem, stem + "e"]
-            if let a = stem.last, stem.dropLast().last == a { tries.append(String(stem.dropLast())) }       // running -> run
+        if w.isEmpty { return [] }
+        var all = [w]
+        if let o = other[w] { all.append(o) }
+        if let cut = w.firstIndex(of: "'"), cut > w.startIndex { w = String(w[..<cut]); all.append(w) }
+        else if w.hasSuffix("in"), let last = raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;)\"")).last, last == "'" || last == "\u{2019}" { w += "g" }
+        func without(_ n: Int) -> String { String(w.dropLast(n)) }
+        if w.count > 4, w.hasSuffix("ies") || w.hasSuffix("ied") { all.append(without(3) + "y") }
+        if w.count > 4, w.hasSuffix("es") { all.append(without(2)) }
+        if w.count > 3, w.hasSuffix("s"), !w.hasSuffix("ss") { all.append(without(1)) }
+        guard let stem = w.count > 5 && w.hasSuffix("ing") ? without(3) : w.count > 4 && w.hasSuffix("ed") ? without(2) : nil else { return all }
+        all += [stem, stem + "e"]
+        if stem.count > 3, stem.last == stem.dropLast().last { all.append(String(stem.dropLast())) }
+        return all
+    }
+
+    /// Whether the book has a picture for a word. For the checks.
+    func knows(_ word: String) -> Bool { match([forms(word)], 0).emojis != nil }
+
+    /// Returns the same lines with emojis attached to words.
+    func decorate(_ lines: [LyricLine], _ level: EmojiLevel, _ style: IconStyle) -> [LyricLine] {
+        if level == .off { return lines }
+        var used: [String: Int] = [:], turn = 0, last = -Double.infinity
+        /// Whichever was shown longest ago; new ones in the order they are listed.
+        func next(_ options: [String]) -> String {
+            let best = options.enumerated().min { (used[$0.element] ?? 0, $0.offset) < (used[$1.element] ?? 0, $1.offset) }!.element
+            turn += 1
+            used[best] = turn
+            return best
         }
-        guard let key = tries.first(where: { words[$0] != nil }), let list = words[key] else { return nil }
-        let n = turn[key, default: 0]
-        turn[key] = n + 1
-        return list[n % list.count]
+        func pick(_ options: [String]) -> String? {
+            if style == .emoji { return next(options) }
+            var icons: [String] = []
+            for o in options { if let icon = IconShapes.stand(for: o), !icons.contains(icon) { icons.append(icon) } }
+            return !icons.isEmpty ? next(icons) : style == .mixed ? next(options) : nil
+        }
+        return lines.map { line in
+            var line = line, any = false, i = 0
+            let forms = line.words.map { self.forms($0.text) }
+            while i < line.words.count {
+                let (options, length) = match(forms, i)
+                guard let options else { i += 1; continue }
+                let at = i + length - 1
+                i = at + 1
+                any = true
+                if level == .some, line.words[at].start - last < Self.someGap { continue }
+                guard let icon = pick(options) else { continue }
+                last = line.words[at].start
+                line.words[at].icon = icon
+            }
+            if !any, level == .maximum, !line.words.isEmpty {
+                let m = mood(forms)
+                if !m.isEmpty { line.words[line.words.count - 1].icon = pick(m) }
+            }
+            return line
+        }
+    }
+
+    /// The longest phrase that starts here, or else this word.
+    private func match(_ line: [[String]], _ at: Int) -> (emojis: [String]?, length: Int) {
+        for first in line[at] {
+            for (tokens, emojis) in phrases[first] ?? [] where at + tokens.count <= line.count && (1..<tokens.count).allSatisfy({ line[at + $0].contains(tokens[$0]) }) { return (emojis, tokens.count) }
+        }
+        guard let word = line[at].first, !skip.contains(word) else { return (nil, 0) }
+        for form in line[at] where !skip.contains(form) { if let e = words[form] { return (e, 1) } }
+        return (nil, 0)
+    }
+
+    private func mood(_ line: [[String]]) -> [String] {
+        var best = anyMood, most = 0
+        for m in moods { let hits = line.filter { $0.contains(where: m.words.contains) }.count; if hits > most { most = hits; best = m.emojis } }
+        return best
     }
 }

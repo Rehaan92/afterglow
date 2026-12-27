@@ -11,7 +11,7 @@ public enum SelfCheck {
     public static func run(emojis: Data) async -> Bool {
         logic(emojis)
         await online()
-        await MainActor.run { screen(emojis) }
+        await looks(emojis)
         await songs()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
@@ -43,12 +43,14 @@ public enum SelfCheck {
 
         let book = EmojiBook(json: json)!
         check("knows the shared emoji list", book.count > 700, "\(book.count) words")
-        check("finds words in other forms", ["Hearts,", "running", "moon", "Dancing"].allSatisfy { book.pick($0) != nil } && book.pick("the") == nil && book.pick("xyzzy") == nil)
-        let t = LyricsTimeline(lrc: Demo.lyrics, duration: 48, emojis: book)!
+        check("finds words in other forms", ["Hearts,", "running", "moon", "Dancing"].allSatisfy(book.knows) && !book.knows("the") && !book.knows("xyzzy"))
+        let t = LyricsTimeline(lrc: Demo.lyrics, duration: 48, emojis: book, level: .some)!
+        func pictures(_ t: LyricsTimeline) -> Int { t.phrases.flatMap(\.words).filter { $0.icon != nil }.count }
         check("shows a few words at a time", t.phrases.allSatisfy { (1...4).contains($0.words.count) } && zip(t.phrases, t.phrases.dropFirst()).allSatisfy { $0.end <= $1.start + 1e-9 })
         check("finds the phrase", t.find(0) == nil && t.find(3.01) == 0 && t.find(26) == nil)
         check("leaves no word alone", t.phrases.allSatisfy { $0.words.count > 1 }, t.phrases.map { $0.words.map(\.text).joined(separator: " ") }.joined(separator: " / "))
-        check("adds emojis now and then", (2...9).contains(t.phrases.flatMap(\.words).filter { $0.emoji != nil }.count))
+        let much = LyricsTimeline(lrc: Demo.lyrics, duration: 48, emojis: book, level: .maximum)!, none = LyricsTimeline(lrc: Demo.lyrics, duration: 48, emojis: book, level: .off)!
+        check("adds emojis now and then, often or never", (2...9).contains(pictures(t)) && pictures(much) > pictures(t) && pictures(none) == 0, "\(pictures(t)), \(pictures(much)), \(pictures(none))")
 
         let two = Palette.extract((0..<4096).map { $0 % 5 == 0 ? RGB(0.08, 0.24, 0.9) : RGB(0.88, 0.12, 0.12) })
         check("finds two colours", two.a.r > 0.8 && two.b.b > 0.8)
@@ -101,32 +103,6 @@ public enum SelfCheck {
         } catch { check("finds lyrics online", false, "\(error)") }
     }
 
-    /// Awkward words on screens of several shapes: nothing may leave the screen or overlap.
-    @MainActor private static func screen(_ json: Data) {
-        let lrc = "[00:01.00]Supercalifragilisticexpialidocious heart\n[00:04.00]I a we go\n[00:06.00]Donaudampfschifffahrtsgesellschaft\n[00:09.00]\u{4F60}\u{597D}\u{4E16}\u{754C}\u{4F60}\u{597D}\n[00:12.00]extraordinary circumstances everywhere tonight\n[00:16.00]"
-        let t = LyricsTimeline(lrc: lrc, duration: 20, emojis: EmojiBook(json: json))!
-        for size in [CGSize(width: 1440, height: 900), CGSize(width: 2560, height: 1080), CGSize(width: 1080, height: 1920)] {
-            var bad: [String] = [], tries = 0
-            for p in t.phrases + t.phrases {
-                // Once more with the songs around the moon in the corner
-                tries += 1
-                let aside = tries > t.phrases.count ? MoonWheel(screen: size).reachForChecks : 0
-                let places = LyricsView.trial(p, size, aside)
-                if places.contains(where: { hypot(max(0, $0.minX), max(0, $0.minY)) < aside - 1 }) { bad.append("over the songs: \(p.words.map(\.text).joined(separator: " "))") }
-                for (i, a) in places.enumerated() {
-                    if !CGRect(origin: .zero, size: size).contains(a) { bad.append("off screen: \(p.words[i].text)") }
-                    for b in places[(i + 1)...] where a.insetBy(dx: 1, dy: 1).intersects(b.insetBy(dx: 1, dy: 1)) { bad.append("overlap: \(p.words[i].text)") }
-                }
-                if places.count != p.words.count { bad.append("missing words") }
-            }
-            check("words fit on \(Int(size.width)) x \(Int(size.height))", bad.isEmpty, bad.joined(separator: ", "))
-        }
-        let light = GlowWindow.falloff(CGSize(width: 1440, height: 900))
-        let data = light.dataProvider!.data! as Data
-        func at(_ x: Int, _ y: Int) -> UInt8 { data[(y * light.width + x) * 4 + 3] }
-        check("the light is strong at the edge and gone in the middle", at(180, 0) > 200 && at(0, 110) > 200 && at(180, 112) == 0, "\(at(180, 0)), \(at(0, 110)), \(at(180, 112))")
-    }
-
     /// The icon: a ring of light around three bars, like the Android app's.
     public static func icon(_ n: Int) -> Data {
         let s = CGFloat(n), space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -146,16 +122,5 @@ public enum SelfCheck {
             c.addPath(CGPath(roundedRect: r, cornerWidth: w / 2, cornerHeight: w / 2, transform: nil)); c.fillPath()
         }
         return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
-    }
-}
-
-extension LyricsView {
-    /// Lays out one phrase on a screen of the given size and says where each word went.
-    @MainActor static func trial(_ p: Phrase, _ size: CGSize, _ aside: CGFloat) -> [CGRect] {
-        let v = LyricsView(frame: CGRect(origin: .zero, size: size))
-        v.setFrameSize(size)
-        v.aside = aside
-        v.build(p, RGB(1, 0.4, 0.6))
-        return v.places
     }
 }

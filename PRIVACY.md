@@ -33,13 +33,13 @@ The built-in demo songs are not looked up, so the demo sends nothing. The maker 
 - **Lyrics that were found**, so that a song is not looked up again each time.
 - **Windows and Mac: the last 40 songs you played**, with their title, artist and a small cover (on Windows also the time), for the song list.
   **Clear the list** in the Edit panel, or **Clear the song list** in the Mac's menu bar menu, deletes them, except the song that is playing.
-- **Windows: photos you add as a background**, as copies.
+- **Windows and Mac: photos you add as a background**, as copies.
 - **Windows and Mac: the key that Spotify gives Afterglow**, if you connect it. On Windows it is encrypted, so that only your Windows
   account can read it. On a Mac it is in your keychain.
 
 On Android, both are removed when you uninstall the app or clear its storage. The same goes for the Microsoft Store version when
 you uninstall it. The version from GitHub keeps them in the folder `%LOCALAPPDATA%\Afterglow`, which you can delete at any time. On a
-Mac, the lyrics are in `Library/Caches/Afterglow`, the song list in `Library/Application Support/Afterglow` and the settings in
+Mac, the lyrics are in `Library/Caches/Afterglow`, the song list and your photos in `Library/Application Support/Afterglow` and the settings in
 `Library/Preferences/io.github.rehaan92.afterglow.plist`, all in your home folder.
 
 ## What Afterglow uses on your device
@@ -47,8 +47,11 @@ Mac, the lyrics are in `Library/Caches/Afterglow`, the song list in `Library/App
 - **Android, notification access.** This is the permission Android requires before an app may see which song is playing and
   control it. Afterglow uses it only for that. It does not read, store or send your notifications. You can turn it off at any time
   in Android's settings.
-- **Mac, control of Spotify and Music.** Afterglow asks these two apps which song is playing, and sends them play, pause and skip
-  when you press its buttons. macOS asks you first, and you can turn it off in System Settings under Privacy & Security, Automation.
+- **Mac, control of Spotify and Music.** Afterglow asks these two apps which song is playing, and sends them play, pause, skip,
+  the place in the song and the volume when you use its buttons. macOS asks you first, and you can turn it off in System Settings under Privacy & Security, Automation.
+- **Mac, sound of the Mac.** If you say yes to it, Afterglow measures how loud and how deep the sound is that your Mac plays, so that
+  the light can move with the music. The sound is not recorded, stored or sent, and the microphone is not used. macOS asks you first,
+  and you can turn it off in Afterglow's settings, or in System Settings under Privacy & Security, Screen & System Audio Recording.
 - **Windows, media controls.** Afterglow reads the current song from Windows and can play, pause, skip and change the volume
   when you ask it to.
 - **Windows, sound output.** Afterglow measures how loud and how deep the sound from your speakers is, so that the light can
