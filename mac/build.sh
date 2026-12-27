@@ -7,7 +7,7 @@ bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
 rm -rf out; app=out/Afterglow.app; mkdir -p $app/Contents/MacOS $app/Contents/Resources out/Afterglow.iconset
 cp "$bin/Afterglow" $app/Contents/MacOS/
 cp Info.plist $app/Contents/
-cp ../src/Afterglow/Assets/emojis.json ../LICENSE $app/Contents/Resources/
+cp moon.jpg ../src/Afterglow/Assets/emojis.json ../LICENSE $app/Contents/Resources/
 "$bin/Checks" icon out/Afterglow.iconset
 iconutil -c icns out/Afterglow.iconset -o $app/Contents/Resources/Afterglow.icns
 # Signed for this Mac only: a certificate that every Mac trusts costs 99 dollars a year. README.md explains how to open the app.

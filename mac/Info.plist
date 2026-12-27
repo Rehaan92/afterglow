@@ -8,12 +8,12 @@
     <key>CFBundleExecutable</key><string>Afterglow</string>
     <key>CFBundleIconFile</key><string>Afterglow</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSAppleEventsUsageDescription</key><string>Afterglow asks Spotify and Apple Music which song is playing, so that it can show the lyrics and light, and sends them play, pause and skip when you press its buttons.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Afterglow asks Spotify and Apple Music which song is playing, so that it can show the lyrics and light, and sends them play, pause and skip when you use it.</string>
 </dict>
 </plist>

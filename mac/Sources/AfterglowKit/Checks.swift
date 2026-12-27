@@ -3,7 +3,7 @@ import AppKit
 /// Checks that need the inside of the app. Run by the program "Checks".
 public enum SelfCheck {
     private static var failed = 0, passed = 0
-    private static func check(_ name: String, _ ok: Bool, _ more: String = "") {
+    static func check(_ name: String, _ ok: Bool, _ more: String = "") {
         if ok { passed += 1 } else { failed += 1 }
         print("\(ok ? "  ok  " : " FAIL ") \(name)\(more.isEmpty ? "" : "  [\(more)]")")
     }
@@ -12,6 +12,7 @@ public enum SelfCheck {
         logic(emojis)
         await online()
         await MainActor.run { screen(emojis) }
+        await songs()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -105,9 +106,13 @@ public enum SelfCheck {
         let lrc = "[00:01.00]Supercalifragilisticexpialidocious heart\n[00:04.00]I a we go\n[00:06.00]Donaudampfschifffahrtsgesellschaft\n[00:09.00]\u{4F60}\u{597D}\u{4E16}\u{754C}\u{4F60}\u{597D}\n[00:12.00]extraordinary circumstances everywhere tonight\n[00:16.00]"
         let t = LyricsTimeline(lrc: lrc, duration: 20, emojis: EmojiBook(json: json))!
         for size in [CGSize(width: 1440, height: 900), CGSize(width: 2560, height: 1080), CGSize(width: 1080, height: 1920)] {
-            var bad: [String] = []
-            for p in t.phrases {
-                let places = LyricsView.trial(p, size)
+            var bad: [String] = [], tries = 0
+            for p in t.phrases + t.phrases {
+                // Once more with the songs around the moon in the corner
+                tries += 1
+                let aside = tries > t.phrases.count ? MoonWheel(screen: size).reachForChecks : 0
+                let places = LyricsView.trial(p, size, aside)
+                if places.contains(where: { hypot(max(0, $0.minX), max(0, $0.minY)) < aside - 1 }) { bad.append("over the songs: \(p.words.map(\.text).joined(separator: " "))") }
                 for (i, a) in places.enumerated() {
                     if !CGRect(origin: .zero, size: size).contains(a) { bad.append("off screen: \(p.words[i].text)") }
                     for b in places[(i + 1)...] where a.insetBy(dx: 1, dy: 1).intersects(b.insetBy(dx: 1, dy: 1)) { bad.append("overlap: \(p.words[i].text)") }
@@ -146,9 +151,10 @@ public enum SelfCheck {
 
 extension LyricsView {
     /// Lays out one phrase on a screen of the given size and says where each word went.
-    @MainActor static func trial(_ p: Phrase, _ size: CGSize) -> [CGRect] {
+    @MainActor static func trial(_ p: Phrase, _ size: CGSize, _ aside: CGFloat) -> [CGRect] {
         let v = LyricsView(frame: CGRect(origin: .zero, size: size))
         v.setFrameSize(size)
+        v.aside = aside
         v.build(p, RGB(1, 0.4, 0.6))
         return v.places
     }

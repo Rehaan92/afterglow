@@ -1,6 +1,6 @@
 # Afterglow privacy policy
 
-Applies to Afterglow for Windows, Afterglow for Mac and Afterglow for Android, made by Rehaan92. Last changed on 26 December 2026.
+Applies to Afterglow for Windows, Afterglow for Mac and Afterglow for Android, made by Rehaan92. Last changed on 27 December 2026.
 
 **In short:** Afterglow has no account, no ads and no tracking. To find lyrics, it sends the details of the song that is
 playing to a public lyrics service. Everything else stays on your device.
@@ -19,11 +19,11 @@ request comes from. LRCLIB is run by other people, not by the maker of Afterglow
 On a Mac, when you listen in the Spotify app, Afterglow also downloads the album cover from the address that Spotify gives for it.
 That server can see your IP address too.
 
-**Only if you connect Spotify** (in the Windows version, off unless you set it up): Afterglow then asks Spotify which songs come next in
+**Only if you connect Spotify** (in the Windows and Mac versions, off unless you set it up): Afterglow then asks Spotify which songs come next in
 your queue, and downloads their small covers from Spotify. When you search for a song or choose one in Afterglow, the words you typed and
 the song you chose are sent to Spotify. You log in on Spotify's own page in your browser; Afterglow never sees your password. It can read what
 is playing and change what plays, and nothing else in your account. Spotify's own [privacy policy](https://www.spotify.com/legal/privacy-policy/) applies to that.
-You can choose **Disconnect Spotify** in the Edit panel at any time, and remove the permission on your Spotify account page.
+You can choose **Disconnect Spotify** in the Edit panel (on a Mac: in the menu bar menu) at any time, and remove the permission on your Spotify account page.
 
 The built-in demo songs are not looked up, so the demo sends nothing. The maker of Afterglow receives no data from the app.
 
@@ -31,15 +31,16 @@ The built-in demo songs are not looked up, so the demo sends nothing. The maker 
 
 - **Your settings**, including the timing corrections you make for a song. These are stored with the song's title and artist.
 - **Lyrics that were found**, so that a song is not looked up again each time.
-- **Windows: the last 40 songs you played**, with their title, artist, time and a small cover, for the song list. **Clear the list** in the
-  Edit panel deletes them, except the song that is playing.
+- **Windows and Mac: the last 40 songs you played**, with their title, artist and a small cover (on Windows also the time), for the song list.
+  **Clear the list** in the Edit panel, or **Clear the song list** in the Mac's menu bar menu, deletes them, except the song that is playing.
 - **Windows: photos you add as a background**, as copies.
-- **Windows: the key that Spotify gives Afterglow**, if you connect it. It is encrypted, so that only your Windows account can read it.
+- **Windows and Mac: the key that Spotify gives Afterglow**, if you connect it. On Windows it is encrypted, so that only your Windows
+  account can read it. On a Mac it is in your keychain.
 
 On Android, both are removed when you uninstall the app or clear its storage. The same goes for the Microsoft Store version when
 you uninstall it. The version from GitHub keeps them in the folder `%LOCALAPPDATA%\Afterglow`, which you can delete at any time. On a
-Mac, the lyrics are in `Library/Caches/Afterglow` and the settings in `Library/Preferences/io.github.rehaan92.afterglow.plist`, both in
-your home folder.
+Mac, the lyrics are in `Library/Caches/Afterglow`, the song list in `Library/Application Support/Afterglow` and the settings in
+`Library/Preferences/io.github.rehaan92.afterglow.plist`, all in your home folder.
 
 ## What Afterglow uses on your device
 

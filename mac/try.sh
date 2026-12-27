@@ -19,6 +19,10 @@ kill "$pid" 2>/dev/null; sleep 1
 open -n mac/out/Afterglow.app --args --demo --paused
 sleep 7; shot cover; pkill -x Afterglow; sleep 1
 
+# The Songs window before Spotify is connected, and with a pretend Spotify
+open -n mac/out/Afterglow.app --args --demo --songs; sleep 4; shot songs-setup; pkill -x Afterglow; sleep 1
+mac/out/Checks pictures "$out" || check "takes pictures of the songs" no
+
 # The welcome message of a first start
 open -n mac/out/Afterglow.app; sleep 4; shot welcome; pkill -x Afterglow
 check "no crash report" "$(ls ~/Library/Logs/DiagnosticReports/Afterglow* 2>/dev/null | grep -q . && echo no || echo yes)"

@@ -24,6 +24,10 @@ public final class Player {
     public var watchers: [() -> Void] = []
     public var lyricsTime: Double { clock.position + offset }
 
+    /// The person has just changed the song here, so its lyrics are shown as soon as they are known, without the cover first.
+    public var chose: Bool { Player.now() - choice < 6 }
+
+    private var choice = -Double.infinity, held = false
     private var current: MusicApp?
     private var timer: Timer?
     private var asked = Set<String>(), allowed = Set<String>()
@@ -52,7 +56,33 @@ public final class Player {
         check()
     }
 
+    /// The person changes the song, which leads straight to its lyrics.
+    public func choose() {
+        choice = Player.now()
+        changed()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.1) { [weak self] in self?.changed() }
+    }
+
+    /// Spotify has been told to play something else.
+    func checkSoon() {
+        // Two apps at once would be a mess.
+        if let current, current.id != MusicApp.all[0].id, clock.playing, demo == nil { current.tell("pause") }
+        if demo != nil { endDemo() }
+        for t in [0.3, 0.8, 1.5] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.check() } }
+    }
+
+    /// For the checks: a song as if a music app played it.
+    func pretend(_ song: Track?, lyrics lrc: String? = nil, playing: Bool = true) {
+        held = true; demo = nil
+        show(song, song == nil ? 0 : 180)
+        clock.setPlaying(playing)
+        finish(lookup, lrc)
+        lookup += 1
+        changed()
+    }
+
     private func check() {
+        if held { return }
         if let demo {
             if clock.position >= Demo.length - 0.05 { playDemo((demo + 1) % Demo.tracks.count) }
             return
@@ -175,6 +205,7 @@ public final class Player {
     }
 
     public func skip(_ by: Int) {
+        choose()
         if let demo { playDemo((demo + by + Demo.tracks.count) % Demo.tracks.count) } else { act(by > 0 ? "next track" : "previous track") }
     }
 
