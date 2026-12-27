@@ -10,7 +10,7 @@ using Afterglow.Services;
 
 namespace Afterglow.Views;
 
-/// <summary>For choosing a song without opening Spotify: a search box, the songs to come and the ones that have played. A click plays one.</summary>
+/// <summary>For choosing a song without opening Spotify: a search box, the songs to come and the ones that have played. A click plays one and leads to its lyrics.</summary>
 public sealed class SongPicker : Window
 {
     /// <summary>One line of the list.</summary>
@@ -125,7 +125,7 @@ public sealed class SongPicker : Window
             return b;
         }
         _play = Round("\uE768", "Play or pause", 42, media.PlayPause);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { Round("\uE892", "Previous", 36, media.Previous), _play, Round("\uE893", "Next", 36, media.Next) } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { Round("\uE892", "Previous", 36, () => songs.Skip(false)), _play, Round("\uE893", "Next", 36, () => songs.Skip(true)) } };
         var now = new DockPanel { Margin = new Thickness(18, 12, 18, 14) };
         DockPanel.SetDock(_cover, Dock.Left);
         DockPanel.SetDock(buttons, Dock.Right);
@@ -264,6 +264,8 @@ public sealed class SongPicker : Window
         {
             string? problem = await _songs.PlayAsync(line.Title, line.Artist, line.Uri, line.Ahead);
             Tell(problem);
+            // The song plays, and its lyrics are shown.
+            if (problem is null) Close();
         }
         catch (Exception ex) { Log.Write("Choosing a song", ex); Tell("That did not work. Try again in a moment."); }
         finally { _busy = false; _list.Opacity = 1; }

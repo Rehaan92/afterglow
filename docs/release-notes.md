@@ -5,7 +5,8 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 
 **New in 1.4**
 - Change the song without opening Spotify's window: choose **Songs**, then search, or click a song that comes next or that you have played (needs Spotify Premium)
-- Songs around the moon can be clicked
+- The songs around the moon turn like a wheel: scroll over the lyrics (or press Up and Down), then click a song to play it
+- A song that you choose or skip to goes straight to its lyrics, without the cover first
 - If you connected Spotify before, choose **Songs** and **Connect once more** the first time
 
 **New in 1.3**

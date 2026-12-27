@@ -9,12 +9,12 @@ namespace Afterglow.Views;
 
 /// <summary>
 /// A small moon in the bottom left corner with songs around its edge, like the hand of a clock each: earlier ones above, the current one
-/// brightest, and the ones to come below. When the song changes, everything turns by one place. A click on a song chooses it.
+/// brightest, and the ones to come below. When the song changes, everything turns by one place. The user can turn it too, like a wheel; a click on a song chooses it.
 /// </summary>
 sealed class OrbitList : Canvas
 {
     /// <summary>Sizes on a 1080-high screen.</summary>
-    const double Moon = 128, Start = 156, CoverSide = 50, TextWide = 220, Step = 15.5, TurnTime = 1.1;
+    const double Moon = 128, Start = 156, CoverSide = 50, TextWide = 220, Step = 15.5, TurnTime = 1.1, WheelTime = 0.3, BackTime = 0.8;
     /// <summary>How far the songs reach from the corner.</summary>
     public const double Reach = Start + CoverSide + 14 + TextWide;
     const double First = 3, Last = 86;
@@ -42,8 +42,21 @@ sealed class OrbitList : Canvas
     public event Action? Ready;
     /// <summary>A song that is not the current one was clicked.</summary>
     public event Action<SongItem>? Clicked;
+    /// <summary>The user has begun to turn the wheel (true), or it is back at the current song.</summary>
+    public event Action<bool>? Browsing;
+    public bool Browsed { get; private set; }
+    /// <summary>The song that is brightest: the one that plays, or the one the user has turned to.</summary>
+    internal SongItem? Chosen => At >= 0 && At < _songs.Count ? _songs[At] : null;
+    int At => _place + _offset;
+    IReadOnlyList<SongItem> _songs = [];
     string? _current;
-    public bool Turning => MediaSource.Now() - _since < TurnTime;
+    int _place, _offset;
+    double _wheel, _time = TurnTime;
+    bool _ahead;
+    readonly System.Windows.Threading.DispatcherTimer _back = new() { Interval = TimeSpan.FromSeconds(6) };
+    /// <summary>The moon itself, which plays the song that the wheel has been turned to.</summary>
+    readonly System.Windows.Shapes.Ellipse _press = new() { Fill = Brushes.Transparent, IsHitTestVisible = false, Cursor = System.Windows.Input.Cursors.Hand };
+    public bool Turning => MediaSource.Now() - _since < _time;
     internal IEnumerable<(SongItem Song, double Angle, double Opacity)> Shown => _rows.Values.Where(r => r.Seen > 0.01).OrderByDescending(r => r.Angle).Select(r => (r.Song, r.Angle, r.Seen));
 
     public OrbitList()
@@ -54,7 +67,9 @@ sealed class OrbitList : Canvas
         _ball.Children.Add(new ModelVisual3D { Content = _world });
         RenderOptions.SetEdgeMode(_ball, EdgeMode.Aliased);
         _ball.Camera = new OrthographicCamera(new Point3D(0, 0, 4), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 2) { NearPlaneDistance = 0.5, FarPlaneDistance = 8 };
-        foreach (UIElement e in new UIElement[] { _glow, _path, _ball, _edge, _from }) Children.Add(e);
+        foreach (UIElement e in new UIElement[] { _glow, _path, _ball, _edge, _from, _press }) Children.Add(e);
+        _back.Tick += (_, _) => Rest();
+        _press.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(); };
     }
 
     /// <summary>The songs have changed.</summary>
@@ -62,9 +77,69 @@ sealed class OrbitList : Canvas
     public void Set(IReadOnlyList<SongItem> songs, int current, bool ahead, double unit)
     {
         if (unit != _unit) { foreach (var r in _rows.Values) Children.Remove(r.Look); _rows.Clear(); _unit = unit; }
-        bool fresh = _rows.Count == 0;
-        _current = current >= 0 && current < songs.Count ? songs[current].Id : null;
-        double middle = ahead ? 44 : 12;
+        string? now = current >= 0 && current < songs.Count ? songs[current].Id : null;
+        // Another song plays, so the wheel is there and no longer where the user turned it.
+        bool stop = Browsed && now != _current;
+        if (now != _current) _offset = 0;
+        bool other = now != _current;
+        (_songs, _place, _current, _ahead) = (songs, current, now, ahead);
+        _offset = Math.Clamp(_offset, Math.Min(0, -_place), Math.Max(0, songs.Count - 1 - _place));
+        if (stop) Browse(false);
+        Arrange(0, TurnTime, other);
+        if (stop) Browsing?.Invoke(false);
+    }
+
+    void Browse(bool on)
+    {
+        (Browsed, _wheel) = (on, 0);
+        _back.Stop();
+        _press.IsHitTestVisible = on;
+        _from.Text = on ? "Click a song to play it" : "Up next on Spotify";
+    }
+
+    /// <summary>Turns the wheel: forward to the songs to come, back to earlier ones. Touchpads send small parts of a step.</summary>
+    public void Turn(double by)
+    {
+        if (_songs.Count == 0 || _place < 0) return;
+        if (!Browsed) { Browse(true); Browsing?.Invoke(true); }
+        _back.Stop();
+        _back.Start();
+        if (_wheel * by < 0) _wheel = 0;
+        _wheel += by;
+        int steps = (int)_wheel;
+        _wheel -= steps;
+        int to = Math.Clamp(_offset + steps, -_place, _songs.Count - 1 - _place);
+        (steps, _offset) = (to - _offset, to);
+        Arrange(steps, WheelTime);
+    }
+
+    /// <summary>Turns back to the song that plays.</summary>
+    public void Rest()
+    {
+        if (!Browsed) return;
+        int by = -_offset;
+        _offset = 0;
+        Browse(false);
+        Arrange(by, BackTime);
+        Browsing?.Invoke(false);
+    }
+
+    /// <summary>Plays the song that the wheel has been turned to.</summary>
+    public void Choose()
+    {
+        if (!Browsed || Chosen is not { } song || song.Id == _current) return;
+        _back.Stop();
+        _back.Start();
+        Clicked?.Invoke(song);
+    }
+
+    /// <param name="by">How many places the user has turned; 0 when the songs themselves have changed.</param>
+    void Arrange(int by, double time, bool other = false)
+    {
+        var songs = _songs;
+        int current = At;
+        bool fresh = _rows.Count == 0, ahead = _ahead;
+        double middle = ahead || Browsed ? 44 : 12, way = by == 0 ? Step : by * Step;
         var wanted = new HashSet<string>();
         bool moved = false;
         foreach (var r in _rows.Values) (r.From, r.FromSeen) = (r.Angle, r.Seen);
@@ -79,7 +154,7 @@ sealed class OrbitList : Canvas
             {
                 // A cover that has just arrived replaces the row where it is.
                 var made = Make(song);
-                (made.From, made.FromSeen) = row is null ? (fresh ? to : to - Step, 0) : (row.From, row.FromSeen);
+                (made.From, made.FromSeen) = row is null ? (fresh ? to : to - way, 0) : (row.From, row.FromSeen);
                 if (row is not null) Children.Remove(row.Look);
                 _rows[song.Id] = row = made;
                 Children.Add(row.Look);
@@ -87,16 +162,16 @@ sealed class OrbitList : Canvas
             moved |= Math.Abs(row.From - to) > 0.5 || Math.Abs(row.FromSeen - seen) > 0.01;
             (row.To, row.ToSeen) = (to, seen);
         }
-        foreach (var r in _rows.Values.Where(r => !wanted.Contains(r.Song.Id))) { (r.To, r.ToSeen) = (r.From + Step, 0); moved = true; }
-        _from.Tag = ahead;
+        foreach (var r in _rows.Values.Where(r => !wanted.Contains(r.Song.Id))) { (r.To, r.ToSeen) = (r.From + way, 0); moved = true; }
+        _from.Tag = ahead || Browsed;
         if (!moved) return;
-        _since = MediaSource.Now();
-        (_spinFrom, _spinTo) = (Spin, fresh ? _spinTo : _spinTo + Step);
+        (_spinFrom, _spinTo) = (Spin, fresh || by == 0 && !other ? _spinTo : _spinTo + way);
+        (_since, _time) = (MediaSource.Now(), time);
         if (_globe is null && !_loading) Load();
     }
 
     double Spin => _spinFrom + (_spinTo - _spinFrom) * Ease;
-    double Ease { get { double t = Math.Clamp((MediaSource.Now() - _since) / TurnTime, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(2 - 2 * t, 3) / 2; } }
+    double Ease { get { double t = Math.Clamp((MediaSource.Now() - _since) / _time, 0, 1); return _time < TurnTime ? 1 - Math.Pow(1 - t, 3) : t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(2 - 2 * t, 3) / 2; } }
 
     public void Update(double height, Color color)
     {
@@ -109,6 +184,7 @@ sealed class OrbitList : Canvas
             Circle(_glow, reach * 1.55);
             Circle(_path, (Start - 13) * u);
             Circle(_edge, reach + 1);
+            Circle(_press, reach);
             Color A(byte a) => Color.FromArgb(a, color.R, color.G, color.B);
             _glow.Fill = new RadialGradientBrush([new(A(150), 0.60), new(A(56), 0.72), new(A(0), 1)]);
             _path.Stroke = new SolidColorBrush(A(64));
@@ -165,7 +241,7 @@ sealed class OrbitList : Canvas
         var turn = new RotateTransform(0, 0, height / 2);
         var look = new StackPanel { Orientation = Orientation.Horizontal, Height = height, Opacity = 0, RenderTransform = turn, CacheMode = new BitmapCache(1.5) { EnableClearType = false }, Children = { new Border { Width = Start * u }, cover, words } };
         look.Cursor = System.Windows.Input.Cursors.Hand;
-        look.MouseLeftButtonUp += (_, e) => { e.Handled = true; Clicked?.Invoke(song); };
+        look.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (Browsed) { _back.Stop(); _back.Start(); } Clicked?.Invoke(song); };
         return new Row { Look = look, Turn = turn, Song = song };
     }
 

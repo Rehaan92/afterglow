@@ -6,7 +6,9 @@ public enum LyricsState { Looking, Found, None, Offline }
 /// <summary>Decides whether the full-screen view shows the cover or the lyrics. Knows nothing about windows, so it can be tested with a pretend clock.</summary>
 public sealed class CoverFlow(Func<double> now)
 {
-    double _since = double.NegativeInfinity;
+    /// <summary>A song that the user chose needs a moment to start.</summary>
+    const double Starting = 6;
+    double _since = double.NegativeInfinity, _chosen = double.NegativeInfinity;
     bool _playing, _asked;
 
     /// <summary>How long the cover stays before its lyrics.</summary>
@@ -20,15 +22,19 @@ public sealed class CoverFlow(Func<double> now)
     {
         if (playing == _playing) return;
         _playing = playing;
-        if (playing) _since = now(); else _asked = false;
+        if (playing) _since = now(); else _asked &= Chose && (_since < _chosen || now() - _since < 1.5);          // the gap before a chosen song starts is no pause
     }
 
     /// <summary>Something was asked for. Windows that are not drawing just now need to know.</summary>
     public event Action? Changed;
 
-    public void NewSong() { (_since, _asked, Lyrics) = (now(), false, LyricsState.Looking); Changed?.Invoke(); }
+    bool Chose => now() - _chosen < Starting;
+
+    public void NewSong() { (_since, _asked, Lyrics) = (now(), Chose, LyricsState.Looking); Changed?.Invoke(); }
+    /// <summary>The user changes the song, which leads straight to its lyrics.</summary>
+    public void Chosen() { _chosen = now(); AskLyrics(); }
     public void AskLyrics() { (_asked, Pinned) = (true, false); Changed?.Invoke(); }
-    public void AskCover() { (_asked, Pinned) = (false, _playing); Changed?.Invoke(); }
+    public void AskCover() { (_asked, Pinned, _chosen) = (false, _playing, double.NegativeInfinity); Changed?.Invoke(); }
     /// <summary>The view was opened by itself, for example when the app starts.</summary>
     public void Opened() { (_since, _asked, Pinned) = (now(), false, false); Changed?.Invoke(); }
 

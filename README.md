@@ -53,6 +53,7 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Lyrics on one screen, controls on the other | **Two screens** in the tray menu or the Edit panel |
 | Choose a picture of space | Choose **Space** as the background anywhere: a window with all of them opens |
 | Choose a song on Spotify | **Songs** on the cover page, in the lyrics view or in the player, or **Choose a song** in the tray menu |
+| Turn the songs around the moon | Mouse wheel, or Up and Down, in the lyrics view; a click or Enter plays one |
 | Swap the two screens | Ctrl+Alt+M, or **Swap screens** |
 | Change how the lyrics screen looks | **Edit** on the cover page or in the lyrics view |
 | Live wallpaper behind the desktop icons | The tray menu, or Settings |
@@ -75,8 +76,8 @@ If the monitor doesn't appear, press Win+P and choose **Extend**. When it is unp
 ## Choosing songs on Spotify
 
 With Spotify Premium you can change the song without leaving Afterglow. **Songs** opens a window with a search box, the songs that come next
-and the ones you have played; a click plays one, and your playlist goes on after it. In the lyrics view you can also click a song around the
-moon, which then shows the ones that come next too. Spotify itself has to be open, because it plays the music.
+and the ones you have played; a click plays one and shows its lyrics, and your playlist goes on after it. The songs around the
+moon in the lyrics view turn like a wheel: scroll the mouse wheel, or press Up and Down, and click a song to play it. Spotify itself has to be open, because it plays the music.
 
 Spotify only allows this with a Client ID of your own, which is free:
 

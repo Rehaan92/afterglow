@@ -46,6 +46,10 @@ static class Cover
         c = Make(); c.AskCover(); c.SetPlaying(true); now += 3; Is("opened while paused, play still moves on", c.Page == Page.Lyrics);
         c = Make(); c.AskLyrics(); now += 9; still = c.Page == Page.Lyrics; c.SetPlaying(true); still &= c.Page == Page.Lyrics; c.SetPlaying(false);
         Is("lyrics can be opened while paused", still && c.Page == Page.Cover);
+        c = Make(true); now += 9; c.AskCover(); c.Chosen(); now += 1; c.NewSong(); still = c.Page == Page.Lyrics; c.SetPlaying(false); still &= c.Page == Page.Lyrics; c.SetPlaying(true); c.Lyrics = LyricsState.Found;
+        Is("a song that the user chooses goes straight to its lyrics", still && c.Page == Page.Lyrics);
+        now += 60; c.NewSong(); still = c.Page == Page.Cover; c.Lyrics = LyricsState.Found; now += 3; c.SetPlaying(false); Is("the next one by itself shows its cover first, and pause still does", still && c.Page == Page.Cover);
+        c.Chosen(); c.SetPlaying(true); c.NewSong(); c.Lyrics = LyricsState.None; Is("without lyrics it is the cover", c.Page == Page.Cover);
         c = Make(); c.CoverSeconds = 6; c.SetPlaying(true); now += 5.9; still = c.Page == Page.Cover; now += 0.2; Is("the time can be changed", still && c.Page == Page.Lyrics);
     }
 

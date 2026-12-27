@@ -12,6 +12,7 @@ using Afterglow.Core;
 using Afterglow.Services;
 using Afterglow.Views;
 using Track = Afterglow.Core.Track;
+using Page = Afterglow.Core.Page;
 
 /// <summary>Choosing a song inside Afterglow, against a pretend Spotify that really keeps a queue.</summary>
 static class SongChecks
@@ -192,19 +193,28 @@ static class SongChecks
             await Until(() => picker.Rows.Count == 7);
             check("the Songs button shows the songs to come and the ones that have played", picker.Rows.Count == 7 && picker.Rows.Count(r => r.Head.StartsWith("Up next")) == 4 && picker.Rows[4].Line.Title.StartsWith("The Long Way") && picker.Missing is null, $"{picker.Rows.Count}");
             Save(picker, "start");
+            void Again() { Click((Button)win.FindName("SongsButton")); picker = SongPicker.Current!; }
+            win.AskCover(); int led = 0; songs.Picked += () => led++;
             Click(picker.Rows[1].Row); Click(picker.Rows[2].Row);
-            await Until(() => picker.Ready && web.Now == "Salt & Neon");
-            check("a click plays that song, and a second click meanwhile does not skip further", web.Now == "Salt & Neon" && picker.Message == "" && picker.Rows[0].Line.Title == "Northbound", $"{web.Now} {picker.Message} {picker.Rows[0].Line.Title}");
+            await Until(() => SongPicker.Current is null && web.Now == "Salt & Neon");
+            check("a click plays that song, and a second click meanwhile does not skip further", web.Now == "Salt & Neon" && web.Next[0] == "Northbound" && led == 1, web.Now);
+            check("the window closes and the lyrics are there at once, without the cover first", SongPicker.Current is null && win.Page == Page.Lyrics, $"{win.Page}");
+            win.AskCover();
+            Click((Button)win.FindName("CoverNext"));
+            check("Next leads to the lyrics too", win.Page == Page.Lyrics, $"{win.Page}");
+            Again();
+            await Until(() => picker.Rows.Count > 0);
 
             n = web.Count("GET search");
-            foreach (var part in new[] { "l", "ligh", "lighthouse" }) { picker.Box.Text = part; await Task.Delay(10); }
+            foreach (var typed in new[] { "l", "ligh", "lighthouse" }) { picker.Box.Text = typed; await Task.Delay(10); }
             await Until(() => picker.Ready);
             check("typing searches once, when the typing pauses", web.Count("GET search") == n + 1 && picker.Rows.Count == 2 && picker.Rows.All(r => r.Head == "Found on Spotify"), $"{web.Count("GET search") - n} {picker.Rows.Count}");
             Save(picker, "found");
             string[] rest = [.. web.Next];
             Click(picker.Rows[0].Row);
-            await Until(() => picker.Ready && web.Now == "Lighthouse");
-            check("a found song plays, and the found songs stay there to choose from", web.Now == "Lighthouse" && web.Next.SequenceEqual(rest) && picker.Rows.Count == 2, $"{web.Now}");
+            await Until(() => SongPicker.Current is null && web.Now == "Lighthouse");
+            check("a found song plays, and the playlist goes on", web.Now == "Lighthouse" && web.Next.SequenceEqual(rest), $"{web.Now}");
+            Again();
             picker.Box.Text = "zzz";
             await Until(() => picker.Ready);
             check("nothing found is said", picker.Rows.Count == 0 && picker.Message.Contains("nothing"), picker.Message);
@@ -245,6 +255,50 @@ static class SongChecks
             await Until(() => web.Now == "Salt & Neon");
             check("and a click plays that one", web.Now == "Salt & Neon" && web.Next.SequenceEqual(["Northbound", "Low Tide"]) && SongPicker.Current is null, web.Now);
             Save(win, "lyrics");
+
+            // ---- the wheel ----
+            for (int i = 0; i < 20; i++) past.Played(new Track("Old song " + i, "Mira Vale", "", "test"));
+            Set("Glass Harbour", [.. queue, "Fifth", "Sixth", "Seventh", "Eighth", "Ninth"]);
+            media.Song("Glass Harbour", "Mira Vale", covers[0]);
+            await Until(() => songs.Ahead);
+            await Task.Delay(1300);
+            void Wheel(int delta) => win.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
+            string Top() => win.Orbit.Shown.OrderByDescending(s => s.Opacity).First().Song.Title;
+            web.Log.Clear();
+            Wheel(-120);
+            await Task.Delay(120);
+            double part = win.Orbit.Shown.First(s => s.Song.Title == "Paper Lanterns").Angle;
+            await Task.Delay(400);
+            double there = win.Orbit.Shown.First(s => s.Song.Title == "Paper Lanterns").Angle;
+            check("the mouse wheel turns the songs, smoothly, and plays nothing yet", Top() == "Paper Lanterns" && Math.Abs(there - 44) < 0.1 && part < there - 0.05 && part > there - 15.5 && !web.Log.Any(l => l.StartsWith("P")), $"{Top()} {part:0.0} {there:0.0}");
+            for (int i = 0; i < 4; i++) Wheel(-30);
+            await Task.Delay(400);
+            check("small steps of a touchpad add up", win.Orbit.Chosen?.Title == "Salt & Neon", win.Orbit.Chosen?.Title ?? "");
+            for (int i = 0; i < 5; i++) { Wheel(-120); await Task.Delay(30); }
+            await Task.Delay(500);
+            check("it reaches songs further down the queue than are usually shown", win.Orbit.Chosen?.Title == "Seventh" && Top() == "Seventh", win.Orbit.Chosen?.Title ?? "");
+            var (bar, orbitEdge) = ((FrameworkElement)win.FindName("Controls"), OrbitList.Reach * ((FrameworkElement)win.Content).ActualHeight / 1080);
+            var place = bar.TransformToAncestor((System.Windows.Media.Visual)win.Content).TransformBounds(new Rect(0, 0, bar.ActualWidth, bar.ActualHeight));
+            check("the buttons at the bottom are beside the songs", place.Left >= orbitEdge && place.Right <= ((FrameworkElement)win.Content).ActualWidth, $"{place.Left:0} {orbitEdge:0} {place.Right:0}");
+            Save(win, "wheel");
+            for (int i = 0; i < 60; i++) Wheel(120);
+            await Task.Delay(500);
+            check("and back through all that were played, stopping at the end", win.Orbit.Chosen == songs.Items[0] && songs.Items.Count > 28 && win.Orbit.Shown.All(s => s.Angle < 45), $"{win.Orbit.Chosen?.Title} {songs.Items.Count}");
+            Save(win, "wheel-end");
+            win.Orbit.Rest();
+            await Task.Delay(1000);
+            check("left alone, it turns back to the song that plays", Top() == "Glass Harbour" && !songs.Whole && !win.Orbit.Browsed && web.Now == "Glass Harbour", Top());
+            Wheel(-120); Wheel(-120); Wheel(-120);
+            await Task.Delay(400);
+            win.Orbit.Choose();
+            await Until(() => web.Now == "Northbound");
+            await Task.Delay(1500);
+            check("a click on the moon plays the song it was turned to, with its lyrics", web.Now == "Northbound" && Top() == "Northbound" && !win.Orbit.Browsed && win.Page == Page.Lyrics && web.Next[0] == "Low Tide", $"{web.Now} {Top()} {win.Page}");
+            media.PlayPause();
+            await Task.Delay(1500);
+            Wheel(-120);
+            check("a pause still shows the cover, and there the wheel does nothing", win.Page == Page.Cover && !win.Orbit.Browsed, $"{win.Page}");
+            media.PlayPause();
 
             // ---- without a connection, and with an old one ----
             spotify.Disconnect();

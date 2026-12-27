@@ -72,6 +72,7 @@ public partial class App : Application
         _view.OpenChanged += OnView;
         (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
         SongPicker.SetUp = _view.ShowSongSetup;
+        _songs.Picked += _view.AskLyrics;
         _songs.Spotify.Changed += () => _view.Aside = _songs.Spotify.Waiting;
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; Rest(); };
         _wallpaper = new Wallpaper(_media, _settings, _colors, _pulse, _songs);
