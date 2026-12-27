@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ['mac-v*']
-    paths: ['mac/**', '.github/workflows/mac.yml', 'src/Afterglow/Assets/emojis.json']
+    paths: ['mac/**', '.github/workflows/mac.yml', 'src/Afterglow/Assets/emojis.json', 'src/Afterglow/Assets/sky/**']
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml']
 

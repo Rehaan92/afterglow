@@ -2,7 +2,7 @@ import AppKit
 
 /// Spotify or Apple Music, asked through AppleScript: the way both offer to other apps. macOS asks the person first.
 final class MusicApp {
-    struct State { var playing: Bool, track: Track, duration: Double, position: Double, artLink: String }
+    struct State { var playing: Bool, track: Track, duration: Double, position: Double, artLink: String, volume: Double? = nil }
 
     let name: String, id: String, changed: Notification.Name
     private let readSource: String, artSource: String?
@@ -20,7 +20,7 @@ final class MusicApp {
             tell application id "\(id)"
                 if player state is stopped then return {"stopped"}
                 set t to current track
-                return {player state as text, name of t, artist of t, album of t, \(length), player position, \(link)}
+                return {player state as text, name of t, artist of t, album of t, \(length), player position, \(link), sound volume}
             end tell
         end timeout
         """
@@ -56,7 +56,7 @@ final class MusicApp {
         func text(_ i: Int) -> String { list.atIndex(i)?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let title = text(2)
         if title.isEmpty { return nil }
-        return State(playing: text(1) == "playing", track: Track(title: title, artist: text(3), album: text(4)), duration: max(0, list.atIndex(5)?.doubleValue ?? 0), position: max(0, list.atIndex(6)?.doubleValue ?? 0), artLink: text(7))
+        return State(playing: text(1) == "playing", track: Track(title: title, artist: text(3), album: text(4)), duration: max(0, list.atIndex(5)?.doubleValue ?? 0), position: max(0, list.atIndex(6)?.doubleValue ?? 0), artLink: text(7), volume: list.numberOfItems > 7 ? list.atIndex(8)?.doubleValue : nil)
     }
 
     /// The cover that Music hands over itself. Spotify gives a link instead.

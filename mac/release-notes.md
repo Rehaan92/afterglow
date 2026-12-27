@@ -1,11 +1,17 @@
 **Afterglow for Mac**, for macOS 13 or later, on Apple chips and Intel. It is free, without ads or an account.
 
-It follows the **Spotify** and **Apple Music** apps, lights the edges of your screen in the colours of the cover, and shows big lyrics in time with the song. It has one lyrics style and is simpler than the Windows version.
+It follows the **Spotify** and **Apple Music** apps, lights the edges of your screen in the colours of the cover, and shows big lyrics in time with the song.
 
-**New in 1.1.0**
+**New in 2.0.0: everything from the Windows version**
 
-- **Choose songs without opening Spotify:** search all of Spotify, or pick one of the songs that come next or that you played before. The song plays, and its lyrics open at once. Needs Spotify Premium and a one-time connection; the window shows you how
-- **Your songs around a small moon** next to the lyrics. Scroll to turn it like a wheel, and click a song to play it. You can switch it off in the menu bar menu
+- **Five lyrics styles:** Focus, Constellation, Chat, Fisheye and Poster, with other fonts, sizes and places, and more emojis and icons
+- **Backgrounds:** planets, the solar system, stars, the Milky Way, a nebula, or your own photos, with motion, colour filters, brightness and blur
+- **The light moves with the bass** (macOS 14.4 or later, if you allow it), with six animations and Beat Flash
+- **A round visualizer** with bars that jump to the music around a planet or the cover
+- **The Edit panel:** press E over the lyrics. Drag things in the small live picture, save your own looks, and undo any change
+- **Two screens:** controls on one, lyrics on the other
+- **Live wallpaper** behind the desktop icons, and **lyrics over the desktop** while you do something else
+- **A small player**, 15 seconds forward and back, the volume, and a settings window
 
 **How to install it**
 
@@ -14,6 +20,6 @@ It follows the **Spotify** and **Apple Music** apps, lights the edges of your sc
 3. Open **System Settings > Privacy & Security**, scroll down to the message about Afterglow and choose **Open Anyway**. You only do this once for each version.
 4. Play a song. When your Mac asks whether Afterglow may control Spotify or Music, choose **Allow**. That is how it sees the song.
 
-Afterglow lives in the menu bar at the top right. Control-Option-L opens the lyrics, Control-Option-S lets you choose a song, Control-Option-G switches the light, and Esc closes the lyrics.
+Afterglow lives in the menu bar at the top right. Hold Control and Option and press L for the lyrics, C for the cover, S to choose a song, G for the light, D for the lyrics over the desktop, or M to swap two screens. Esc closes the lyrics.
 
-The picture of the moon is by [Solar System Scope](https://www.solarsystemscope.com/textures/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), based on NASA data, made smaller for Afterglow.
+The planets and the moon are by [Solar System Scope](https://www.solarsystemscope.com/textures/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), based on NASA data, made smaller for Afterglow. The Milky Way is by ESO / S. Brunier (CC BY 4.0), the nebula by NASA, ESA, CSA, STScI, and Pluto by NASA / JHUAPL / SwRI. They have nothing to do with Afterglow and do not endorse it.
