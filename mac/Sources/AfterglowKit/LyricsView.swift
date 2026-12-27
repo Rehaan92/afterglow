@@ -13,7 +13,11 @@ final class LyricsView: NSView {
     private var shownArt: CGImage?
     private var artKnown = false
     private var minute = -1
-    private var link: AnyObject?, timer: Timer?
+    private lazy var ticker = Ticker(self) { [weak self] in self?.step() }
+    /// The cover is shown, not the lyrics.
+    private(set) var page = true
+    /// How far the songs around the moon reach from the bottom left corner. The words stay out of there.
+    var aside: CGFloat = 0 { didSet { if aside != oldValue { needsLayout = true } } }
     private var player: Player { .shared }
 
     override init(frame: NSRect) {
@@ -48,7 +52,8 @@ final class LyricsView: NSView {
         func place(_ l: CATextLayer, _ size: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat, _ y: CGFloat) {
             l.font = Self.font(size, weight); l.fontSize = size; l.contentsScale = scale
             l.foregroundColor = CGColor(gray: 1, alpha: alpha)
-            l.frame = CGRect(x: w * 0.1, y: y, width: w * 0.8, height: size * 1.35)
+            let side = max(w * 0.1, aside > h * 0.2 ? aside : 0)
+            l.frame = CGRect(x: side, y: y, width: w - 2 * side, height: size * 1.35)
         }
         place(title, h * 0.042, .bold, 1, h * 0.31)
         place(artist, h * 0.024, .medium, 0.78, h * 0.27)
@@ -81,7 +86,8 @@ final class LyricsView: NSView {
         }
         halo.shadowColor = player.colours.a.cg
         shown = nil
-        let page = !player.clock.playing || player.timeline == nil
+        let coming = player.chose && player.track != nil && (player.lyrics == .searching || player.lyrics == .found)
+        page = !(player.clock.playing && player.timeline != nil) && !coming
         CATransaction.begin(); CATransaction.setAnimationDuration(0.6)
         coverPage.opacity = page ? 1 : 0
         for l in [stage, date, time] as [CALayer] { l.opacity = page ? 0 : 1 }
@@ -113,26 +119,10 @@ final class LyricsView: NSView {
     // Movement
 
     private func run(_ on: Bool) {
-        if !on || window?.isVisible != true { stop(); return }
-        if link != nil || timer != nil { return }
-        if #available(macOS 14, *) {
-            let l = displayLink(target: self, selector: #selector(frameArrived))
-            l.add(to: .main, forMode: .common)
-            link = l
-        } else {
-            let t = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.step() }
-            RunLoop.main.add(t, forMode: .common)
-            timer = t
-        }
+        if on, window?.isVisible == true { ticker.start() } else { ticker.stop() }
     }
 
-    func stop() {
-        if #available(macOS 14, *) { (link as? CADisplayLink)?.invalidate() }
-        link = nil
-        timer?.invalidate(); timer = nil
-    }
-
-    @objc private func frameArrived() { step() }
+    func stop() { ticker.stop() }
 
     private func step() {
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -156,26 +146,35 @@ final class LyricsView: NSView {
     func build(_ phrase: Phrase, _ colour: RGB) {
         clear()
         shown = phrase; shownColour = colour
-        let w = bounds.width, h = bounds.height, room = w * 0.84, scale = window?.backingScaleFactor ?? 2
+        let w = bounds.width, h = bounds.height, scale = window?.backingScaleFactor ?? 2, middle = h * (aside > 0 ? 0.5 : 0.40)
         var size = h * 0.17
         var rows: [[(index: Int, x: CGFloat, box: CGFloat, full: CGFloat)]] = []
         var font = Self.font(size, .heavy)
-        while true {
-            font = Self.font(size, .heavy)
+        /// How wide a row may be. A low one starts where the songs around the moon end.
+        func room(_ row: Int, of count: Int) -> CGFloat {
+            let bottom = middle + (CGFloat(count - 1) / 2 - CGFloat(row)) * size * 1.32 - size * 0.59
+            let edge = bottom < aside ? (aside * aside - max(0, bottom) * max(0, bottom)).squareRoot() : 0
+            return w - 2 * max(edge, w * 0.08)
+        }
+        /// Fills one row after the other, and says whether everything fits in so many.
+        func fill(_ count: Int) -> Bool {
             rows = []
-            var x: CGFloat = 0
+            var x: CGFloat = 0, fits = true
             for (i, word) in phrase.words.enumerated() {
                 let box = (word.text as NSString).size(withAttributes: [.font: font]).width + size * 0.36
                 let full = box + (word.emoji == nil ? 0 : size * 1.05)
-                if rows.isEmpty || x + full > room { rows.append([]); x = 0 }
+                if rows.isEmpty || x + full > room(rows.count - 1, of: count) { rows.append([]); x = 0 }
+                if full > room(rows.count - 1, of: count) { fits = false }
                 rows[rows.count - 1].append((i, x, box, full))
                 x += full + size * 0.06
             }
-            let fits = rows.count <= 2 && rows.allSatisfy { $0.allSatisfy { $0.full <= room } }
-            if fits || size < 14 { break }
-            size *= 0.94
+            return fits && rows.count == count
         }
-        let line = size * 1.32, top = h * 0.40 + CGFloat(rows.count - 1) * line / 2, tall = size * 1.18
+        while !fill(1), !fill(2), size >= 14 {
+            size *= 0.94
+            font = Self.font(size, .heavy)
+        }
+        let line = size * 1.32, top = middle + CGFloat(rows.count - 1) * line / 2, tall = size * 1.18
         for (r, row) in rows.enumerated() {
             let length = row.last!.x + row.last!.full
             for item in row {

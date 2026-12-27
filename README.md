@@ -7,7 +7,7 @@ screen that moves with the bass, a full-screen album cover that opens into the l
 
 For Android phones (Android 8 or later) there is a simpler version: [download Afterglow.apk](https://github.com/Rehaan92/afterglow/releases/download/android-v1.0.1/Afterglow.apk), then see [Android](#android).
 
-For Macs (macOS 13 or later) there is a simpler version: [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v1.0.0/Afterglow-Mac.zip), then see [Mac](#mac).
+For Macs (macOS 13 or later) there is a simpler version: [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v1.1.0/Afterglow-Mac.zip), then see [Mac](#mac).
 
 ![The lyrics view, with the current word highlighted](docs/lyrics.png)
 
@@ -104,7 +104,7 @@ phone. A Play Store version is planned. Please leave Play Protect switched on.
 
 ## Mac
 
-The Mac app has the edge light, the cover and full-screen lyrics in one style. It follows the Spotify and Apple Music apps, but not music
+The Mac app has the edge light, the cover, full-screen lyrics in one style, and your songs around a small moon. It follows the Spotify and Apple Music apps, but not music
 in a browser, because macOS does not let other apps see that.
 
 1. Open `Afterglow-Mac.zip` and drag Afterglow to your Applications folder.
@@ -112,9 +112,14 @@ in a browser, because macOS does not let other apps see that.
 3. In **System Settings > Privacy & Security**, scroll down to the message about Afterglow and choose **Open Anyway**.
 4. Play a song, and choose **Allow** when your Mac asks whether Afterglow may control Spotify or Music. That is how it sees the song.
 
-<img src="docs/mac.png" alt="Lyrics on a Mac with the light around the screen" width="420">
+<img src="docs/mac.png" alt="Lyrics on a Mac with the light around the screen and the songs around a small moon" width="420">
 
-Afterglow lives in the menu bar. Control-Option-L opens the lyrics, Control-Option-G switches the light, and Esc closes the lyrics.
+Afterglow lives in the menu bar. Control-Option-L opens the lyrics, Control-Option-S lets you choose a song, Control-Option-G switches
+the light, and Esc closes the lyrics.
+
+**Choosing songs on the Mac** needs Spotify Premium and a one-time connection. Choose **Choose a song** in the menu bar and follow the three
+steps in the window. After that you can search Spotify there, or scroll over the lyrics (or press Up and Down) to turn the songs around the
+moon and click one. The song plays, and its lyrics open. After an update of Afterglow you may have to connect once more.
 
 ## Good to know
 
