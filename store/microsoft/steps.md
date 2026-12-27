@@ -101,7 +101,8 @@ MORE
 • A round visualizer that follows the real sound
 • More than one display: controls on one, lyrics on the other
 • A live wallpaper behind your desktop icons
-• The songs you played, around a small moon
+• The songs you played, around a small moon: scroll to turn them
+• Search and choose songs without leaving Afterglow, with Spotify Premium
 • Emojis and icons beside words, six fonts, and any text size
 • Everything a right-click away in the tray, next to the clock
 
@@ -144,6 +145,26 @@ Lyrics come from lrclib.net and exist for most well-known songs. Connecting Spot
 
 Choose **Submit for certification**. Microsoft tests it and sends you an email. If they refuse something, send me their message without
 your personal details, and I'll fix it.
+
+## 5. Send an update: 1.4.2
+
+Wait until the first submission is approved. While it is in certification, Partner Center takes no update, and cancelling would start the
+wait again.
+
+1. In Partner Center open **Afterglow Lyrics** and choose **Start update** (or **Update**). Everything from the last time is filled in.
+2. **Packages:** upload the new `Afterglow.msix`, then remove the old 1.3.2 package. Leave only **Windows 10/11 Desktop** ticked.
+3. **Store listing > English (United States):** paste the text below into **What's new in this version**, and in the description add the
+   two lines about songs from the box in part 3.
+4. **Submit for certification**. Until it is approved, everyone keeps the old version.
+
+What's new in this version:
+
+```text
+• Change the song without leaving Afterglow: choose Songs, then search, or click a song that comes next or that you have played (needs Spotify Premium)
+• The songs around the moon turn like a wheel: scroll over the lyrics, then click a song to play it
+• A song that you choose or skip to goes straight to its lyrics
+• If you connected Spotify before, choose Songs and Connect once more the first time
+```
 
 ## Good to know
 
