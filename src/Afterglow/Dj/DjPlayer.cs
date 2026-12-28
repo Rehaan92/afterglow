@@ -25,7 +25,7 @@ public sealed class DjPlayer : IDisposable
     readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     readonly DispatcherTimer? _timer;
     readonly List<Played> _history = [];
-    readonly Stack<(List<QueueItem> Queue, HashSet<string> Passed, double Nudge)> _undo = [];
+    readonly Stack<(List<QueueItem> Queue, HashSet<string> Passed, double Nudge, Rules Rules)> _undo = [];
     HashSet<string> _passed = [];
     List<QueueItem> _queue = [];
     DjSong? _loading;
@@ -47,6 +47,9 @@ public sealed class DjPlayer : IDisposable
     public bool Mixing { get; private set; }
     public bool Playing => Current is not null && !Mixer.Paused;
     public double Nudge => _nudge;
+    /// <summary>What was asked for in words and still counts.</summary>
+    public Rules Rules { get; private set; } = Rules.None;
+    Mood _mood;
     public bool CanUndo => _undo.Count > 0;
     public bool Previewing => _preview is not null;
     public string? Trouble => _output.Trouble;
@@ -73,7 +76,7 @@ public sealed class DjPlayer : IDisposable
     /// <param name="ticks">False if someone else calls Tick.</param>
     public DjPlayer(Library library, DjSettings settings, IOutput output, string? folder, bool ticks = true)
     {
-        (_library, _settings, _output, _folder) = (library, settings, output, folder);
+        (_library, _settings, _output, _folder, _mood) = (library, settings, output, folder, settings.Mood);
         Mixer.Volume = settings.Volume;
         library.Scanned += OnScanned;
         ReadHistory();
@@ -104,7 +107,7 @@ public sealed class DjPlayer : IDisposable
 
     // ---- the queue ----
 
-    PickWish Wish => new(_settings.Mode, _settings.Mood, _settings.Plan, _nudge, _settings.Adventure, _played, _from);
+    internal PickWish Wish => new(_settings.Mode, _settings.Mood, _settings.Plan, _nudge, _settings.Adventure, _played, _from, Rules);
     MixWish Mix => new(_settings.Transition, _settings.Beats, _settings.Adventure, _settings.Highlights, _lastKind);
 
     /// <summary>The change to the first song of the queue has begun, or is about to.</summary>
@@ -112,7 +115,7 @@ public sealed class DjPlayer : IDisposable
 
     void Remember()
     {
-        _undo.Push(([.. _queue.Select(q => q.Copy())], [.. _passed], _nudge));
+        _undo.Push(([.. _queue.Select(q => q.Copy())], [.. _passed], _nudge, Rules));
         if (_undo.Count > MostUndo) { var keep = _undo.Take(MostUndo / 2).Reverse().ToList(); _undo.Clear(); foreach (var u in keep) _undo.Push(u); }
     }
 
@@ -181,27 +184,53 @@ public sealed class DjPlayer : IDisposable
     public void UndoPick()
     {
         if (_undo.Count == 0) return;
-        var (queue, passed, nudge) = _undo.Pop();
+        var (queue, passed, nudge, rules) = _undo.Pop();
         var now = Current?.Song.Id;
         // A song that has been played in the meantime does not come back.
         var gone = _history.TakeLast(3).Select(h => h.Id).Append(now).ToHashSet();
         var first = Settled && _queue.Count > 0 ? _queue[0] : null;
         _queue = [.. queue.Where(q => !gone.Contains(q.Song.Id) && q.Song.Id != first?.Song.Id)];
         if (first is not null) _queue.Insert(0, first);
-        (_passed, _nudge) = (passed, nudge);
+        (_passed, _nudge, Rules) = (passed, nudge, rules);
         Arrange(order: false);
     }
 
     public void MoreEnergy() => Push(0.25);
     public void LessEnergy() => Push(-0.25);
-    void Push(double by) { Remember(); _nudge = Math.Clamp(_nudge + by, -1, 1); Arrange(fresh: true); }
+    void Push(double by) { Remember(); Release(); _nudge = Math.Clamp(_nudge + by, -1, 1); Arrange(fresh: true); }
+
+    /// <summary>The songs of the last request may move again.</summary>
+    void Release() { foreach (var q in _queue.Where(q => q.Asked)) q.Locked = q.Asked = false; }
+
+    /// <summary>What was asked for in words no longer counts.</summary>
+    public void Forget() { Remember(); Release(); Rules = Rules.None; _queue.RemoveAll(q => q.Added && !q.Locked && !(Settled && q == _queue[0])); Arrange(fresh: true); }
+
+    /// <summary>Does what was asked for in words: these songs come next, and the rules hold from now on.</summary>
+    /// <returns>How many songs came from the library, and how many were taken out.</returns>
+    public (int Added, int Removed) Follow(IReadOnlyList<(DjSong Song, string Reason)> songs, Rules rules)
+    {
+        Remember();
+        var before = _queue.Select(q => q.Song.Id).ToHashSet();
+        var first = Settled && _queue.Count > 0 ? _queue[0] : null;
+        var wanted = songs.Select(s => s.Song.Id).ToHashSet();
+        // Songs that an earlier request has brought go back, unless they are wanted again.
+        if (songs.Count > 0) _queue.RemoveAll(q => q.Asked && q.Added && q != first && !wanted.Contains(q.Song.Id));
+        if (songs.Count > 0) Release();
+        int removed = _queue.RemoveAll(q => q != first && !wanted.Contains(q.Song.Id) && Taste.Any(rules.Never, q.Song));
+        (Rules, _nudge, _mood) = (rules, 0, _settings.Mood);
+        if (songs.Count > 0) Put(songs, true); else Arrange(fresh: true);
+        return (_queue.Count(q => wanted.Contains(q.Song.Id) && !before.Contains(q.Song.Id)), removed);
+    }
 
     /// <summary>The user has changed how the DJ should work.</summary>
     public void SettingsChanged(bool order = true)
     {
         _settings.Clamp();
         Mixer.Volume = _settings.Volume;
-        if (_settings.Mode != PickMode.Endless) _queue.RemoveAll(q => q.Added && !q.Locked && !(Settled && q == _queue[0]));
+        if (order) Release();
+        // Another mood takes the place of the energy that was asked for.
+        if (_settings.Mood != _mood) (_mood, Rules) = (_settings.Mood, Rules with { Energy = null, Like = [] });
+        if (_settings.Mode != PickMode.Endless && order) _queue.RemoveAll(q => q.Added && !q.Locked && !(Settled && q == _queue[0]));
         Arrange(fresh: order, order: order);
         if (!Mixer.Mixing && !Settled) MakePlan();
     }
@@ -210,6 +239,12 @@ public sealed class DjPlayer : IDisposable
     public void SetOrder(IReadOnlyList<(DjSong Song, string Reason)> songs)
     {
         Remember();
+        Release();
+        Put(songs, true);
+    }
+
+    void Put(IReadOnlyList<(DjSong Song, string Reason)> songs, bool asked)
+    {
         var first = Settled && _queue.Count > 0 ? _queue[0] : null;
         var old = _queue.Where(q => q != first).ToList();
         var list = new List<QueueItem>();
@@ -219,7 +254,7 @@ public sealed class DjPlayer : IDisposable
             if (song.Id == first?.Song.Id || song.Id == Current?.Song.Id || list.Any(q => q.Song.Id == song.Id)) continue;
             var item = old.Find(q => q.Song.Id == song.Id) ?? new QueueItem(song) { Added = true };
             old.Remove(item);
-            (item.Locked, item.Reason) = (true, reason);
+            (item.Locked, item.Reason, item.Asked) = (true, reason, asked);
             list.Add(item);
         }
         _queue = [.. list, .. old];
@@ -585,7 +620,7 @@ public sealed class DjPlayer : IDisposable
         Mixer.Paused = false;
         if (Current is null) return;
         Current = null;
-        (_played, _nudge) = (0, 0);
+        (_played, _nudge, Rules) = (0, 0, Rules.None);
         CurrentChanged?.Invoke();
         StateChanged?.Invoke();
     }
@@ -659,7 +694,7 @@ public sealed class DjPlayer : IDisposable
                 Mixer.Load(e.Deck, null);
                 Current = null;
                 if (_queue.Count > 0 || _loading is not null) { _wants = true; if (_loading is null) _ = BeginAsync(); break; }
-                (_played, _nudge) = (0, 0);
+                (_played, _nudge, Rules) = (0, 0, Rules.None);
                 _wants = false;
                 _output.Stop();
                 CurrentChanged?.Invoke();
@@ -774,6 +809,7 @@ public sealed class DjPlayer : IDisposable
             var first = Settled && _queue.Count > 0 ? _queue[0] : null;
             _queue = [.. found.Where(f => f.Song is not null && f.Song.Id != Current?.Song.Id && f.Song.Id != first?.Song.Id).Select(f => new QueueItem(f.Song!) { Locked = f.Stored.Locked, Added = f.Stored.Added })];
             if (first is not null) _queue.Insert(0, first);
+            if (asked) Rules = Rules.None;
             if (asked && set.Settings is { } s)
             {
                 s.Clamp();

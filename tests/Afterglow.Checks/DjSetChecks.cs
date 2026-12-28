@@ -91,7 +91,7 @@ static partial class DjChecks
     {
         byte[] Frame(string id, byte[] body) => Join(Encoding.ASCII.GetBytes(id), Big(body.Length), [0, 0], body);
         byte[] Text(string s) => Join([1, 0xFF, 0xFE], Encoding.Unicode.GetBytes(s));
-        var all = Join(Frame("TIT2", Text(title)), Frame("TPE1", Text(artist)), Frame("APIC", Join([0], Encoding.ASCII.GetBytes("image/png\0"), [3, 0], cover)), new byte[64]);
+        var all = Join(Frame("TIT2", Text(title)), Frame("TPE1", Text(artist)), Frame("TCON", Text("(17)")), Frame("TYER", Text("1994")), Frame("APIC", Join([0], Encoding.ASCII.GetBytes("image/png\0"), [3, 0], cover)), new byte[64]);
         int n = all.Length;
         return Join(Encoding.ASCII.GetBytes("ID3"), [3, 0, 0, (byte)(n >> 21 & 127), (byte)(n >> 14 & 127), (byte)(n >> 7 & 127), (byte)(n & 127)], all);
     }
@@ -129,6 +129,7 @@ static partial class DjChecks
             File.WriteAllBytes(mp3, Join(Id3("Zażółć 夜", "The Mäkers", cover), File.ReadAllBytes(plain)));
             var t = Tags.Read(mp3);
             check("an MP3 tells its title, artist and cover", t.Title == "Zażółć 夜" && t.Artist == "The Mäkers" && t.Cover?.Length == cover.Length && Pcm.Load(mp3).Seconds > 39, $"{t.Title}, {t.Artist}, {t.Cover?.Length}");
+            check("an MP3 tells its genre and year, also as an old number", t.Genre == "Rock" && t.Year == 1994 && Tags.Genre("(4)Disco") == "Disco Disco" && Tags.Genre("80s Pop") == "80s Pop" && Tags.Genre("7") == "Hip-Hop" && Tags.Year("2003-05-01") == 2003, $"{t.Genre} {t.Year}");
             t = Tags.Read(plain);
             check("without details the file name helps", t.Title == "Song mp3" && t.Artist == "The Makers" && t.Cover is null, $"{t.Title}, {t.Artist}");
             File.WriteAllText(Path.ChangeExtension(plain, ".lrc"), "[00:01.00]One\n[00:03.00]Two");
@@ -136,21 +137,21 @@ static partial class DjChecks
 
             byte[] Little(int v) => BitConverter.GetBytes(v);
             byte[] Said(string s) { var u = Encoding.UTF8.GetBytes(s); return Join(Little(u.Length), u); }
-            var words = Join(Said("test"), Little(3), Said("TITLE=Flac Title"), Said("artist=Flac Artist"), Said("LYRICS=[00:01.00]La\n[00:02.00]Le"));
+            var words = Join(Said("test"), Little(6), Said("GENRE=Pop"), Said("Genre=Soul"), Said("DATE=2012-03-04"), Said("TITLE=Flac Title"), Said("artist=Flac Artist"), Said("LYRICS=[00:01.00]La\n[00:02.00]Le"));
             var mime = Encoding.ASCII.GetBytes("image/png");
             var picture = Join(Big(3), Big(mime.Length), mime, Big(0), Big(1), Big(1), Big(24), Big(0), Big(cover.Length), cover);
             byte[] Block(int kind, bool last, byte[] body) => Join([(byte)(kind | (last ? 128 : 0)), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length], body);
             string flac = Path.Combine(dir, "x.flac");
             File.WriteAllBytes(flac, Join(Encoding.ASCII.GetBytes("fLaC"), Block(0, false, new byte[34]), Block(4, false, words), Block(6, true, picture)));
             t = Tags.Read(flac);
-            check("a FLAC tells its title, artist, cover and lyrics", t.Title == "Flac Title" && t.Artist == "Flac Artist" && t.Cover?.Length == cover.Length && t.Lrc?.Contains("Le") == true, $"{t.Title}, {t.Artist}, {t.Cover?.Length}");
+            check("a FLAC tells its title, artist, cover and lyrics", t.Title == "Flac Title" && t.Artist == "Flac Artist" && t.Cover?.Length == cover.Length && t.Lrc?.Contains("Le") == true && t.Genre == "Pop, Soul" && t.Year == 2012, $"{t.Genre} {t.Year}, {t.Title}, {t.Artist}, {t.Cover?.Length}");
 
             byte[] Atom(string name, params byte[][] body) { var b = Join(body); return Join(Big(b.Length + 8), Encoding.Latin1.GetBytes(name), b); }
             byte[] Data(int kind, byte[] body) => Atom("data", Big(kind), Big(0), body);
             string m4a = Path.Combine(dir, "x.m4a");
-            File.WriteAllBytes(m4a, Join(Atom("ftyp", Encoding.ASCII.GetBytes("M4A "), Big(0)), Atom("mdat", new byte[500]), Atom("moov", Atom("udta", Atom("meta", Big(0), Atom("ilst", Atom("\u00A9nam", Data(1, Encoding.UTF8.GetBytes("Four Title"))), Atom("\u00A9ART", Data(1, Encoding.UTF8.GetBytes("Four Artist"))), Atom("covr", Data(14, cover))))))));
+            File.WriteAllBytes(m4a, Join(Atom("ftyp", Encoding.ASCII.GetBytes("M4A "), Big(0)), Atom("mdat", new byte[500]), Atom("moov", Atom("udta", Atom("meta", Big(0), Atom("ilst", Atom("\u00A9nam", Data(1, Encoding.UTF8.GetBytes("Four Title"))), Atom("\u00A9ART", Data(1, Encoding.UTF8.GetBytes("Four Artist"))), Atom("gnre", Data(0, [0, 9])), Atom("\u00A9day", Data(1, Encoding.UTF8.GetBytes("1987"))), Atom("covr", Data(14, cover))))))));
             t = Tags.Read(m4a);
-            check("an M4A tells its title, artist and cover", t.Title == "Four Title" && t.Artist == "Four Artist" && t.Cover?.Length == cover.Length, $"{t.Title}, {t.Artist}, {t.Cover?.Length}");
+            check("an M4A tells its title, artist and cover", t.Title == "Four Title" && t.Artist == "Four Artist" && t.Cover?.Length == cover.Length && t.Genre == "Jazz" && t.Year == 1987, $"{t.Genre} {t.Year}, {t.Title}, {t.Artist}, {t.Cover?.Length}");
 
             // Damaged files: whatever is in them, nothing may break.
             var random = new Random(5); int broken = 0; string bad = Path.Combine(dir, "bad.bin");

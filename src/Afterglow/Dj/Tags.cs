@@ -6,14 +6,14 @@ using System.Text.RegularExpressions;
 namespace Afterglow.Dj;
 
 /// <summary>What a music file says about itself.</summary>
-public sealed record SongTags(string Title, string Artist, string Album, byte[]? Cover, string? Lrc);
+public sealed record SongTags(string Title, string Artist, string Album, byte[]? Cover, string? Lrc, string Genre = "", int Year = 0);
 
 /// <summary>Reads title, artist, album, cover and synced lyrics from MP3, M4A, FLAC and WAV files. A damaged file only loses its details.</summary>
 public static partial class Tags
 {
     const int MostText = 1 << 20, MostCover = 24 << 20;
 
-    sealed class Found { public string? Title, Artist, AlbumArtist, Album, Lyrics; public byte[]? Cover; public bool Front; }
+    sealed class Found { public string? Title, Artist, AlbumArtist, Album, Lyrics, Genre, Date; public byte[]? Cover; public bool Front; }
 
     /// <param name="cover">Without it the picture is skipped, which is quicker for a list.</param>
     public static SongTags Read(string path, bool cover = true)
@@ -37,8 +37,25 @@ public static partial class Tags
         var (title, artist) = FromName(path);
         if (cover && t.Cover is null) t.Cover = Beside(path);
         string by = Clean(t.Artist) ?? Clean(t.AlbumArtist) ?? (Clean(t.Title) is null ? artist : "");
-        return new SongTags(Clean(t.Title) ?? title, by, Clean(t.Album) ?? "", t.Cover, Lyrics(path, t.Lyrics));
+        return new SongTags(Clean(t.Title) ?? title, by, Clean(t.Album) ?? "", t.Cover, Lyrics(path, t.Lyrics), Genre(t.Genre), Year(t.Date));
     }
+
+    // The numbers that old files have instead of a name
+    static readonly string[] Genres = ("Blues|Classic Rock|Country|Dance|Disco|Funk|Grunge|Hip-Hop|Jazz|Metal|New Age|Oldies|Other|Pop|R&B|Rap|Reggae|Rock|Techno|Industrial|Alternative|Ska|Death Metal|Pranks|Soundtrack|Euro-Techno|" +
+        "Ambient|Trip-Hop|Vocal|Jazz Funk|Fusion|Trance|Classical|Instrumental|Acid|House|Game|Sound Clip|Gospel|Noise|Alternative Rock|Bass|Soul|Punk|Space|Meditative|Instrumental Pop|Instrumental Rock|Ethnic|Gothic|Darkwave|" +
+        "Techno-Industrial|Electronic|Pop Folk|Eurodance|Dream|Southern Rock|Comedy|Cult|Gangsta|Top 40|Christian Rap|Pop Funk|Jungle|Native American|Cabaret|New Wave|Psychedelic|Rave|Showtunes|Trailer|Lo-Fi|Tribal|Acid Punk|Acid Jazz|" +
+        "Polka|Retro|Musical|Rock & Roll|Hard Rock").Split('|');
+    [GeneratedRegex(@"\(?(\d{1,3})\)?")] private static partial Regex GenreNumber();
+    [GeneratedRegex(@"(19|20)\d\d")] private static partial Regex FourDigits();
+
+    internal static string Genre(string? s)
+    {
+        if (Clean(s) is not { } g) return "";
+        // "(17)", "17", or "(17)Rock"
+        g = GenreNumber().Replace(g, m => (m.Length == g.Length || m.Value[0] == '(' && m.Value[^1] == ')') && int.Parse(m.Groups[1].Value) is var n && n < Genres.Length ? Genres[n] + " " : m.Value).Trim();
+        return g.Length > 80 ? g[..80] : g;
+    }
+    internal static int Year(string? s) => s is not null && FourDigits().Match(s) is { Success: true } m ? int.Parse(m.Value) : 0;
 
     static string? Clean(string? s) => s?.Replace('\0', ' ').Trim() is { Length: > 0 } x ? x : null;
 
@@ -131,6 +148,10 @@ public static partial class Tags
                 case "TPE1" or "TP1": t.Artist ??= Text(data[0], data.AsSpan(1)).Replace("\0", ", "); break;
                 case "TPE2" or "TP2": t.AlbumArtist ??= Text(data[0], data.AsSpan(1)); break;
                 case "TALB" or "TAL": t.Album ??= Text(data[0], data.AsSpan(1)); break;
+                case "TCON" or "TCO": t.Genre ??= Text(data[0], data.AsSpan(1)).Replace("\0", ", "); break;
+                // The year it first came out says more than that of a new edition.
+                case "TDOR" or "TORY" or "TOR": if (Year(Text(data[0], data.AsSpan(1))) > 0) t.Date = Text(data[0], data.AsSpan(1)); break;
+                case "TDRC" or "TYER" or "TYE" or "TDRL": t.Date ??= Text(data[0], data.AsSpan(1)); break;
                 case "USLT" or "ULT" when data.Length > 5: { int a = After(data, 4, data[0]); t.Lyrics ??= Text(data[0], data.AsSpan(a)); break; }
                 case "SYLT" or "SLT" when data.Length > 8 && data[4] == 2: t.Lyrics = Timeline(data) ?? t.Lyrics; break;
                 case "APIC" when cover:
@@ -196,6 +217,8 @@ public static partial class Tags
         if (b[0] != 'T' || b[1] != 'A' || b[2] != 'G') return;
         string Part(int at) => Encoding.Latin1.GetString(b, at, 30).Split('\0')[0];
         (t.Title, t.Artist, t.Album) = (Part(3), t.Artist ?? Part(33), t.Album ?? Part(63));
+        t.Date ??= Encoding.Latin1.GetString(b, 93, 4);
+        if (b[127] < Genres.Length) t.Genre ??= Genres[b[127]];
     }
 
     // ---- FLAC ----
@@ -239,6 +262,9 @@ public static partial class Tags
                 case "ARTIST": t.Artist = t.Artist is null ? value : t.Artist + ", " + value; break;
                 case "ALBUMARTIST": t.AlbumArtist ??= value; break;
                 case "ALBUM": t.Album ??= value; break;
+                case "GENRE": t.Genre = t.Genre is null ? value : t.Genre + ", " + value; break;
+                case "ORIGINALDATE" or "ORIGINALYEAR": if (Year(value) > 0) t.Date = value; break;
+                case "DATE" or "YEAR": t.Date ??= value; break;
                 case "SYNCEDLYRICS": t.Lyrics = value; break;
                 case "LYRICS" or "UNSYNCEDLYRICS": t.Lyrics ??= value; break;
             }
@@ -261,7 +287,7 @@ public static partial class Tags
                     int m = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(at + 4));
                     if (m < 0 || at + 8 + m > b.Length) break;
                     string value = Encoding.UTF8.GetString(b, at + 8, m).Split('\0')[0];
-                    switch (Encoding.Latin1.GetString(b, at, 4)) { case "INAM": t.Title ??= value; break; case "IART": t.Artist ??= value; break; case "IPRD": t.Album ??= value; break; }
+                    switch (Encoding.Latin1.GetString(b, at, 4)) { case "INAM": t.Title ??= value; break; case "IART": t.Artist ??= value; break; case "IPRD": t.Album ??= value; break; case "IGNR": t.Genre ??= value; break; case "ICRD": t.Date ??= value; break; }
                     at += 8 + m + (m & 1);
                 }
             if (next > f.Length) return;
@@ -282,17 +308,18 @@ public static partial class Tags
             if (size < 8 || start + size > to) return;
             if (id is "moov" or "udta" or "ilst" && depth < 6) Mp4(f, f.Position, start + size, t, cover, depth + 1);
             else if (id == "meta") Mp4(f, f.Position + 4, start + size, t, cover, depth + 1);
-            else if (depth > 2 && id is "\u00A9nam" or "\u00A9ART" or "aART" or "\u00A9alb" or "\u00A9lyr" or "covr" && size < MostCover)
+            else if (depth > 2 && id is "\u00A9nam" or "\u00A9ART" or "aART" or "\u00A9alb" or "\u00A9lyr" or "\u00A9gen" or "\u00A9day" or "gnre" or "covr" && size < MostCover)
             {
                 var b = Take(f, start + size - f.Position);
                 if (b.Length > 16 && Encoding.Latin1.GetString(b, 4, 4) == "data")
                 {
                     int n = Math.Min(b.Length, BinaryPrimitives.ReadInt32BigEndian(b));
                     if (id == "covr") { if (cover) Picture(t, true, b[16..n]); }
+                    else if (id == "gnre") { if (n >= 18 && (b[16] << 8 | b[17]) - 1 is >= 0 and var g && g < Genres.Length) t.Genre ??= Genres[g]; }
                     else
                     {
                         string s = Encoding.UTF8.GetString(b, 16, n - 16);
-                        switch (id) { case "\u00A9nam": t.Title ??= s; break; case "\u00A9ART": t.Artist ??= s; break; case "aART": t.AlbumArtist ??= s; break; case "\u00A9alb": t.Album ??= s; break; default: t.Lyrics ??= s; break; }
+                        switch (id) { case "\u00A9nam": t.Title ??= s; break; case "\u00A9ART": t.Artist ??= s; break; case "aART": t.AlbumArtist ??= s; break; case "\u00A9alb": t.Album ??= s; break; case "\u00A9gen": t.Genre ??= s; break; case "\u00A9day": t.Date ??= s; break; default: t.Lyrics ??= s; break; }
                     }
                 }
             }

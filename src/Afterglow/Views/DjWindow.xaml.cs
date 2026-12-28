@@ -82,6 +82,7 @@ public partial class DjWindow : Window
         PreviewKeyDown += OnKey;
 
         _player.QueueChanged += FillQueue;
+        _player.QueueChanged += ShowRules;
         _player.StateChanged += ShowState;
         _player.CurrentChanged += FillHistory;
         _library.Changed += LibraryChanged;
@@ -92,6 +93,7 @@ public partial class DjWindow : Window
         Closed += (_, _) =>
         {
             _player.QueueChanged -= FillQueue;
+            _player.QueueChanged -= ShowRules;
             _player.StateChanged -= ShowState;
             _player.CurrentChanged -= FillHistory;
             _library.Changed -= LibraryChanged;
@@ -271,8 +273,8 @@ public partial class DjWindow : Window
         Choice(KindBox, Enum.GetValues<TransitionKind>().Select(v => (v == TransitionKind.Auto ? "Auto (best fit)" : v.Name(), v)), () => s.Transition, v => s.Transition = v, false);
         Choice(BeatsBox, new[] { 4, 8, 16, 32 }.Select(v => (v.ToString(), v)), () => s.Beats, v => s.Beats = v, false);
         Choice(LengthBox, [("Full songs", false), ("Highlights", true)], () => s.Highlights, v => s.Highlights = v, false);
-        Choice(Tabs, [("Library", 0), ("Sets", 1), ("History", 2), ("Smart AI", 3)], () => _tab, v => { _tab = v; ShowTab(); }, null);
-        foreach (string idea in new[] { "Make it calmer", "More danceable", "Build up to a big finish" })
+        Choice(Tabs, [("Library", 0), ("Sets", 1), ("History", 2), ("Ask", 3)], () => _tab, v => { _tab = v; ShowTab(); }, null);
+        foreach (string idea in new[] { "Make it calmer", "Party songs, no slow songs", "Build up for 20 minutes, then slow down", "More like this song", "What can I say?" })
         {
             var b = new Button { Style = (Style)FindResource("GlassButton"), Content = idea, Height = 26, FontSize = 12, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 6) };
             b.Click += (_, _) => { AskBox.Text = idea; OnAsk(this, new()); };
@@ -483,11 +485,19 @@ public partial class DjWindow : Window
     void FillHistory() => HistoryList.ItemsSource = _player.History.Reverse().Take(500).Select(h => new { Label = h.Artist.Length > 0 ? $"{h.Title}  \u00B7  {h.Artist}" : h.Title, Info = $"{h.When:g}  \u00B7  {h.How}" }).ToList();
     void OnHistoryClear(object s, RoutedEventArgs e) { _player.ClearHistory(); FillHistory(); }
 
-    // ---- Smart AI ----
+    // ---- requests in words ----
+
+    void ShowRules()
+    {
+        string text = _player.Rules.Text;
+        RulesRow.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RulesText.Text = "From now on: " + text;
+    }
+    void OnRulesGone(object s, RoutedEventArgs e) { _player.Forget(); AskText.Text = "The DJ chooses freely again."; }
 
     void OnAiBox(object s, RoutedEventArgs e) { _dj.Settings.SmartAi = AiBox.IsChecked == true; _settings.Update(); ShowAi(); }
 
-    void ShowAi()
+    internal void ShowAi()
     {
         AiPart.Visibility = _dj.Settings.SmartAi ? Visibility.Visible : Visibility.Collapsed;
         KeyRow.Visibility = _dj.Ai.HasKey ? Visibility.Collapsed : Visibility.Visible;
@@ -505,13 +515,13 @@ public partial class DjWindow : Window
     }
     void OnKeyGone(object s, RoutedEventArgs e) { _dj.Ai.Forget(); ShowAi(); }
 
-    async void OnAsk(object s, RoutedEventArgs e)
+    internal async void OnAsk(object s, RoutedEventArgs e)
     {
         string wish = AskBox.Text.Trim();
         if (wish.Length == 0 || _asking) return;
         _asking = true;
         ShowAi();
-        AskText.Text = "Thinking\u2026 the music goes on.";
+        AskText.Text = _dj.Settings.SmartAi && _dj.Ai.HasKey ? "Thinking\u2026 the music goes on." : "";
         try
         {
             string said = await _dj.AskAsync(wish);

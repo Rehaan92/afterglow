@@ -20,6 +20,9 @@ public sealed class DjSong
     public string Title { get; set; } = "";
     public string Artist { get; set; } = "";
     public string Album { get; set; } = "";
+    /// <summary>As the file says, "" when it does not; null for songs from before Afterglow looked at it.</summary>
+    public string? Genre { get; set; }
+    public int Year { get; set; }
     public DateTime Added { get; set; }
     /// <summary>Why it can't be played, in words for the user.</summary>
     public string? Problem { get; set; }
@@ -177,9 +180,14 @@ public sealed class Library
                         string id;
                         try { info = new FileInfo(file); id = IdOf(file, info); } catch (IOException) { continue; }
                         if (!seen.Add(id)) continue;
-                        if (known.TryGetValue(id, out var there)) { list.Add(there); continue; }
+                        if (known.TryGetValue(id, out var there))
+                        {
+                            if (there.Genre is null) { var more = Tags.Read(file, false); (there.Year, there.Genre) = (more.Year, more.Genre); }
+                            list.Add(there);
+                            continue;
+                        }
                         var tags = Tags.Read(file, false);
-                        list.Add(new DjSong { Id = id, Path = file, Title = tags.Title, Artist = tags.Artist, Album = tags.Album, Added = DateTime.UtcNow, Facts = _folder is null ? null : ReadFacts(id) });
+                        list.Add(new DjSong { Id = id, Path = file, Title = tags.Title, Artist = tags.Artist, Album = tags.Album, Genre = tags.Genre, Year = tags.Year, Added = DateTime.UtcNow, Facts = _folder is null ? null : ReadFacts(id) });
                     }
                 }
                 return (list, away);

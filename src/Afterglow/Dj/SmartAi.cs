@@ -163,23 +163,6 @@ public sealed class SmartAi(string? folder, HttpMessageHandler? net = null) : ID
         return s.Length <= most ? s : s[..(most - 1)].TrimEnd() + "\u2026";
     }
 
-    /// <summary>What the offline DJ can make of the same words: a mood, a plan, or more or less energy. False if it understood nothing.</summary>
-    public static bool Offline(string wish, DjSettings s, out double push)
-    {
-        string w = " " + wish.ToLowerInvariant() + " ";
-        bool Has(params string[] any) => any.Any(w.Contains);
-        push = 0;
-        if (Has("workout", "gym", "running")) s.Mood = Mood.Workout;
-        else if (Has("party", "dance", "club")) s.Mood = Mood.Party;
-        else if (Has("focus", "study", "concentrat")) s.Mood = Mood.Focus;
-        else if (Has("late night", "sleep", "midnight")) s.Mood = Mood.LateNight;
-        else if (Has("build up", "build it up")) s.Plan = EnergyPlan.BuildUp;
-        else if (Has("cool down", "wind down")) s.Plan = EnergyPlan.CoolDown;
-        else if (Has("calm", "chill", "slow", "relax", "quiet", "soft", "less energy")) push = -0.25;
-        else if (Has("energy", "faster", "hype", "harder", "louder", "upbeat", "wild")) push = 0.25;
-        else return false;
-        return true;
-    }
 
     public void Dispose() => _http.Dispose();
 }

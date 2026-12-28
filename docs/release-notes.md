@@ -3,12 +3,18 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.7: tell the DJ what you want**
+- Type it under **Ask** in DJ Mode: "make it calmer", "no sad songs", "only 90s rock", "build up for 20 minutes, then slow down"
+- Free, without a key or an account, and nothing leaves your PC. Typing mistakes are fine
+- What still counts is shown below, and **Forget** ends it
+- Claude with your own key is still there for freer sentences, if you want it
+
 **New in 1.6: AI DJ Mode** (Ctrl+Alt+J)
 - Add folders with your own songs (MP3, M4A, FLAC or WAV) and Afterglow mixes them like a DJ: it measures speed, key and energy, picks the order and blends one song into the next on the beat
 - Eight transitions, moods and energy plans, or Endless, which keeps the music going from your library
 - Two decks with waveforms. Take the crossfader or a control at any time, and press **AI On** to give it back. **Preview** plays only the transition
 - Lyrics, cover, colours, edge light and background change over with the beat, and with Space backgrounds you fly from planet to planet
-- Optional: a Windows voice that says the next title, and Smart AI, where you type wishes such as "make it calmer" with your own Claude key
+- Optional: a Windows voice that says the next title
 - Spotify is never recorded, mixed or changed. While it plays, DJ Mode shows only the visual transition when the song changes
 - The full-screen view runs more smoothly with the edge light on
 - Security software that checks "Start with Windows" no longer holds up the start of the app

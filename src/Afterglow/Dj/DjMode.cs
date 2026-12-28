@@ -83,12 +83,12 @@ public sealed class DjMode(Settings settings, MediaSwitch media, MediaSource sys
     public async Task<string> AskAsync(string wish)
     {
         if (_player is not { } p || _library is not { } lib) return "";
+        string Here() => Wishes.Do(wish, p, lib, settings.Dj, settings.Update);
+        if (!settings.Dj.SmartAi || !Ai.HasKey) return Here();
         var got = await Ai.AskAsync(wish, p.Current?.Song, p.Queue.Select(q => q.Song), lib.Songs);
         if (got.Problem is null && got.Songs.Count > 0) { p.SetOrder(got.Songs); return got.Note.Length > 0 ? got.Note : "Done."; }
         if (got.Problem is null) return got.Note.Length > 0 ? got.Note : "Nothing in your library fits that better.";
-        if (!SmartAi.Offline(wish, settings.Dj, out double push)) return got.Problem + " The DJ in Afterglow goes on as before.";
-        if (push > 0) p.MoreEnergy(); else if (push < 0) p.LessEnergy(); else { p.SettingsChanged(); settings.Update(); }
-        return got.Problem + " So the DJ in Afterglow has done it by itself, offline.";
+        return got.Problem + " So the DJ on this PC took over. " + Here();
     }
 
     void Choose()

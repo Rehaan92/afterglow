@@ -105,9 +105,6 @@ static partial class DjChecks
         await Bad("rubbish", new PretendAi(_ => (HttpStatusCode.OK, "<html>")), "could not be used");
         await Bad("an answer that was cut off", new PretendAi(_ => (HttpStatusCode.OK, Says("{\"songs\":[", "max_tokens"))), "could not be used");
         await Bad("a refusal", new PretendAi(_ => (HttpStatusCode.OK, Says("", "refusal"))), "could not be used");
-        var s = new DjSettings();
-        bool calm = SmartAi.Offline("Make it calmer", s, out double push) && push < 0, party = SmartAi.Offline("time to PARTY", s, out _) && s.Mood == Mood.Party, what = !SmartAi.Offline("what is the capital of France", s, out _);
-        check("offline, the same words still do something", calm && party && what, "");
 
         // The voice: made by Windows, straight into memory
         check("Windows has a voice", Voice.Available, "");

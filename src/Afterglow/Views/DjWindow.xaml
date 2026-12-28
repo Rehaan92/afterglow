@@ -226,19 +226,24 @@
                         </DockPanel>
                         <ScrollViewer x:Name="AiPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False">
                             <StackPanel Margin="2,0,10,0">
+                                <TextBlock Style="{StaticResource Head}" Text="Tell the DJ what you want" />
+                                <TextBlock Style="{StaticResource Small}" Margin="0,6,0,8" Text="In your own words: a mood, an artist, a genre, years, a speed, or how long. Free, without a key, and nothing leaves this PC." />
                                 <DockPanel>
-                                    <CheckBox x:Name="AiBox" DockPanel.Dock="Right" Style="{StaticResource Switch}" AutomationProperties.Name="Smart AI" Click="OnAiBox" />
-                                    <TextBlock Style="{StaticResource Head}" Text="Smart AI (optional)" />
+                                    <Button x:Name="AskButton" DockPanel.Dock="Right" Style="{StaticResource GlassButton}" Height="34" Padding="18,0" Margin="8,0,0,0" Content="Send" Click="OnAsk" />
+                                    <TextBox x:Name="AskBox" Style="{StaticResource GlassBox}" Height="34" MaxLength="300" AutomationProperties.Name="Request for the DJ" />
                                 </DockPanel>
-                                <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Tell the DJ in your own words what you want. This uses Claude over the internet with your own key, and Anthropic bills you for it. The DJ works without it." />
+                                <WrapPanel x:Name="AskIdeas" Margin="0,8,0,0" />
+                                <TextBlock x:Name="AskText" TextWrapping="Wrap" FontSize="13" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+                                <DockPanel x:Name="RulesRow" Margin="0,10,0,0" Visibility="Collapsed">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource GlassButton}" Height="28" Padding="14,0" Margin="8,0,0,0" VerticalAlignment="Top" Content="Forget" ToolTip="The DJ chooses freely again" Click="OnRulesGone" />
+                                    <TextBlock x:Name="RulesText" Style="{StaticResource Small}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <DockPanel Margin="0,24,0,0">
+                                    <CheckBox x:Name="AiBox" DockPanel.Dock="Right" Style="{StaticResource Switch}" AutomationProperties.Name="Use Claude for requests" Click="OnAiBox" />
+                                    <TextBlock Style="{StaticResource Head}" Text="Use Claude instead (optional, paid)" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Small}" Margin="0,6,0,0" Text="Claude understands freer sentences. It needs the internet and your own key, and Anthropic bills you for it. You don't need this." />
                                 <StackPanel x:Name="AiPart">
-                                    <TextBlock Style="{StaticResource Part}" Margin="0,14,0,4" Text="Your request" />
-                                    <DockPanel>
-                                        <Button x:Name="AskButton" DockPanel.Dock="Right" Style="{StaticResource GlassButton}" Height="34" Padding="18,0" Margin="8,0,0,0" Content="Send" Click="OnAsk" />
-                                        <TextBox x:Name="AskBox" Style="{StaticResource GlassBox}" Height="34" MaxLength="300" AutomationProperties.Name="Request for the DJ" />
-                                    </DockPanel>
-                                    <WrapPanel x:Name="AskIdeas" Margin="0,8,0,0" />
-                                    <TextBlock x:Name="AskText" TextWrapping="Wrap" FontSize="13" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
                                     <TextBlock Style="{StaticResource Part}" Margin="0,14,0,4" Text="Your Claude API key" />
                                     <DockPanel x:Name="KeyRow">
                                         <Button x:Name="KeySave" DockPanel.Dock="Right" Style="{StaticResource GlassButton}" Height="30" Padding="14,0" Margin="8,0,0,0" Content="Save key" Click="OnKeySave" />
@@ -251,8 +256,8 @@
                                         <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" Text="A key is saved, encrypted for your Windows account." />
                                     </DockPanel>
                                     <TextBlock x:Name="KeyText" Style="{StaticResource Small}" Margin="0,6,0,0" />
+                                <TextBlock Style="{StaticResource Small}" Margin="0,14,0,6" Text="What is sent: your request, and the title, artist, BPM, key and energy of songs from your own folders (up to 400). Never the sound, never your files' names, and never anything from Spotify. If the AI is slow or fails, the DJ on this PC does it and the music goes on." />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource Small}" Margin="0,14,0,6" Text="What is sent: your request, and the title, artist, BPM, key and energy of songs from your own folders (up to 400). Never the sound, never your files' names, and never anything from Spotify. If the AI is slow or fails, the DJ in Afterglow decides and the music goes on." />
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>

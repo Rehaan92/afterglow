@@ -16,13 +16,16 @@ public sealed class QueueItem(DjSong song)
     public bool Added { get; init; }
     /// <summary>Why it is here, in a few words.</summary>
     public string Reason { get; set; } = "";
-    public QueueItem Copy() => new(Song) { Locked = Locked, Added = Added, Reason = Reason };
+    /// <summary>It is at its place because of a request in words, so the next request may move it again.</summary>
+    public bool Asked { get; set; }
+    public QueueItem Copy() => new(Song) { Locked = Locked, Added = Added, Reason = Reason, Asked = Asked };
 }
 
 /// <param name="Nudge">More or less energy, from the buttons: -1 to 1.</param>
 /// <param name="Played">How many songs the set has had.</param>
 /// <param name="From">The energy that the set began with.</param>
-public sealed record PickWish(PickMode Mode = PickMode.Smart, Mood Mood = Mood.Surprise, EnergyPlan Plan = EnergyPlan.Steady, double Nudge = 0, double Adventure = 0.4, int Played = 0, double From = 0.5);
+/// <param name="Rules">What was asked for in words.</param>
+public sealed record PickWish(PickMode Mode = PickMode.Smart, Mood Mood = Mood.Surprise, EnergyPlan Plan = EnergyPlan.Steady, double Nudge = 0, double Adventure = 0.4, int Played = 0, double From = 0.5, Rules? Rules = null);
 
 /// <summary>Chooses the order of the songs, without any help from the internet.</summary>
 public static class Picker
@@ -46,7 +49,7 @@ public static class Picker
     /// <param name="length">How many songs the set will have, as far as is known.</param>
     public static double Target(PickWish w, int n, int length)
     {
-        double middle = w.Mood == Mood.Surprise ? w.From : Of(w.Mood).Energy, t = Math.Clamp(n / (double)Math.Max(1, length - 1), 0, 1);
+        double middle = w.Rules?.Energy ?? (w.Mood == Mood.Surprise ? w.From : Of(w.Mood).Energy), t = Math.Clamp(n / (double)Math.Max(1, length - 1), 0, 1);
         double v = w.Plan switch
         {
             EnergyPlan.BuildUp => middle - 0.22 + 0.44 * t, EnergyPlan.CoolDown => middle + 0.22 - 0.44 * t, EnergyPlan.Wave => middle + 0.2 * Math.Sin(n * 2 * Math.PI / 6), _ => middle,
@@ -61,10 +64,12 @@ public static class Picker
     }
 
     /// <summary>How well a song follows another one; higher is better.</summary>
-    public static double Score(DjSong? before, DjSong next, PickWish w, double target)
+    /// <param name="same">The same artist twice in a row is fine.</param>
+    public static double Score(DjSong? before, DjSong next, PickWish w, double target, bool same = false)
     {
         double wild = w.Adventure + (w.Mood == Mood.Surprise ? 0.2 : 0), s = 0.25 * wild * Planner.Chance(before?.Id + next.Id + "pick");
-        if (before is not null && SameArtist(before, next)) s -= 3;
+        if (w.Rules is { } rules) s += rules.Bonus(next);
+        if (!same && before is not null && SameArtist(before, next)) s -= 3;
         // Not scanned yet: it is played when nothing better is known.
         if (next.Facts is not { } f) return s - (next.Problem is null ? 1.4 : 50);
         s -= 1.5 * Math.Abs(f.Energy - target);
@@ -153,6 +158,9 @@ public static class Picker
         var used = queued.Select(s => s.Id).ToHashSet();
         if (last is not null) used.Add(last.Id);
         var all = library.Where(s => s.Problem is null && !used.Contains(s.Id)).ToList();
+        // Only what was asked for, as long as there is any of it.
+        if (w.Rules is { } rules && all.Any(rules.Allows)) all.RemoveAll(s => !rules.Allows(s));
+        bool same = w.Rules?.Only.Any(t => t.Kind is "artist" or "album") == true;
         // Scanned songs first; the others only if there is nothing else.
         if (all.Count(s => s.Facts is not null) >= count) all.RemoveAll(s => s.Facts is null);
         var picked = new List<DjSong>();
@@ -161,7 +169,7 @@ public static class Picker
             double target = Target(w, w.Played + queued.Count() + picked.Count, 15);
             // What was heard a short while ago comes last, however well it fits.
             double Old(DjSong s) { int i = -1; for (int k = recent.Count - 1; k >= 0; k--) if (recent[k] == s.Id) { i = recent.Count - 1 - k; break; } return i < 0 ? 0 : -2.5 / (1 + i / 12.0); }
-            var best = all.MaxBy(s => Score(last, s, w, target) + Old(s))!;
+            var best = all.MaxBy(s => Score(last, s, w, target, same) + Old(s))!;
             picked.Add(best);
             all.Remove(best);
             last = best;

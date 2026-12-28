@@ -193,7 +193,19 @@ static partial class DjChecks
         await Task.Delay(600);
         check("skipping during transitions leaves everything in order", dj.Playing && media.Track?.Title == dj.Current?.Song.Title && media.Art == dj.Current?.Art && media.Blend is null, $"{media.Track?.Title}/{dj.Current?.Song.Title}, {dj.Queue.Count} left, playing {dj.Playing}, mixing {dj.Mixing}, loading {dj.Loading}, blend {media.Blend}, same cover {media.Art == dj.Current?.Art}");
 
-        foreach (int tab in new[] { 1, 2, 3 }) { desk.Go(tab); if (tab == 3) { s.Dj.SmartAi = true; desk.AiBox.IsChecked = true; desk.AiPart.Visibility = Visibility.Visible; } await Task.Delay(150); Shot(desk.Root, "dj-tab" + tab); }
+        foreach (int tab in new[] { 1, 2, 3 }) { desk.Go(tab); if (tab == 3) await Say(); await Task.Delay(150); Shot(desk.Root, "dj-tab" + tab); }
+        async Task Say()
+        {
+            // As the user had it: Claude switched on, but without a key
+            s.Dj.SmartAi = true; desk.ShowAi(); await Task.Delay(150);
+            check("a request needs no key", !app.Dj!.Ai.HasKey && desk.AskButton.IsVisible && desk.AskBox.IsVisible, "");
+            var at = desk.AskButton.TransformToAncestor(desk.AiPage).Transform(new Point()).Y;
+            desk.AskBox.Text = "make it calmer, no rap"; desk.OnAsk(desk, new());
+            await Until(() => desk.AskText.Text.StartsWith("OK"), 2);
+            check("a request is answered at once, on this PC", desk.AskText.Text.StartsWith("OK: calmer") && desk.RulesRow.IsVisible && desk.RulesText.Text.Contains("no hip hop") && at < 120, desk.AskText.Text + " | " + desk.RulesText.Text);
+            Shot(desk.Root, "ask-key");
+            s.Dj.SmartAi = false; desk.ShowAi();
+        }
         check("the history has what was played", desk.HistoryList.Items.Count >= 3, $"{desk.HistoryList.Items.Count}");
         (desk.Width, desk.Height) = (980, 640); await Task.Delay(300); desk.Go(0); await Task.Delay(200); Shot(desk.Root, "dj-small");
 

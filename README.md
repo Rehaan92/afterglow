@@ -92,8 +92,11 @@ Press Ctrl+Alt+J, or choose **AI DJ Mode** in the tray menu. Then:
 - **A wrong speed?** Click the BPM on the deck. Type a number, choose Half or Double, or tap along.
 - **Sets**: save the queue with all choices and load it another day. **History** lists what was played.
 - **DJ voice** (off at first): a Windows voice says the next title, only where nobody sings.
-- **Smart AI** (off at first): type what you want, such as "make it calmer". It needs your own Claude API key from the
-  [Claude Console](https://platform.claude.com), and Anthropic bills you for its use. Without it, or when it is slow, the offline DJ carries on.
+- **Ask**: type what you want, such as "make it calmer", "no sad songs", "only 90s rock", "more like this song", "faster than 120 BPM" or
+  "build up for 20 minutes, then slow down". This is free, needs no key, and works on your PC without the internet. It knows common English
+  requests and forgives typing mistakes. Genres and years come from your files; happy and sad are judged by the sound. **Forget** ends a request.
+- **Use Claude instead** (off at first, optional): Claude understands freer sentences. It needs your own Claude API key from the
+  [Claude Console](https://platform.claude.com), and Anthropic bills you for its use. When it is slow or fails, the DJ on your PC does it.
 - **Spotify**: its sound is never recorded, downloaded, mixed or changed, and nothing from Spotify is sent to an AI. While Spotify plays,
   DJ Mode only blends the pictures when the song changes. Copy-protected files can't be played either.
 
@@ -222,7 +225,7 @@ dotnet run --project tests/Afterglow.Checks -- views out # draws every view to P
 | `src/Afterglow/Core` | Song clock, lyrics parsing, word timing, emojis, colours, star map |
 | `src/Afterglow/Services` | Media controls, speaker capture, LRCLIB, settings, hotkeys, tray |
 | `src/Afterglow/Glow` | The edge light |
-| `src/Afterglow/Dj` | AI DJ Mode: reading and measuring songs, picker, mixer, transitions, player, voice, Smart AI |
+| `src/Afterglow/Dj` | AI DJ Mode: reading and measuring songs, picker, mixer, transitions, player, voice, requests in words |
 | `src/Afterglow/Views` | Cover page and lyrics, player, light panel, settings |
 | `android` | The Android app |
 | `mac` | The Mac app; `mac/build.sh` builds it on a Mac |
