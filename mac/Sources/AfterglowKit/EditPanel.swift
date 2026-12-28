@@ -145,6 +145,7 @@ struct EditPanel: View {
             Segments(choices: names(Background.self), columns: 3, value: Binding(get: { l.background }, set: { settings.look.background = $0; if $0 == .space { EditModel.openSpace() } }))
         }
         if l.background == .space {
+            MatchSwitch(settings: settings)
             SpaceTiles(settings: settings, columns: 4, height: 50).padding(.vertical, 4)
             if l.space.isPlanet { Row(label: "View") { Segments(choices: names(SpaceAngle.self), columns: 2, value: look.angle) } }
             if l.space == .solarSystem { Note("Click a planet in the picture above to fly there. Click beside it to come back.") }
@@ -164,7 +165,7 @@ struct EditPanel: View {
             if l.filter != .natural { Row(label: "Strength") { Slide("Strength of the filter", 0...1, look.filterStrength) } }
             Row(label: "Brightness") { Slide("Brightness of the background", 0.4...1.6, look.brightness) }
             Row(label: "Blur") { Slide("Blur of the background", 0...1, look.blur) }
-            Row(label: "Shuffle") { Segments(choices: [("Off", .off), ("Every song", .everySong), ("Few minutes", SpaceShuffle.everyFewMinutes)], value: look.spaceShuffle) }.help("Another planet, or another of your photos")
+            if !(l.match && l.background == .space) { Row(label: "Shuffle") { Segments(choices: [("Off", .off), ("Every song", .everySong), ("Few minutes", SpaceShuffle.everyFewMinutes)], value: look.spaceShuffle) }.help("Another planet, or another of your photos") }
         }
         if l.background == .space { Button("Where the pictures come from") { EditModel.openCredits() }.buttonStyle(GlassButton(small: true)).padding(.vertical, 4) }
         Row(label: "Particles") { Segments(choices: names(SpeckLevel.self), value: look.specks) }

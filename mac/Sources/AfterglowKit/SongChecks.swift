@@ -222,9 +222,15 @@ extension SelfCheck {
         check("scrolling up goes back", window.wheel.chosen?.title == "Glass Tide")
         var chosen = 0
         list.picked = { chosen += 1 }
-        world.log = []
+        world.log = []; world.lag = 3
         window.wheel.choose()
+        await until { player.track?.title == "Glass Tide" }
+        check("a chosen song is shown at once, with its cover", player.guessing && world.playing?.title == "Paper Lanterns" && player.art != nil && window.wheel.chosen?.title == "Glass Tide", "\(player.guessing) \(world.playing?.title ?? "")")
+        player.pretendReport(song(0), 180, at: 60)
+        check("the song before does not come back meanwhile", player.track?.title == "Glass Tide" && player.guessing)
         await until { chosen == 1 }
+        player.pretendReport(Track(title: "Glass Tide", artist: world.catalogue[1].artist, album: "Low Water"), 200, at: 0.4)
+        check("and stays when it begins", !player.guessing && player.track?.album == "Low Water" && player.clock.duration == 200 && player.clock.position < 3 && list.next.first?.title == "Slow Comet" && list.played.prefix(2).map(\.title) == ["Glass Tide", "Paper Lanterns"], "\(list.next.first?.title ?? "") \(list.played.map(\.title))")
         check("a chosen song plays", chosen == 1 && world.playing?.title == "Glass Tide" && player.chose)
         player.pretend(song(1), lyrics: Demo.lyrics, playing: false)
         window.words.refresh()
@@ -232,6 +238,10 @@ extension SelfCheck {
         player.pretend(song(1), lyrics: nil)
         window.words.refresh()
         check("a song without lyrics shows its cover", window.words.page == .cover)
+        let kept = list.played.map(\.title)
+        _ = await list.play(.init(title: "Nobody Knows", artist: "Nobody"), ahead: false)
+        player.pretend(song(1))
+        check("a song that never came is not kept in the list", list.played.map(\.title) == kept, list.played.map(\.title).joined(separator: ", "))
         s.disconnect()
         window.wheel.turn(-1)
         var problem: String?
@@ -255,9 +265,11 @@ extension SelfCheck {
         func titles() -> [String] { w.rows.map { switch $0 { case .head(let t): return "[\(t)]"; case .song(let l): return l.song.title } } }
         await until { !list.next.isEmpty }
         check("shows the songs to come and the earlier ones", titles() == ["[Up next on Spotify]", "Glass Tide", "Slow Comet", "Copper Rain", "Night Ferry", "Hollow Bells", "[Played before]", "Second Morning"] && w.missing == nil, titles().joined(separator: ", "))
-        w.patience = 0.15
+        // Long enough that a busy Mac still types faster
+        w.patience = 1
         for t in ["low", "low o", "low orb"] { w.box.stringValue = t; w.typed(); await wait(0.03) }
         await until { w.ready }
+        w.patience = 0.15
         check("searches once the typing pauses", titles() == ["[Found on Spotify]", "Low Orbit"] && world.count("GET search") == 1, titles().joined(separator: ", "))
         w.box.stringValue = "zzz"; w.typed()
         await until { w.ready }

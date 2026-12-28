@@ -23,6 +23,10 @@ public final class SongList {
     /// How many windows want to know what comes next.
     var viewers = 0 { didSet { if viewers > 0, oldValue == 0 { look() } } }
 
+    /// The song that these come after.
+    private var nextOf: String?
+    /// How the list was before a song was shown that the music app had not confirmed.
+    private var undo: (guess: String, played: [Played])?, guessed = false
     private var last: Track?, pictured = false, asking = false, starting = false
     private var chosen = Date.distantPast
     private var pictures: [String: CGImage] = [:]
@@ -38,6 +42,11 @@ public final class SongList {
             self.look()
         }
         player.watchers.append { [weak self] in self?.playerChanged() }
+        player.wentOn = { [weak self] in
+            // What comes next is only known while Spotify's queue is.
+            guard let self, let t = player.track, self.nextOf == t.key, let song = self.next.first else { return }
+            self.expect(song)
+        }
         let t = Timer(timeInterval: 40, repeats: true) { [weak self] _ in if self?.player.clock.playing == true { self?.look() } }
         t.tolerance = 5
         RunLoop.main.add(t, forMode: .common)
@@ -49,13 +58,22 @@ public final class SongList {
 
     private func playerChanged() {
         if player.track != last {
+            // The song that was shown early has come, perhaps with another way to write its artist.
+            let arrived = guessed && !player.guessing && last.map { Spotify.same($0.title, player.track?.title ?? "") } == true
+            guessed = player.guessing
             last = player.track
             pictured = false
+            if let u = undo, !player.guessing {
+                undo = nil
+                if last?.key != u.guess { played = u.played }
+            }
             if let t = last {
                 // The song that was next is the current one now; the rest moves up without waiting for Spotify. A song that was chosen here
                 // goes in front of the queue, so what comes next stays as it was.
-                if let at = next.firstIndex(where: { Spotify.same($0.title, t.title) }) { next.removeFirst(at + 1) }
+                if arrived {}
+                else if let at = next.firstIndex(where: { Spotify.same($0.title, t.title) }) { next.removeFirst(at + 1) }
                 else if !starting, chosen.timeIntervalSinceNow < -4 { next = [] }
+                nextOf = t.key
                 if player.demo == nil { remember(t) }
             }
             build()
@@ -68,6 +86,16 @@ public final class SongList {
             save()
             build()
         }
+    }
+
+    /// Shows a song that was just asked for before the music app has it.
+    private func expect(_ song: Spotify.Song) {
+        // The music app often names only the first artist, Spotify all of them. How it was named last time is best.
+        let known = played.first { p in Spotify.same(p.title, song.title) && !p.artist.isEmpty && (song.artist.localizedCaseInsensitiveContains(p.artist) || p.artist.localizedCaseInsensitiveContains(song.artist)) }
+        let t = Track(title: song.title, artist: known?.artist ?? song.artist.components(separatedBy: ", ")[0], album: ""), at = next.firstIndex { Spotify.same($0.title, t.title) } ?? 0
+        undo = (t.key, played)
+        player.expect(t, cover: song.picture ?? known.flatMap(picture), passing: next.prefix(at).map(\.title))
+        if !player.guessing { undo = nil }
     }
 
     private func remember(_ t: Track) {
@@ -130,9 +158,12 @@ public final class SongList {
             let answer = await spotify.queue()
             asking = false
             guard let answer else { return }
+            // Spotify has not changed the song yet.
+            if player.guessing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.look() }; return }
             // Another app may be the one that is heard; then Spotify's queue says nothing about what comes next.
             let ours = player.track.map { t -> Bool in answer.playing.map { Spotify.same($0.title, t.title) } ?? false } ?? false
             let list = ours ? answer.next : []
+            nextOf = player.track?.key
             if list != next { next = list; build() }
         }
     }
@@ -144,9 +175,9 @@ public final class SongList {
         if starting { return nil }
         starting = true; chosen = Date()
         defer { starting = false }
-        if spotify.canPlay { player.choose() }
+        if spotify.canPlay { player.choose(); expect(song) }
         let problem = await spotify.play(song, ahead: ahead)
-        if problem == nil { player.checkSoon(); picked() }
+        if problem == nil { player.checkSoon(); picked() } else { player.unexpect() }
         return problem
     }
 }

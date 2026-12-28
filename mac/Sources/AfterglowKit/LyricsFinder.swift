@@ -15,41 +15,99 @@ public final class LyricsFinder {
         public init(title: String?, artist: String?, duration: Double?, synced: String?) { self.title = title; self.artist = artist; self.duration = duration; self.synced = synced }
     }
     private let folder: URL
-    private let session: URLSession
+    private let send: (URL) async throws -> (Data, Int)
+    /// Seconds to wait for other versions when an exact match is there already.
+    var patience = 3.0
 
-    public init(folder: URL) {
-        self.folder = folder
+    public convenience init(folder: URL) {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 12
-        c.httpAdditionalHeaders = ["User-Agent": "Afterglow-Mac/1.0"]
-        session = URLSession(configuration: c)
+        c.httpAdditionalHeaders = ["User-Agent": "Afterglow-Mac/2.1"]
+        let session = URLSession(configuration: c)
+        self.init(folder: folder) { url in
+            let (data, response) = try await session.data(from: url)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
     }
+
+    /// The checks bring a pretend service.
+    init(folder: URL, send: @escaping (URL) async throws -> (Data, Int)) { self.folder = folder; self.send = send }
 
     /// Nil when there are no timed lyrics. Throws when the service can't be reached, so the caller can try again.
     public func find(_ t: Track, duration: Double) async throws -> String? {
         let id = "\(t.key)|\(t.album.lowercased())|\(Int(duration.rounded()))"
         let name = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32)
-        let file = folder.appendingPathComponent("\(name).lrc")
-        // "No lyrics" (an empty file) is only remembered for a few days: people add new ones all the time.
-        if let text = try? String(contentsOf: file, encoding: .utf8) {
-            let age = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSinceNow ?? 0
-            if !text.isEmpty || -age < 3 * 86400 { return text.isEmpty ? nil : text }
+        // Compared with the other versions of the song, or not yet
+        let file = folder.appendingPathComponent("\(name).own.lrc"), first = folder.appendingPathComponent("\(name).lrc")
+        if let text = Self.kept(file) { return text.isEmpty ? nil : text }
+        let hit = Self.kept(first)
+        // Lyrics saved by an older version may be a spelled-out or translated version, so those are looked up once more.
+        if let hit, hit.isEmpty || !SongLanguage.isLatin(SongLanguage.of(hit)) { return hit.isEmpty ? nil : hit }
+        do {
+            var (lrc, sure) = try await fetch(t, duration)
+            lrc = lrc ?? hit
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? (lrc ?? "").write(to: sure ? file : first, atomically: true, encoding: .utf8)
+            if sure, hit != nil { try? FileManager.default.removeItem(at: first) }
+            return lrc
+        } catch {
+            if let hit { return hit }
+            throw error
         }
-        let lrc = try await fetch(t, duration)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? (lrc ?? "").write(to: file, atomically: true, encoding: .utf8)
-        return lrc
     }
 
-    private func fetch(_ t: Track, _ duration: Double) async throws -> String? {
-        // 1. Exact match on title, artist, album and duration.
-        if duration > 0, !t.artist.isEmpty,
-           let data = try await get("get", ["track_name": t.title, "artist_name": t.artist, "album_name": t.album, "duration": String(Int(duration.rounded()))]),
-           let one = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let lrc = Self.entry(one).synced { return lrc }
-        // 2. Search with a tidied title, then accept the closest version of the same song.
+    /// "No lyrics" (an empty file) is only remembered for a few days: people add new ones all the time.
+    private static func kept(_ file: URL) -> String? {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let age = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSinceNow ?? 0
+        return text.isEmpty && -age >= 3 * 86400 ? nil : text
+    }
+
+    /// The lyrics, and whether the other versions could be compared.
+    private func fetch(_ t: Track, _ duration: Double) async throws -> (lrc: String?, sure: Bool) {
         let title = Self.cleanTitle(t.title), artist = Self.cleanArtist(t.artist)
-        guard let data = try await get("search", ["track_name": title, "artist_name": artist]), let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
-        return Self.best(list.map(Self.entry), title: title, artist: artist, duration: duration)
+        var versions: [SongLanguage.Version] = [], sure = true
+
+        // Both at once: the exact match on title, artist, album and duration, and all versions with this title.
+        let search = Task { try await self.search(["track_name": title, "artist_name": artist]) }
+        do {
+            if let lrc = try await exact(t, duration) { versions.append(.init(lrc: lrc, away: 0, exact: true)) }
+        } catch { search.cancel(); throw error }
+        if versions.isEmpty { versions = Self.fitting(try await search.value, title, t.artist, duration) }
+        else {
+            let bell = Task { [patience] in try await Task.sleep(nanoseconds: UInt64(patience * 1e9)); search.cancel() }
+            do { versions += Self.fitting(try await search.value, title, t.artist, duration) } catch { sure = false }
+            bell.cancel()
+        }
+
+        // Only spelled in Latin letters? A search gives twenty answers at most, so look closer for the song's own letters.
+        func own() -> Bool { versions.contains { !SongLanguage.isLatin(SongLanguage.of($0.lrc)) } }
+        if sure, !own(), versions.contains(where: { SongLanguage.of($0.lrc) == SongLanguage.spelled }) {
+            for more in [Self.film(t.title) ?? Self.cleanAlbum(t.album), artist] where !more.isEmpty && more.caseInsensitiveCompare(title) != .orderedSame {
+                do { versions += Self.fitting(try await self.search(["q": title + " " + more]), title, t.artist, duration) } catch { sure = false; break }
+                if own() { break }
+            }
+        }
+        if !versions.isEmpty { return (SongLanguage.pick(versions, title: t.title, artist: t.artist), sure) }
+
+        // Some players put "Artist - Title" in the title.
+        if let dash = title.range(of: " - ") {
+            let a = title[..<dash.lowerBound].trimmingCharacters(in: .whitespaces), s = title[dash.upperBound...].trimmingCharacters(in: .whitespaces)
+            versions = Self.fitting(try await self.search(["track_name": s, "artist_name": a]), s, a, duration)
+        }
+        return (SongLanguage.pick(versions, title: title, artist: artist), true)
+    }
+
+    private func exact(_ t: Track, _ duration: Double) async throws -> String? {
+        guard duration > 0, !t.artist.isEmpty,
+              let data = try await get("get", ["track_name": t.title, "artist_name": t.artist, "album_name": t.album, "duration": String(Int(duration.rounded()))]),
+              let one = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return Self.entry(one).synced
+    }
+
+    private func search(_ query: [String: String]) async throws -> [Entry] {
+        guard let data = try await get("search", query), let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return list.map(Self.entry)
     }
 
     private static func entry(_ o: [String: Any]) -> Entry {
@@ -62,8 +120,8 @@ public final class LyricsFinder {
         // Encoded by hand, because URLComponents leaves "+" alone and servers read that as a space.
         let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         let q = query.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: safe) ?? "")" }.joined(separator: "&")
-        let (data, response) = try await session.data(from: URL(string: "https://lrclib.net/api/\(path)?\(q)")!)
-        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        let (data, status) = try await send(URL(string: "https://lrclib.net/api/\(path)?\(q)")!)
+        switch status {
         case 200: return data
         case 400, 404: return nil
         default: throw URLError(.badServerResponse)
@@ -72,8 +130,17 @@ public final class LyricsFinder {
 
     private static func strip(_ s: String, _ pattern: String) -> String { s.replacingOccurrences(of: pattern, with: "", options: [.regularExpression, .caseInsensitive]) }
 
+    private static let from = #"\s*[\(\[]\s*from\s+["'\u201C\u2018]([^"\u201D\u2019]+?)["'\u201D\u2019]?\s*[\)\]]"#
+    /// The film in: Song (From "Film")
+    static func film(_ s: String) -> String? {
+        let t = s as NSString
+        return (try? NSRegularExpression(pattern: from, options: .caseInsensitive))?.firstMatch(in: s, range: NSRange(location: 0, length: t.length)).map { t.substring(with: $0.range(at: 1)) }
+    }
+    /// "Film (Original Motion Picture Soundtrack)" is just "Film".
+    static func cleanAlbum(_ s: String) -> String { strip(s, #"\s*[\(\[].*$|\s+-\s+(single|ep)$"#).trimmingCharacters(in: .whitespaces) }
+
     public static func cleanTitle(_ s: String) -> String {
-        var t = strip(s, #"\s*[(\[][^)\]]*\b(feat|ft|with|official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|explicit|clean|hd|hq|4k|mv)\b[^)\]]*[)\]]"#)
+        var t = strip(strip(s, from), #"\s*[(\[][^)\]]*\b(feat|ft|with|official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|explicit|clean|hd|hq|4k|mv)\b[^)\]]*[)\]]"#)
         t = strip(t, #"\s+-\s+((\d{4}\s+)?remaster(ed)?(\s+\d{4})?|single version|album version|radio edit|mono|stereo|bonus track).*$"#)
         return strip(t, #"\s+(feat\.?|ft\.?)\s+.*$"#).trimmingCharacters(in: .whitespaces)
     }
@@ -85,13 +152,21 @@ public final class LyricsFinder {
 
     private static func simple(_ s: String) -> String { String(s.decomposedStringWithCanonicalMapping.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && !CharacterSet.nonBaseCharacters.contains($0) }.map(Character.init)).lowercased() }
 
-    public static func best(_ entries: [Entry], title: String, artist: String, duration: Double) -> String? {
-        let t = simple(title), a = simple(artist)
+    public static func best(_ entries: [Entry], title: String, artist: String, duration: Double) -> String? { SongLanguage.pick(fitting(entries, title, artist, duration), title: title, artist: artist) }
+
+    /// The versions that are really of this song.
+    static func fitting(_ entries: [Entry], _ title: String, _ artist: String, _ duration: Double) -> [SongLanguage.Version] {
+        let t = simple(title)
+        // One of several artists is enough: a film song may be listed under its composer or its singer.
+        let names = Set((artist.components(separatedBy: CharacterSet(charactersIn: ",;&")) + [cleanArtist(artist)]).map(simple).filter { !$0.isEmpty })
         func gap(_ e: Entry) -> Double { duration > 0 ? e.duration.map { abs($0 - duration) } ?? 0 : 0 }
-        return entries.filter { e in
+        let fit = entries.filter { e in
             let et = simple(cleanTitle(e.title ?? "")), ea = simple(e.artist ?? "")
-            return e.synced != nil && !t.isEmpty && !et.isEmpty && (et.contains(t) || t.contains(et)) && (a.isEmpty || ea.contains(a) || (!ea.isEmpty && a.contains(ea)))
+            return e.synced != nil && !t.isEmpty && !et.isEmpty && (et.contains(t) || t.contains(et)) && (names.isEmpty || names.contains { ea.contains($0) || (!ea.isEmpty && $0.contains(ea)) })
                 && gap(e) <= 4                          // a different length usually means a different edit, whose timing would be wrong
-        }.min { gap($0) < gap($1) }?.synced
+        }
+        // Some say themselves that they are not the original.
+        let plain = fit.filter { ($0.title ?? "").range(of: #"\b(romani[sz]ed|romaji|transliterat\w*|translat\w*)\b"#, options: [.regularExpression, .caseInsensitive]) == nil }
+        return (plain.isEmpty ? fit : plain).map { .init(lrc: $0.synced!, away: gap($0)) }
     }
 }

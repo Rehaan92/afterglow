@@ -151,9 +151,24 @@ struct SpaceChoice: Identifiable {
     ]
     func shown(_ l: Look) -> Bool { l.space == body && (body != .solarSystem || l.focus == focus) }
     func choose(_ l: inout Look) {
-        l.background = .space; l.space = body; l.focus = focus
+        // Who chooses a picture wants to keep it.
+        l.background = .space; l.space = body; l.focus = focus; l.match = false
         // Shooting stars that stand still would be no shooting stars.
         if body == .shootingStars, l.motion == .still { l.motion = .slowSpin }
+    }
+}
+
+/// Lets Afterglow choose the background for each song.
+struct MatchSwitch: View {
+    @ObservedObject var settings: Settings
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Match the song").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                Note(settings.look.match ? settings.matched.map { "Now: " + $0 } ?? "Play a song to see it." : "Chooses the best picture, view and colours for each song, from its cover and its words.")
+            }
+            Switch("Match the song", Binding(get: { settings.look.match }, set: { settings.match($0) }))
+        }.padding(.vertical, 4)
     }
 }
 

@@ -2,16 +2,16 @@
 
 It follows the **Spotify** and **Apple Music** apps, lights the edges of your screen in the colours of the cover, and shows big lyrics in time with the song.
 
-**New in 2.0.0: everything from the Windows version**
+**New in 2.1.0**
 
-- **Five lyrics styles:** Focus, Constellation, Chat, Fisheye and Poster, with other fonts, sizes and places, and more emojis and icons
-- **Backgrounds:** planets, the solar system, stars, the Milky Way, a nebula, or your own photos, with motion, colour filters, brightness and blur
-- **The light moves with the bass** (macOS 14.4 or later, if you allow it), with six animations and Beat Flash
-- **A round visualizer** with bars that jump to the music around a planet or the cover
-- **The Edit panel:** press E over the lyrics. Drag things in the small live picture, save your own looks, and undo any change
-- **Two screens:** controls on one, lyrics on the other
-- **Live wallpaper** behind the desktop icons, and **lyrics over the desktop** while you do something else
-- **A small player**, 15 seconds forward and back, the volume, and a settings window
+- **Match the song:** Afterglow chooses the space background for each song by itself, from the colours of its cover and from its words. Switch it on in the menu bar with **Match space to the song**
+- **Lyrics in the song's own language:** a Hindi song is shown in Hindi and a Korean one in Korean, when someone has added those lyrics
+- **Songs that you choose in Afterglow show at once**, before Spotify has changed to them
+- **Backgrounds change faster**
+
+AI DJ Mode is only in the Windows version for now.
+
+This version was built without the usual automatic tests. If something does not work, version 2.0.0 is still in the list of [releases](https://github.com/Rehaan92/afterglow/releases).
 
 **How to install it**
 

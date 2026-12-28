@@ -63,6 +63,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         settingsChanged()
         if flags.contains("--demo") { player.playDemo(); openLyrics() }
         if flags.contains("--space") { settings.look.background = .space }
+        if flags.contains("--match") { settings.match(true) }
         if flags.contains("--edit") { settings.look.background = .space; lyrics?.edit(true) }
         if flags.contains("--songs") { openSongs() }
         if flags.contains("--settings") { openSettings() }
@@ -351,6 +352,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     @objc private func toggleGlow() { settings.look.glow.toggle() }
+    @objc private func toggleMatch() { settings.match(!(settings.look.match && settings.look.background == .space)) }
     @objc private func toggleMoon() { settings.look.moon.toggle() }
     @objc private func toggleDesktop() { settings.choices.desktop.toggle() }
     @objc private func toggleWallpaper() { settings.choices.wallpaper.toggle() }
@@ -404,6 +406,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         menu.addItem(.separator())
         more("Lyrics style", LyricsStyle.self, l.style, #selector(chooseStyle))
         more("Background", Background.self, l.background, #selector(chooseBackground))
+        add("Match space to the song", #selector(toggleMatch), on: l.match && l.background == .space)
         more("Light", GlowMode.self, l.glow ? l.mode : nil, #selector(chooseLight))
         add("Edge light", #selector(toggleGlow), on: l.glow, key: "g")
         add("Songs around the moon", #selector(toggleMoon), on: l.moon)

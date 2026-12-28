@@ -22,7 +22,7 @@ final class Backdrop {
     }
     private struct Want: Equatable { var background = Background.black, body: SpaceBody?, angle: SpaceAngle?, photo: String?, art: ObjectIdentifier?, alone = false, size = CGSize.zero, scale = 0.0 }
 
-    static let fadeTime = 1.3
+    static let fadeTime = 0.7
     let layer: CAMetalLayer
     /// Something has been loaded, so a frame is needed even while the music is paused.
     var ready: () -> Void = {}
