@@ -88,6 +88,7 @@ public partial class App : Application
         _history = new LookHistory(_settings, MediaSource.Now);
         // The songs that have played stay on this PC; the demo remembers nothing.
         _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
+        _dj.Spotify = new SpotifyDj(_songs.Spotify, _system, _settings);
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _view.OpenChanged += OnView;
         (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
@@ -252,7 +253,7 @@ public partial class App : Application
     {
         if (_djWindow is null)
         {
-            _djWindow = new DjWindow(_dj, _settings, _view.AskLyrics);
+            _djWindow = new DjWindow(_dj, _settings, _view.AskLyrics, SkipSpotify, _view.ShowSongSetup);
             _djWindow.Closed += (_, _) => _djWindow = null;
             _djWindow.Place(_settings);
             _djWindow.Topmost = _view.IsOpen;
@@ -263,7 +264,14 @@ public partial class App : Application
         if (!LyricsWindow.Quiet) _djWindow.Activate();
     }
 
-    void MixNow() { if (_dj.On) _dj.Player!.MixNow(); else ToggleDj(); }
+    void MixNow()
+    {
+        if (_dj is { On: true, Spotify.On: true, Other: "Spotify" }) SkipSpotify();
+        else if (_dj.On) _dj.Player!.MixNow();
+        else ToggleDj();
+    }
+
+    void SkipSpotify() { if (_media.OwnPlayer) _system.Next(); else _songs.Skip(true); }
 
     /// <summary>Another planet, or another of the user's photos.</summary>
     void NextPlanet()

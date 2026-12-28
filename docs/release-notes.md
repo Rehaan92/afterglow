@@ -3,6 +3,12 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.8: a random DJ on Spotify**
+- In DJ Mode, choose **Spotify**, pick your languages (26 to choose from) and press **Start the DJ**. It plays random songs and ready-made mashups, one after another, and never runs out
+- Songs, mashups or both. **New mix** starts over with other songs
+- Needs Spotify Premium, connected once in Afterglow, and Spotify open on your PC
+- Spotify lets no app mix or change its songs, so the mashups are ones that Spotify already has
+
 **New in 1.7: tell the DJ what you want**
 - Type it under **Ask** in DJ Mode: "make it calmer", "no sad songs", "only 90s rock", "build up for 20 minutes, then slow down"
 - Free, without a key or an account, and nothing leaves your PC. Typing mistakes are fine

@@ -97,7 +97,9 @@ Press Ctrl+Alt+J, or choose **AI DJ Mode** in the tray menu. Then:
   requests and forgives typing mistakes. Genres and years come from your files; happy and sad are judged by the sound. **Forget** ends a request.
 - **Use Claude instead** (off at first, optional): Claude understands freer sentences. It needs your own Claude API key from the
   [Claude Console](https://platform.claude.com), and Anthropic bills you for its use. When it is slow or fails, the DJ on your PC does it.
-- **Spotify**: its sound is never recorded, downloaded, mixed or changed, and nothing from Spotify is sent to an AI. While Spotify plays,
+- **Random DJ on Spotify**: choose **Spotify**, pick your languages and press **Start the DJ**. It plays random songs and ready-made mashups that
+  Spotify has, one after another, and keeps adding more. It needs Spotify Premium, connected once as described below, and Spotify open on your PC.
+- **Spotify's sound** is never recorded, downloaded, mixed or changed, and nothing from Spotify is sent to an AI. While Spotify plays,
   DJ Mode only blends the pictures when the song changes. Copy-protected files can't be played either.
 
 ## Choosing songs on Spotify

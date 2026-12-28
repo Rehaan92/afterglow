@@ -24,6 +24,19 @@
                 <Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /><Setter Property="FontSize" Value="11" /><Setter Property="Margin" Value="4,0,0,0" />
                 <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Background" Value="#17FFFFFF" />
             </Style>
+            <Style x:Key="Chip" TargetType="ToggleButton">
+                <Setter Property="Foreground" Value="#C8FFFFFF" /><Setter Property="FontSize" Value="12" /><Setter Property="Height" Value="28" /><Setter Property="Margin" Value="0,0,6,6" />
+                <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Back" CornerRadius="14" Background="#17FFFFFF" Padding="12,0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#2BFFFFFF" /></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Back" Property="Background" Value="#F0FFFFFF" /><Setter Property="Foreground" Value="#131219" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate></Setter.Value></Setter>
+            </Style>
             <Style x:Key="Rows" TargetType="ListBox">
                 <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Foreground" Value="White" /><Setter Property="Focusable" Value="False" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -139,7 +152,7 @@
                         <Button x:Name="ClearButton" DockPanel.Dock="Right" Style="{StaticResource GlassButton}" Height="26" Padding="12,0" Content="Clear" Click="OnClear" />
                         <TextBlock x:Name="QueueHead" Style="{StaticResource Head}" Text="Next up" />
                     </DockPanel>
-                    <Grid>
+                    <Grid x:Name="QueueBox">
                         <ListBox x:Name="QueueList" Style="{StaticResource Rows}" ItemTemplate="{StaticResource QueueRow}" AutomationProperties.Name="Queue" />
                         <TextBlock x:Name="QueueHint" Style="{StaticResource Small}" FontSize="13" Margin="4,10,10,0" />
                         <Border x:Name="DropLine" Height="3" CornerRadius="1.5" Background="White" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
@@ -173,7 +186,7 @@
             </Border>
             <Border Grid.Column="2" Style="{StaticResource Card}">
                 <DockPanel>
-                    <UniformGrid x:Name="Tabs" DockPanel.Dock="Top" Columns="4" Margin="0,0,6,8" />
+                    <UniformGrid x:Name="Tabs" DockPanel.Dock="Top" Rows="1" Margin="0,0,6,8" />
                     <Grid>
                         <DockPanel x:Name="LibraryPage">
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,6,6">
@@ -197,6 +210,7 @@
                             </DockPanel>
                             <ListBox x:Name="SongList" Style="{StaticResource Rows}" ItemTemplate="{StaticResource SongRow_}" AutomationProperties.Name="Your songs" />
                         </DockPanel>
+                        <Grid x:Name="SpotifyBox" Visibility="Collapsed" />
                         <DockPanel x:Name="SetsPage" Visibility="Collapsed">
                             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Small}" Margin="2,2,6,8" Text="Keep the queue and all choices as a set, and bring it back another day." />
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,6,8">

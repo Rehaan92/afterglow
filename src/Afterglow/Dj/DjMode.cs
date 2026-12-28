@@ -20,6 +20,8 @@ public sealed class DjMode(Settings settings, MediaSwitch media, MediaSource sys
     internal MediaSource System => system;
     public bool On { get; private set; }
     public SmartAi Ai { get; internal set; } = new(folder);
+    /// <summary>The random DJ for Spotify.</summary>
+    public SpotifyDj? Spotify { get; internal set; }
     /// <summary>The library has been read.</summary>
     public Task Opened { get; private set; } = Task.CompletedTask;
     /// <summary>The player that is heard instead of the DJ, or null.</summary>
@@ -33,7 +35,7 @@ public sealed class DjMode(Settings settings, MediaSwitch media, MediaSource sys
         if (on == On) return;
         On = media.Mode = on;
         if (on && _player is null) Build();
-        if (!on) _player!.Pause();
+        if (!on) { _player!.Pause(); Spotify?.Leave(); }
         Choose();
         Changed?.Invoke();
     }

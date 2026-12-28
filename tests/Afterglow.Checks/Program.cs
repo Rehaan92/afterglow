@@ -61,6 +61,7 @@ static class Program
             case "dj-smooth": DjChecks.Smooth(Check); break;
             case "dj-files": Run(() => DjChecks.FilesAsync(Check)); break;
             case "dj-ask": Run(() => DjChecks.AskAsync(Check)); break;
+            case "dj-spotify": Run(() => RadioChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "dj-pick": DjChecks.Pick(Check); break;
             case "dj-set": Run(() => DjChecks.SetAsync(Check)); break;
             case "dj-hard": Run(() => DjChecks.HardAsync(Check)); break;

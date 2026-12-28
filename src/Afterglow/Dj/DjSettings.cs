@@ -16,12 +16,17 @@ public sealed class DjSettings
     public bool Voice { get; set; }
     /// <summary>Requests in words go to Claude, with the user's own key.</summary>
     public bool SmartAi { get; set; }
+    /// <summary>For the random DJ on Spotify: names from DjLanguage.All. None means every language.</summary>
+    public List<string> Languages { get; set; } = [];
+    public SpotifyMix SpotifyMix { get; set; } = SpotifyMix.Both;
 
     internal void Clamp()
     {
         Beats = Beats <= 5 ? 4 : Beats <= 11 ? 8 : Beats <= 23 ? 16 : 32;
         Adventure = Math.Clamp(Adventure, 0, 1);
         Volume = Math.Clamp(Volume, 0, 1);
+        Languages = [.. (Languages ?? []).Where(n => DjLanguage.All.Any(l => l.Name == n)).Distinct()];
+        if (!Enum.IsDefined(SpotifyMix)) SpotifyMix = SpotifyMix.Both;
         if (!Enum.IsDefined(Mode)) Mode = PickMode.Smart;
         if (!Enum.IsDefined(Mood)) Mood = Mood.Surprise;
         if (!Enum.IsDefined(Plan)) Plan = EnergyPlan.Steady;
