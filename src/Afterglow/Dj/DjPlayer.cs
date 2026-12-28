@@ -418,8 +418,33 @@ public sealed class DjPlayer : IDisposable
         StateChanged?.Invoke();
     }
 
+    /// <summary>False while another player is heard. Nothing plays before that one has stopped.</summary>
+    public Func<bool>? Free { get; set; }
+    /// <summary>Asks the other player to pause.</summary>
+    public Func<Task<bool>>? MakeRoom { get; set; }
+    bool _asking;
+
+    /// <summary>True if it can start right now; otherwise it starts by itself once the other player is silent.</summary>
+    bool Room(Action then)
+    {
+        if (Free?.Invoke() != false) return true;
+        if (!_asking) _ = Ask();
+        return false;
+
+        async Task Ask()
+        {
+            _asking = true;
+            bool free = false;
+            try { free = MakeRoom is not null && await MakeRoom(); }
+            catch (Exception ex) { Log.Write("The other player", ex); }
+            _asking = false;
+            if (free && !_closed && Free?.Invoke() != false) then();
+        }
+    }
+
     public void Play()
     {
+        if (!Room(Play)) return;
         StopPreview();
         _wants = true;
         if (Current is null)
@@ -519,6 +544,7 @@ public sealed class DjPlayer : IDisposable
     {
         if (Previewing) { StopPreview(); return; }
         if (Current is null || NextUp is null || Mixer.Mixing) { Note?.Invoke("The next song is not ready yet."); return; }
+        if (!Room(Preview)) return;
         var m = Mixer.Now;
         var plan = Mixer.Armed is { ByUser: false } p ? p : Planner.Plan(Current, NextUp, m.Position(m.Main), 1, Mix, false, _entered);
         _previewPaused = Mixer.Paused;

@@ -126,9 +126,24 @@ public sealed class ColorFade(Func<double> now, ColorPair initial)
     const double Seconds = 1.0;
     readonly object _gate = new();
     ColorPair _from = initial, _to = initial;
-    double _start = double.NegativeInfinity;
+    double _start = double.NegativeInfinity, _share, _left;
+    bool _driven;
 
-    public bool Active => now() - _start < Seconds;
+    /// <summary>While this gives a number, a change that begins follows it instead of taking its usual second.</summary>
+    public Func<double?>? Drive { get; set; }
+
+    public bool Active => _driven ? _share < 1 : now() - _start < Seconds;
+
+    /// <summary>How far the change is.</summary>
+    double Share()
+    {
+        if (!_driven) return Math.Clamp((now() - _start) / Seconds, 0, 1);
+        double t = now(), dt = Math.Clamp(t - _left, 0, 0.1), goal = Drive?.Invoke() ?? 1;
+        _left = t;
+        // Never a jump, whatever it follows
+        if (goal > _share) _share = Math.Min(goal, _share + dt / 0.35);
+        return _share;
+    }
 
     public ColorPair Current
     {
@@ -136,7 +151,7 @@ public sealed class ColorFade(Func<double> now, ColorPair initial)
         {
             lock (_gate)
             {
-                double t = Math.Clamp((now() - _start) / Seconds, 0, 1);
+                double t = Share();
                 t = t * t * (3 - 2 * t);
                 return new ColorPair(Palette.Lerp(_from.A, _to.A, t), Palette.Lerp(_from.B, _to.B, t));
             }
@@ -151,6 +166,7 @@ public sealed class ColorFade(Func<double> now, ColorPair initial)
             _from = Current;
             _to = next;
             _start = now();
+            (_driven, _share, _left) = (Drive?.Invoke() is not null, 0, _start);
         }
     }
 }

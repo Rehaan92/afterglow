@@ -13,9 +13,8 @@ public sealed class LoadedSong(DjSong song, Pcm pcm, SongFacts facts)
     public Pcm Pcm { get; } = pcm;
     public SongFacts Facts { get; set; } = facts;
     public Artwork? Art { get; set; }
-    /// <summary>Synced lyrics as they were found, and ready for the screen.</summary>
+    /// <summary>Synced lyrics as they were found.</summary>
     public string? Lrc { get; set; }
-    public LyricsTimeline? Lyrics { get; set; }
     /// <summary>The words have been looked for, whether there are any or not.</summary>
     public bool Asked { get; set; }
     public byte[]? Detail { get; set; }

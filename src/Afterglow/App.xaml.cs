@@ -2,6 +2,7 @@ using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Threading;
 using Afterglow.Core;
+using Afterglow.Dj;
 using Afterglow.Glow;
 using Afterglow.Services;
 using Afterglow.Views;
@@ -15,7 +16,12 @@ public partial class App : Application
     Mutex? _single;
     EventWaitHandle? _showSignal;
     Settings _settings = null!;
-    MediaSource _media = null!;
+    /// <summary>What is heard: the DJ, or the player that Windows tells about.</summary>
+    MediaSwitch _media = null!;
+    MediaSource _system = null!;
+    DjMode _dj = null!;
+    internal DjMode Dj => _dj;
+    internal ColorFade Colours => _colors;
     /// <summary>For the checks.</summary>
     static App() => HeadStart.Begin();
 
@@ -72,10 +78,12 @@ public partial class App : Application
         Watchdog.Doing = "reading the settings";
         _settings = demo ? Prepared ?? new Settings { InMemoryOnly = true } : Settings.Load();
         Watchdog.Doing = "preparing the parts";
-        _media = demo ? new DemoMedia() : new SystemMedia();
+        _system = demo ? new DemoMedia() : new SystemMedia();
+        _media = new MediaSwitch(_system);
         _pulse = new AudioPulse { Demo = demo };
-        _colors = new ColorFade(MediaSource.Now, ColorPair.Default);
+        _colors = new ColorFade(MediaSource.Now, ColorPair.Default) { Drive = () => _media.Blend };
         _lyricsService = new LyricsService();
+        _dj = new DjMode(_settings, _media, _system, demo ? null : _lyricsService, () => demo ? new SilentOutput() : new Speaker(), demo ? null : System.IO.Path.Combine(Log.DataFolder, "dj"));
         _glow = new GlowController(_settings, _media, _pulse, _colors);
         _history = new LookHistory(_settings, MediaSource.Now);
         // The songs that have played stay on this PC; the demo remembers nothing.
@@ -84,6 +92,8 @@ public partial class App : Application
         _view.OpenChanged += OnView;
         (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
         SongPicker.SetUp = _view.ShowSongSetup;
+        SongPicker.Instead = () => { if (!_media.OwnPlayer) return false; ShowDj(); return true; };
+        _dj.Changed += OnDj;
         _songs.Picked += _view.AskLyrics;
         _songs.Spotify.Changed += () => _view.Aside = _songs.Spotify.Waiting;
         _view.Arranged += () => { if (_desktop is not null) _desktop.Covered = _view.Covered; Rest(); };
@@ -98,7 +108,7 @@ public partial class App : Application
         _watch = new ScreenWatch(() => _view.IsOpen || _wallpaper.IsOpen || _glow.Running);
         _watch.Changed += Rest;
         Watchdog.Doing = "the tray icon";
-        _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page, () => SongPicker.Open(_songs, _media, null)));
+        _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page, () => SongPicker.Open(_songs, _media, null)) { Dj = ToggleDj, DjOn = () => _dj.On });
 
         Watchdog.Doing = "the shortcuts";
         _hotkeys = new Hotkeys();
@@ -110,6 +120,7 @@ public partial class App : Application
             return $"Ctrl+Alt+{key} {what} (used by another app)";
         }
         _shortcuts = $"Shortcuts: {Shortcut('G', ToggleGlow, "switches the glow")}, {Shortcut('L', ToggleLyrics, "opens the lyrics")}, {Shortcut('C', ToggleCover, "opens the cover page")}, {Shortcut('S', SwitchStyle, "goes to the next lyrics style")}, {Shortcut('D', ToggleDesktop, "shows the lyrics over the desktop")}, {Shortcut('M', SwapScreens, "swaps the two screens")}.";
+        _shortcuts = _shortcuts.TrimEnd('.') + $", {Shortcut('J', ToggleDj, "switches DJ Mode")}, {Shortcut('N', MixNow, "mixes the next song in now")}.";
         if (taken.Count > 0) _tray.Notify($"Another app already uses {string.Join(" and ", taken)}. You can still use the tray menu.");
 
         _media.SteadyChanged += OnPlaying;
@@ -117,6 +128,7 @@ public partial class App : Application
         _settings.Changed += KeepAwake;
         _media.ArtChanged += PickColors;
         _media.TrackChanged += OnTrack;
+        _media.BlendStarted += OnBlend;
         // The length is the last thing that was missing.
         _media.DurationChanged += () => LookUp(60);
         _settings.Changed += PickColors;
@@ -170,15 +182,88 @@ public partial class App : Application
         if (t is not null && t.Key != _songKey)
         {
             if (_settings.Shuffle && _songKey is not null) _history.Quietly(() => _settings.Style = Settings.Another(_settings.Style, Random.Shared));
-            if (_songKey is not null && _settings.SpaceShuffle == SpaceShuffle.EverySong) NextPlanet();
+            if (_songKey is not null && _blended != t.Key) { if (_dj.On) Fly(); else if (_settings.SpaceShuffle == SpaceShuffle.EverySong) NextPlanet(); }
+            // The DJ goes from lyrics to lyrics, without the cover page in between.
+            if (_dj.On && _view.Page == Page.Lyrics) _view.Flow.Chosen();
             _view.Flow.NewSong();
-            _songSpace.NewSong();
+            if (_blended != t.Key) _songSpace.NewSong(_dj.On && _songKey is not null);
+            if (_dj.On) _glow.Flare();
         }
+        _blended = null;
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
         if (t is not null) _songKey = t.Key;
         // Players report the new length a moment after the new title, and LRCLIB matches on it.
         LookUp(900);
     }
+
+    /// <summary>The song that the pictures already belong to.</summary>
+    string? _blended;
+
+    /// <summary>The DJ's transition begins: the pictures set off to the next song, the lyrics follow when it takes over.</summary>
+    void OnBlend()
+    {
+        if (_media.Coming is not { } next || next.Key == _songKey) return;
+        _blended = next.Key;
+        Fly();
+        _songSpace.NewSong(true);
+    }
+
+    /// <summary>Where the user was before the DJ began to fly, and where it flew last.</summary>
+    (SpaceBody Body, SpaceBody? Focus) _home;
+    SpaceBody? _flown;
+
+    /// <summary>With a space background every transition goes to another planet.</summary>
+    void Fly()
+    {
+        if (_settings.Background != LyricsBackground.Space) { if (_settings.SpaceShuffle == SpaceShuffle.EverySong) NextPlanet(); return; }
+        if (_settings.SpaceMatch) return;
+        if (_flown is null) _home = (_settings.Space, _settings.SpaceFocus);
+        NextPlanet();
+        _flown = _settings.Space;
+    }
+
+    void OnDj()
+    {
+        if (!_dj.On)
+        {
+            // Unless the user has chosen something else since, everything looks as it did before.
+            if (_flown is { } last && last == _settings.Space && _settings.SpaceShuffle == SpaceShuffle.Off && !_settings.SpaceMatch) _history.Quietly(() => (_settings.Space, _settings.SpaceFocus) = _home);
+            _flown = null;
+        }
+        if (_dj.Player is { } player && !_djKnown)
+        {
+            _djKnown = true;
+            player.LyricsReady += song => { if (_media.OwnPlayer && song == player.Current) LookUp(0); };
+        }
+    }
+    bool _djKnown;
+    LoadedSong? _worded;
+
+    internal void ToggleDj()
+    {
+        if (!_dj.On) { _dj.Turn(true); ShowDj(); }
+        else if (_djWindow is { IsVisible: true }) { _dj.Turn(false); _djWindow.Close(); }
+        else ShowDj();
+    }
+
+    DjWindow? _djWindow;
+    internal DjWindow? DjWindow => _djWindow;
+    void ShowDj()
+    {
+        if (_djWindow is null)
+        {
+            _djWindow = new DjWindow(_dj, _settings, _view.AskLyrics);
+            _djWindow.Closed += (_, _) => _djWindow = null;
+            _djWindow.Place(_settings);
+            _djWindow.Topmost = _view.IsOpen;
+            _djWindow.Show();
+        }
+        _djWindow.Topmost = _view.IsOpen;
+        if (_djWindow.WindowState == WindowState.Minimized) _djWindow.WindowState = WindowState.Normal;
+        if (!LyricsWindow.Quiet) _djWindow.Activate();
+    }
+
+    void MixNow() { if (_dj.On) _dj.Player!.MixNow(); else ToggleDj(); }
 
     /// <summary>Another planet, or another of the user's photos.</summary>
     void NextPlanet()
@@ -227,7 +312,16 @@ public partial class App : Application
         _lookupOffline = false;
         // A song that has not started yet has no length to look for.
         if (_media.Track is not { } track || _media.Guessing) return;
-        if (_media is DemoMedia)
+        if (_media.OwnPlayer)
+        {
+            // The DJ has them ready before the song begins.
+            if (_dj.Player!.Current is not { Asked: true } now || now == _worded && _lyricsState != LyricsState.Looking) return;
+            _worded = now;
+            var words = Make(now.Lrc, now.Pcm.Seconds);
+            SetLyrics(words, words is null ? LyricsState.None : LyricsState.Found);
+            return;
+        }
+        if (_system is DemoMedia)
         {
             // The second demo song has no lyrics on purpose, to show the cover page staying up.
             var demo = track.Title == "Paper Lanterns" ? Make(DemoMedia.Lyrics, _media.Duration) : null;
@@ -349,6 +443,7 @@ public partial class App : Application
         _glow.Refresh();
         KeepAwake();
         if (_settingsWindow is not null) _settingsWindow.Topmost = _view.IsOpen;
+        if (_djWindow is not null) _djWindow.Topmost = _view.IsOpen;
         if (_view.IsOpen && _lookupOffline) LookUp(0);
     }
 
@@ -369,7 +464,7 @@ public partial class App : Application
 
     void OnPower(object s, PowerModeChangedEventArgs e) => Dispatcher.BeginInvoke(async () =>
     {
-        if (e.Mode == PowerModes.Suspend) { _asleep = true; Suspend(); }
+        if (e.Mode == PowerModes.Suspend) { _asleep = true; _dj.Player?.Pause(); Suspend(); }
         else if (e.Mode == PowerModes.Resume)
         {
             await Task.Delay(1500);        // audio and media services need a moment after waking
@@ -428,7 +523,8 @@ public partial class App : Application
             SystemEvents.DisplaySettingsChanged -= OnDisplays;
             NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
             _settings.SaveNow();
-            if (_media is not DemoMedia) Log.Write("Afterglow closes");
+            if (_system is not DemoMedia) Log.Write("Afterglow closes");
+            _dj.Dispose();
             _wallpaper.Close();
             _songs.History.Saved.Wait(1500);
             _hotkeys.Dispose();

@@ -173,7 +173,7 @@ public sealed class SongSpace
     readonly LookHistory _history;
     readonly DispatcherTimer _soon = new(DispatcherPriority.Normal);
     LyricsTimeline? _lyrics;
-    bool _art, _done, _on, _artUsed;
+    bool _art, _done, _on, _artUsed, _fly;
     SpaceBody? _before, _chosen;
     double _started, _last = double.NegativeInfinity;
 
@@ -207,9 +207,10 @@ public sealed class SongSpace
         _soon.Start();
     }
 
-    public void NewSong()
+    /// <param name="fly">The DJ flies from one planet to another, so it can't be the same one again.</param>
+    public void NewSong(bool fly = false)
     {
-        (_art, _done, _artUsed, _lyrics, _started) = (false, false, false, null, MediaSource.Now());
+        (_art, _done, _artUsed, _lyrics, _started, _fly) = (false, false, false, null, MediaSource.Now(), fly);
         _before = _chosen;
         In(Patience);
     }
@@ -218,11 +219,11 @@ public sealed class SongSpace
     {
         _lyrics = lyrics;
         if (lyrics is null || !_done || !On || MediaSource.Now() - _started > Late || Choose() is not { } c) return;
-        if (c.Sure && c.Body != _chosen) In(0);
+        if (c.Sure && c.Body != _chosen && !_fly) In(0);
         else if (c.Motion is { } m && m != _s.SpaceMotion) _history.Quietly(() => _s.SpaceMotion = m);
     }
 
-    SpaceMatch.Choice? Choose() => _media.Track is { } track
+    SpaceMatch.Choice? Choose() => (_media.Coming ?? _media.Track) is { } track
         ? SpaceMatch.Choose(track, _media.Art is { } art ? SpaceMatch.Cover.Of(art) : null, _lyrics, _s.SpaceMotion == SpaceMotion.Still, _before) : null;
 
     void Set()
@@ -232,6 +233,7 @@ public sealed class SongSpace
         (_done, _artUsed) = (true, _art);
         _soon.Stop();
         if (!On) return;
+        if (_fly && c.Body == (_before ?? _s.Space)) c = c with { Body = Sky.Another(c.Body, Random.Shared), Why = "to fly somewhere new" };
         (_chosen, _last) = (c.Body, MediaSource.Now());
         _s.MatchNote = $"{c.Body.Name()}{(c.Why.Length > 0 ? ", " + c.Why : "")}.";
         _history.Quietly(() =>

@@ -16,7 +16,7 @@ static partial class DjChecks
         string? lrc = lyrics && s.Sings ? s.Lrc() : null;
         var words = LyricsTimeline.FromLrc(lrc, pcm.Seconds);
         if (words is not null) facts.SetLyrics(words);
-        var l = new LoadedSong(new DjSong { Id = s.Title, Title = s.Title, Artist = s.Artist, Path = s.Title + ".wav", Facts = facts }, pcm, facts) { Lrc = lrc, Lyrics = words };
+        var l = new LoadedSong(new DjSong { Id = s.Title, Title = s.Title, Artist = s.Artist, Path = s.Title + ".wav", Facts = facts }, pcm, facts) { Lrc = lrc};
         lock (Loaded) return Loaded[s.Title + lyrics] = l;
     }
 

@@ -47,12 +47,16 @@ public partial class PlayerWindow : Window
         SongArtist.Text = t is null ? "Start a song in any music app" : t.Artist;
         SongTitle.ToolTip = t?.Title;
         PrevButton.IsEnabled = PlayButton.IsEnabled = NextButton.IsEnabled = t is not null;
+        if (_late) ShowArt();
     }
+    /// <summary>A cover came before its song.</summary>
+    bool _late;
 
     void ShowState() => PlayButton.Content = _media.IsPlaying ? "\uE769" : "\uE768";
 
     void ShowArt()
     {
+        if (_late = _media.Coming is not null) return;
         var art = _media.Art;
         NoArt.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
         Art.Background = art is null ? new SolidColorBrush(Color.FromRgb(0x1B, 0x1A, 0x24)) : Fill(art.Image);

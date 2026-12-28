@@ -64,6 +64,9 @@ static class Program
             case "dj-set": Run(() => DjChecks.SetAsync(Check)); break;
             case "dj-hard": Run(() => DjChecks.HardAsync(Check)); break;
             case "dj-hour": Run(() => DjChecks.HourAsync(Check, args.Length > 1 ? int.Parse(args[1]) : 1)); break;
+            case "dj-app": DjChecks.App(Check, args.Length > 1 && !args[1].StartsWith('-') ? args[1] : null); break;
+            case "dj-ai": Run(() => DjChecks.AiAsync(Check)); break;
+            case "dj-cost": DjChecks.App(Check, null, true); break;
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
             case "screens": Run(() => Stars.ScreensAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "fisheye": Run(() => Styles.FisheyeAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;

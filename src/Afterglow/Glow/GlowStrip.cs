@@ -91,13 +91,22 @@ sealed unsafe class GlowStrip : Forms.NativeWindow, IDisposable
     }
 
     /// <summary>Copies the finished pixels, if there are new ones. On the UI thread.</summary>
-    public bool Take(System.Windows.Media.Imaging.WriteableBitmap to, ref int seen)
+    internal bool Waits(int seen) { lock (_copying) return _done is not null && seen != _version; }
+    static readonly System.Windows.Duration NoWait = new(TimeSpan.Zero);
+    public unsafe bool Take(System.Windows.Media.Imaging.WriteableBitmap to, ref int seen)
     {
         lock (_copying)
         {
             if (_done is null || seen == _version) return false;
+            // While the graphics card still copies the picture before, this one is left out: waiting for it would hold up the whole app.
+            if (!to.TryLock(NoWait)) return false;
+            try
+            {
+                Buffer.MemoryCopy((void*)_done, (void*)to.BackBuffer, (long)to.BackBufferStride * Height, Bytes);
+                to.AddDirtyRect(new System.Windows.Int32Rect(0, 0, Width, Height));
+            }
+            finally { to.Unlock(); }
             seen = _version;
-            to.WritePixels(new System.Windows.Int32Rect(0, 0, Width, Height), (nint)_done, (int)Bytes, Width * 4);
             return true;
         }
     }
