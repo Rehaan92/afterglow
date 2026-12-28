@@ -49,6 +49,11 @@ sealed class GlowLayer : Canvas
     void Show()
     {
         Volatile.Write(ref _waiting, 0);
-        foreach (var e in _edges) if (e.Strip.Take(e.Picture, ref e.Seen)) Uploads++;
+        bool late = false;
+        foreach (var e in _edges) if (e.Strip.Take(e.Picture, ref e.Seen)) Uploads++; else late |= e.Strip.Waits(e.Seen);
+        // The last picture must arrive in the end, or a light that goes out would stay on.
+        if (late) Again();
     }
+
+    async void Again() { await Task.Delay(8); Arrived(); }
 }

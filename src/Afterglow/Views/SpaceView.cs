@@ -21,7 +21,7 @@ readonly record struct SpaceMoment(double Turn, double Drift, double Beat, doubl
 /// </summary>
 sealed class SpaceView : Grid
 {
-    const double FadeTime = 1.3;
+    const double FadeTime = 0.7;
 
     /// <summary>What to show; anything else can change without starting again.</summary>
     readonly record struct Want(SpaceBody Body, SpaceAngle Angle, string? Photo, double Width, double Height);
@@ -34,8 +34,13 @@ sealed class SpaceView : Grid
     SpaceScene? _now, _old;
     Want _want;
     double _fade = 1, _turn, _drift, _turning, _drifting, _beating;
-    bool _loading;
+    bool _loading, _driven, _flies;
+    readonly Streaks _streaks = new();
+    /// <summary>The filter of the old picture, until the new one is half there.</summary>
+    (SpaceFilter Filter, double Strength, double Brightness) _look, _lookBefore;
     (Rect, double, double, bool) _shaded;
+    /// <summary>How far the flight from one planet to the next is, for the checks.</summary>
+    internal double Flight => _flies && _fade < 1 ? _fade : -1;
 
     /// <summary>Something has been loaded, so a frame is needed even while the music is paused.</summary>
     public event Action? Ready;
@@ -51,6 +56,7 @@ sealed class SpaceView : Grid
         _graded.RenderTransform = _larger;
         _graded.RenderTransformOrigin = new Point(0.5, 0.5);
         Children.Add(_soft);
+        Children.Add(_streaks);
         Children.Add(_shade);
     }
 
@@ -66,12 +72,22 @@ sealed class SpaceView : Grid
     /// <param name="bass">0 to 1.</param>
     /// <param name="lyrics">Where the words are; it is a little darker there.</param>
     /// <param name="calm">Nothing moves, because a game needs the graphics card.</param>
-    public void Update(Settings s, double width, double height, double scale, ColorPair colors, double dt, double bass, Rect lyrics, bool calm)
+    /// <param name="blend">0 to 1 while the DJ goes from one song to the next: the change of the picture is then a flight that follows it.</param>
+    public void Update(Settings s, double width, double height, double scale, ColorPair colors, double dt, double bass, Rect lyrics, bool calm, double? blend = null)
     {
         Visibility = Visibility.Visible;
         bool photo = s.Background == LyricsBackground.Photo;
         var want = new Want(photo ? default : s.Space, photo || !s.Space.IsPlanet() ? default : s.SpaceView, photo ? s.Photo ?? "" : null, width, height);
-        if (want != _want) { _want = want; Build(want, scale); }
+        if (want != _want)
+        {
+            (_want, _driven, _flies) = (want, blend is not null, blend is not null && !calm && !photo && s.SpaceMotion != SpaceMotion.Still);
+            _lookBefore = _look;
+            Build(want, scale);
+        }
+        // Without a new picture the filter changes at once.
+        if (!_loading && _fade >= 1) _look = (s.SpaceFilter, s.FilterStrength, s.SpaceBrightness);
+        else if (!_driven) _lookBefore = _look = (s.SpaceFilter, s.FilterStrength, s.SpaceBrightness);
+        else _look = (s.SpaceFilter, s.FilterStrength, s.SpaceBrightness);
 
         double Towards(double now, bool on) => now + ((on ? 1 : 0) - now) * (1 - Math.Exp(-dt / 0.8));
         _turning = Towards(_turning, !calm && s.SpaceMotion is SpaceMotion.SlowSpin or SpaceMotion.BeatPulse);
@@ -80,18 +96,36 @@ sealed class SpaceView : Grid
         _turn += dt * (_turning + 0.25 * _drifting);
         _drift += dt * _drifting;
         var moment = new SpaceMoment(_turn, _drift, bass * _beating, dt);
-        if (_fade < 1)
+        if (_fade < 1 && !_loading)
         {
-            _fade = Math.Min(1, _fade + dt / FadeTime);
-            if (_now is not null) _now.Opacity = _fade * _fade * (3 - 2 * _fade);
+            // Never quicker than it would go by itself, so that it stays smooth.
+            _fade = _driven ? Math.Min(1, _fade + Math.Clamp((blend ?? 1) - _fade, 0, dt / FadeTime)) : Math.Min(1, _fade + dt / FadeTime);
+            double seen = _flies ? (_fade - 0.30) / 0.40 : _fade;
+            seen = Math.Clamp(seen, 0, 1);
+            if (_now is not null) _now.Opacity = seen * seen * (3 - 2 * seen);
+            if (_flies)
+            {
+                _old?.Leave(Math.Clamp(_fade / 0.70, 0, 1));
+                _now?.Arrive(Math.Clamp((_fade - 0.30) / 0.70, 0, 1));
+            }
             if (_fade >= 1 && _old is not null) { _layers.Children.Remove(_old); _old = null; }
         }
+        _streaks.Update(_flies && _fade < 1 && !_loading ? Math.Pow(Math.Sin(Math.PI * Math.Clamp(_fade, 0, 1)), 1.4) * 0.85 : 0, dt);
         foreach (var scene in new[] { _old, _now })
             scene?.Update(moment with { Turn = moment.Turn - scene.Born.Turn, Drift = moment.Drift - scene.Born.Drift }, s);
 
         // No filter and no blur costs nothing.
-        bool grade = s.SpaceBrightness != 1 || s.SpaceFilter != SpaceFilter.Natural && s.FilterStrength > 0;
-        if (grade) _grade.Set(s.SpaceFilter, s.FilterStrength, s.SpaceBrightness, colors);
+        var (filter, strength, bright) = _look;
+        if (_driven && (_loading || _fade < 1))
+        {
+            // One filter goes before the other comes.
+            double part = _loading ? 0 : _fade;
+            bright = _lookBefore.Brightness + (_look.Brightness - _lookBefore.Brightness) * part;
+            if (_lookBefore.Filter == filter) strength = _lookBefore.Strength + (strength - _lookBefore.Strength) * part;
+            else (filter, strength) = part < 0.5 ? (_lookBefore.Filter, _lookBefore.Strength * (1 - 2 * part)) : (filter, strength * (2 * part - 1));
+        }
+        bool grade = bright != 1 || filter != SpaceFilter.Natural && strength > 0;
+        if (grade) _grade.Set(filter, strength, bright, colors);
         if (_graded.Effect is not null != grade) _graded.Effect = grade ? _grade : null;
         double radius = s.SpaceBlur * s.SpaceBlur * 90 * Math.Min(width / 1700, height / 1080);
         if (radius < 0.5) { if (_soft.Effect is not null) { _soft.Effect = null; CacheMode = null; _larger.ScaleX = _larger.ScaleY = 1; } }
@@ -133,6 +167,7 @@ sealed class SpaceView : Grid
     async void Build(Want want, double scale)
     {
         _loading = true;
+        Watchdog.Doing = $"a new background, {want.Body}";
         SpaceScene? made = null;
         try
         {
@@ -163,6 +198,19 @@ abstract class SpaceScene : Canvas
     /// <summary>How far everything had turned when this picture came, so that each planet starts with its best side.</summary>
     public (double Turn, double Drift) Born { get; set; }
     public abstract void Update(in SpaceMoment m, Settings s);
+
+    /// <summary>The flight to the next one: this one passes by.</summary>
+    /// <param name="t">0 to 1.</param>
+    public virtual void Leave(double t) => Zoom(1 + 0.9 * t * t);
+    /// <summary>The flight comes to rest here.</summary>
+    public virtual void Arrive(double t) => Zoom(1 + 0.32 * Math.Pow(1 - t, 3));
+
+    void Zoom(double by)
+    {
+        if (by == 1) { RenderTransform = Transform.Identity; return; }
+        RenderTransformOrigin = new Point(0.5, 0.52);
+        if (RenderTransform is ScaleTransform { IsFrozen: false } z) z.ScaleX = z.ScaleY = by; else RenderTransform = new ScaleTransform(by, by);
+    }
 
     protected static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
 
@@ -342,22 +390,27 @@ sealed class PlanetScene : SpaceScene
         var about = Sky.Bodies[body];
         var pose = Find(body, angle, w, h);
         // One pixel of the map for one of the screen where the ball faces you, as far as the map goes.
-        int width = Math.Clamp((int)Math.Ceiling(2 * Math.PI * pose.R * scale / 1024) * 1024, 1024, 6144);
+        // Few sizes, so that two screens can share one, and no more than 4096: beyond that nobody sees a difference, but the memory doubles.
+        double need = 2 * Math.PI * pose.R * scale;
+        int width = Most ?? (need <= 1024 ? 1024 : need <= 2048 ? 2048 : 4096);
         var map = Sky.Load(about.Map, width);
         var night = body == SpaceBody.Earth && angle == SpaceAngle.NightSide ? Sky.Load("earth-night", 3072) : null;
         var ring = body == SpaceBody.Saturn ? Sky.Load("ring", 0) : null;
-        var rim = Task.Run(() => Rim(about, body == SpaceBody.Sun, pose, w, h));
+        var rim = Task.Run(() => Rim(about, body == SpaceBody.Sun, pose, w, h, angle));
         var stars = Task.Run(() => (Stars((int)Math.Min(2560, w * scale), (int)(Math.Min(2560, w * scale) * h / w), body == SpaceBody.Sun ? 0.3 : 1)));
-        return new PlanetScene(body, angle, w, h, scale, pose, await map, night is null ? null : await night, ring is null ? null : await ring, await rim, await stars);
+        var sheet = await map;
+        // Measuring a picture this large takes a moment in which nothing else could happen.
+        double light = await Task.Run(() => Brightness(sheet, true));
+        return new PlanetScene(body, angle, w, h, scale, pose, sheet, light, night is null ? null : await night, ring is null ? null : await ring, await rim, await stars);
     }
 
-    PlanetScene(SpaceBody body, SpaceAngle angle, double w, double h, double scale, Pose pose, BitmapSource map, BitmapSource? night, BitmapSource? ring, BitmapSource rim, BitmapSource stars)
+    PlanetScene(SpaceBody body, SpaceAngle angle, double w, double h, double scale, Pose pose, BitmapSource map, double bright, BitmapSource? night, BitmapSource? ring, BitmapSource rim, BitmapSource stars)
     {
-        (_w, _h, Width, Height) = (w, h, w, h);
+        (_w, _h, Width, Height, _angle) = (w, h, w, h, angle);
         bool shines = body == SpaceBody.Sun;
         double strong = angle switch { SpaceAngle.NightSide => 0.45, SpaceAngle.Horizon => 0.9, _ => 1 };
         // The light at the edge is bright too, whatever the planet is like.
-        Light = Math.Max(1.3 * Brightness(map, true) * (shines ? 1.1 : strong), angle switch { SpaceAngle.Horizon => 0.52, SpaceAngle.NightSide => 0.27, _ => 0.16 });
+        Light = Math.Max(1.3 * bright * (shines ? 1.1 : strong), angle switch { SpaceAngle.Horizon => 0.52, SpaceAngle.NightSide => 0.27, _ => 0.16 });
         _speed = angle == SpaceAngle.Horizon ? 0.55 : 1.5;
         _sky = Put(stars, -w * 0.02, -h * 0.02, w * 1.04, h * 1.04);
         _sky.RenderTransform = _skyMove;
@@ -384,12 +437,15 @@ sealed class PlanetScene : SpaceScene
         _port = port;
         _rings = ring is not null;
         _still = new BitmapCache(scale);
-        Image Glow() { var i = new Image { Source = rim, Width = w, Height = h, Stretch = Stretch.Fill }; _world.Children.Add(i); return i; }
+        double more = More(shines, angle, w, h);
+        Image Glow() { var i = new Image { Source = rim, Width = w + 2 * more, Height = h + 2 * more, Stretch = Stretch.Fill }; SetLeft(i, -more); SetTop(i, -more); _world.Children.Add(i); return i; }
         _rim = Glow();
         _beat = Glow();
         _beat.Opacity = 0;
     }
 
+    /// <summary>For the checks.</summary>
+    internal static int? Most;
     readonly double _start;
     readonly Viewport3D _port;
     readonly BitmapCache _still;
@@ -412,9 +468,9 @@ sealed class PlanetScene : SpaceScene
         _globe.Spin = _start + m.Turn * _speed;
         double a = m.Drift * 0.11, on = m.Drift > 0 ? Math.Min(1, m.Drift / 3) : 0;
         var size = (ScaleTransform)_move.Children[0];
-        size.ScaleX = size.ScaleY = 1 + on * (0.035 + 0.015 * Math.Sin(a * 0.8));
-        ((TranslateTransform)_move.Children[1]).X = on * _w * 0.014 * Math.Sin(a);
-        ((TranslateTransform)_move.Children[1]).Y = on * _h * 0.012 * Math.Sin(a * 0.73 + 1);
+        size.ScaleX = size.ScaleY = (1 + on * (0.035 + 0.015 * Math.Sin(a * 0.8))) * _near;
+        ((TranslateTransform)_move.Children[1]).X = on * _w * 0.014 * Math.Sin(a) + _w * _aside.X;
+        ((TranslateTransform)_move.Children[1]).Y = on * _h * 0.012 * Math.Sin(a * 0.73 + 1) + _h * _aside.Y;
         _skyMove.X = on * _w * 0.005 * Math.Sin(a);
         // The light at the edge is a little weaker between two beats, and twice as strong on them.
         _rim.Opacity = 0.9;
@@ -422,12 +478,38 @@ sealed class PlanetScene : SpaceScene
         if (_beat.Visibility == Visibility.Visible != m.Beat > 0.01) _beat.Visibility = m.Beat > 0.01 ? Visibility.Visible : Visibility.Hidden;
     }
 
-    /// <summary>The light at the edge of the ball: thin air that the sun shines through, or the Sun's own glow. Worked out once at half size, it is soft anyway.</summary>
-    static BitmapSource Rim(Sky.Body about, bool sun, Pose p, double w, double h)
+    double _near = 1; Vector _aside;
+    /// <summary>A planet that reaches over the border of the screen can't come from far away, so it rises from there instead.</summary>
+    bool Large => _angle is SpaceAngle.Horizon or SpaceAngle.CloseUp;
+    readonly SpaceAngle _angle;
+
+    public override void Leave(double t)
     {
+        double e = t * t;
+        // Past us, to the left and below. A ball that is cut by the border only moves out over that border, or the cut would show.
+        (_near, _aside) = Large ? (1 + 0.25 * e, _angle == SpaceAngle.CloseUp ? new Vector(0.5 * e, 0) : new Vector(0, 0.62 * e)) : (1 + 2.1 * e, new Vector(-0.55 * e, 0.42 * e));
+    }
+
+    public override void Arrive(double t)
+    {
+        double e = Math.Pow(1 - t, 3);
+        (_near, _aside) = Large ? (1, _angle == SpaceAngle.CloseUp ? new Vector(0.72 * e, 0) : new Vector(0, 0.7 * e)) : (1 - 0.94 * e, new Vector(0.16 * e, -0.10 * e));
+    }
+
+    /// <summary>How much larger than the screen the light around a ball is that can be seen whole.</summary>
+    static double More(bool sun, SpaceAngle angle, double w, double h) => (sun ? 0.38 : angle is SpaceAngle.Horizon or SpaceAngle.CloseUp ? 0 : 0.1) * Math.Min(w, h);
+
+    /// <summary>The light at the edge of the ball: thin air that the sun shines through, or the Sun's own glow. Worked out once at half size, it is soft anyway.</summary>
+    static BitmapSource Rim(Sky.Body about, bool sun, Pose p, double w, double h, SpaceAngle angle)
+    {
+        // Where the border of this picture comes into sight during a flight, the light must have ended before it.
+        double more = More(sun, angle, w, h), min = Math.Min(w, h);
+        (p, w, h) = (p with { X = p.X + more, Y = p.Y + more }, w + 2 * more, h + 2 * more);
+        double reach = angle switch { SpaceAngle.Horizon => p.Y - p.R, SpaceAngle.CloseUp => p.X - p.R, _ => Math.Min(Math.Min(p.X, p.Y), Math.Min(w - p.X, h - p.Y)) - p.R };
         double k = Math.Min(0.6, 1300 / Math.Max(w, h));
         int pw = (int)Math.Ceiling(w * k), ph = (int)Math.Ceiling(h * k);
-        double cx = p.X * pw / w, cy = p.Y * ph / h, r = p.R * pw / w, unit = Math.Min(w, h) * pw / w;
+        double cx = p.X * pw / w, cy = p.Y * ph / h, r = p.R * pw / w, unit = min * pw / w;
+        reach *= pw / w;
         var light = new Vector(p.Sun.X, -p.Sun.Y);
         light.Normalize();
         // The sharpest part is only as wide as a hair. Large balls have it a little wider.
@@ -445,6 +527,7 @@ sealed class PlanetScene : SpaceScene
                 else { white = 0.8 * Math.Exp(out_ / (near * 0.8)); glow = 0.62 * Math.Exp(out_ / inside) + 0.35 * Math.Exp(out_ / (near * 2)); }
                 // Bright right at the edge, to cover its steps, but the Sun itself stays clear.
                 if (sun) { if (out_ < 0) glow = 0.22 * Math.Exp(out_ / inside) + 0.78 * Math.Exp(out_ / (near * 0.7)); white *= 0.5; }
+                if (out_ > reach * 0.35) glow *= Smooth((reach - out_) / (reach * 0.65));
                 double a = Math.Clamp(glow * lit, 0, 1), t = Math.Clamp(white * lit * 0.85, 0, 1);
                 // Slightly uneven, so that the fading does not show as steps
                 double grain = ((x * 7 + y * 13 + (x ^ y) * 5 & 15) - 7.5) / 15 / 255;

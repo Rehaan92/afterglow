@@ -43,6 +43,7 @@ public sealed class Settings
     /// <summary>Middle of the lyrics as a share of the screen, or null for where the style puts them.</summary>
     [Look] public double? LyricsX { get; set; }          // 0.1..0.9
     [Look] public double? LyricsY { get; set; }
+    public Dj.DjSettings Dj { get; set; } = new();
     /// <summary>Looks the user has saved, by name.</summary>
     public List<Preset> Presets { get; set; } = [];
     /// <summary>The single choice of versions before 1.2.</summary>
@@ -64,6 +65,10 @@ public sealed class Settings
     [Look] public double SpaceBrightness { get; set; } = 1;      // 0.4..1.6
     [Look] public double SpaceBlur { get; set; }                 // 0..1
     [Look, JsonConverter(typeof(JsonStringEnumConverter))] public SpaceShuffle SpaceShuffle { get; set; }
+    /// <summary>The space background is chosen for each song by SpaceMatch.</summary>
+    [Look] public bool SpaceMatch { get; set; }
+    /// <summary>What was chosen for this song, and why.</summary>
+    [JsonIgnore] public string? MatchNote { get; set; }
     /// <summary>The planet that the camera has flown to in the solar system.</summary>
     [Look] public SpaceBody? SpaceFocus { get; set; }
     /// <summary>The user's own photos, copied into the app's folder, and the one that is shown.</summary>
@@ -154,6 +159,7 @@ public sealed class Settings
     /// <summary>Brings values from a file or a saved look back into range.</summary>
     internal void Clamp()
     {
+        (Dj ??= new()).Clamp();
         Thickness = Math.Clamp(Thickness, 1, 10);
         Spread = Math.Clamp(Spread, 20, 220);
         Intensity = Math.Clamp(Intensity, 0.2, 1.5);
@@ -245,19 +251,36 @@ public static class AutoStart
 
     public static bool Enabled
     {
-        get { if (StoreApp.Installed) return StoreApp.StartsWithWindows; using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Name) is string; }
+        get => StoreApp.Installed ? StoreApp.StartsWithWindows : Read() is not null;
         set
         {
-            if (StoreApp.Installed) { StoreApp.StartsWithWindows = value; return; }
-            using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) k.SetValue(Name, Command); else k.DeleteValue(Name, false);
+            if (StoreApp.Installed) StoreApp.StartsWithWindows = value;
+            else lock (_gate) Write(value ? Command : null);
         }
     }
 
-    /// <summary>Follows the .exe if it was moved since the option was switched on.</summary>
-    public static void Repair()
+    static readonly object _gate = new();
+    /// <summary>What Windows starts now, or null. The checks put something else in its place.</summary>
+    internal static Func<string?> Read = () => { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Name) as string; };
+    internal static Action<string?> Write = command =>
     {
-        if (StoreApp.Installed) return;
-        try { if (Enabled) Enabled = true; } catch (Exception ex) { Log.Write("Startup", ex); }
+        using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (command is not null) k.SetValue(Name, command); else k.DeleteValue(Name, false);
+    };
+
+    /// <summary>Follows the .exe if it was moved since the option was switched on. Security software can hold this up for half a minute, so nothing waits for it.</summary>
+    public static Task Repair() => StoreApp.Installed ? Task.CompletedTask : Task.Run(() =>
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { lock (_gate) if (Read() is { } now && now != Command) Write(Command); }
+        catch (Exception ex) { Log.Write($"Start with Windows could not be updated, after {clock.Elapsed.TotalSeconds:0.0} s: {ex.GetType().Name}"); }
+    });
+
+    /// <summary>The user's choice, without holding up the window. Windows' own switch for Store apps answers at once.</summary>
+    public static Task SetAsync(bool on)
+    {
+        if (!StoreApp.Installed) return Task.Run(() => Enabled = on);
+        Enabled = on;
+        return Task.CompletedTask;
     }
 }

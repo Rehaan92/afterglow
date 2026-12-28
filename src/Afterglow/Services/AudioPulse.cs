@@ -131,7 +131,7 @@ public sealed class AudioPulse : IDisposable
             AudioClientStreamFlags.Loopback | base.GetAudioClientStreamFlags();
     }
 
-    sealed class DeviceWatcher(Action changed) : IMMNotificationClient
+    internal sealed class DeviceWatcher(Action changed) : IMMNotificationClient
     {
         public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
         {

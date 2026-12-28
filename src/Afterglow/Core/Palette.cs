@@ -11,6 +11,8 @@ public readonly record struct ColorPair(Color A, Color B)
 public static class Palette
 {
     const int Bins = 36;
+    /// <summary>For covers without colour.</summary>
+    public static readonly ColorPair Grey = new(Color.FromRgb(0xC9, 0xD6, 0xFF), Color.FromRgb(0x7E, 0x8C, 0xC4));
 
     /// <param name="bgra">32-bit BGRA pixels, tightly packed.</param>
     public static ColorPair Extract(byte[] bgra)
@@ -39,7 +41,7 @@ public static class Palette
 
         double sum = weight.Sum();
         if (total == 0 || sum < total * 0.004)   // black-and-white cover
-            return new ColorPair(Color.FromRgb(0xC9, 0xD6, 0xFF), Color.FromRgb(0x7E, 0x8C, 0xC4));
+            return Grey;
 
         double Score(int b) => weight[b] + 0.5 * (weight[(b + 1) % Bins] + weight[(b + Bins - 1) % Bins]);
         double Hue(int b) => (Math.Atan2(sinSum[b], cosSum[b]) * 180 / Math.PI + 360) % 360;
@@ -124,9 +126,24 @@ public sealed class ColorFade(Func<double> now, ColorPair initial)
     const double Seconds = 1.0;
     readonly object _gate = new();
     ColorPair _from = initial, _to = initial;
-    double _start = double.NegativeInfinity;
+    double _start = double.NegativeInfinity, _share, _left;
+    bool _driven;
 
-    public bool Active => now() - _start < Seconds;
+    /// <summary>While this gives a number, a change that begins follows it instead of taking its usual second.</summary>
+    public Func<double?>? Drive { get; set; }
+
+    public bool Active => _driven ? _share < 1 : now() - _start < Seconds;
+
+    /// <summary>How far the change is.</summary>
+    double Share()
+    {
+        if (!_driven) return Math.Clamp((now() - _start) / Seconds, 0, 1);
+        double t = now(), dt = Math.Clamp(t - _left, 0, 0.1), goal = Drive?.Invoke() ?? 1;
+        _left = t;
+        // Never a jump, whatever it follows
+        if (goal > _share) _share = Math.Min(goal, _share + dt / 0.35);
+        return _share;
+    }
 
     public ColorPair Current
     {
@@ -134,7 +151,7 @@ public sealed class ColorFade(Func<double> now, ColorPair initial)
         {
             lock (_gate)
             {
-                double t = Math.Clamp((now() - _start) / Seconds, 0, 1);
+                double t = Share();
                 t = t * t * (3 - 2 * t);
                 return new ColorPair(Palette.Lerp(_from.A, _to.A, t), Palette.Lerp(_from.B, _to.B, t));
             }
@@ -149,6 +166,7 @@ public sealed class ColorFade(Func<double> now, ColorPair initial)
             _from = Current;
             _to = next;
             _start = now();
+            (_driven, _share, _left) = (Drive?.Invoke() is not null, 0, _start);
         }
     }
 }

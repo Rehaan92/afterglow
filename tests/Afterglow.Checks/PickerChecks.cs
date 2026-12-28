@@ -112,7 +112,7 @@ static class PickerChecks
         }
     }
 
-    static void Save(Window w, string dir, string name)
+    internal static void Save(Window w, string dir, string name)
     {
         var root = (FrameworkElement)w.Content;
         var v = new DrawingVisual();
@@ -122,7 +122,7 @@ static class PickerChecks
         SaveBits(b, dir, name);
     }
 
-    static void SaveBits(BitmapSource b, string dir, string name)
+    internal static void SaveBits(BitmapSource b, string dir, string name)
     {
         Directory.CreateDirectory(dir);
         var e = new PngBitmapEncoder();

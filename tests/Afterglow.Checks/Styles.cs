@@ -65,6 +65,42 @@ static class Styles
         return (double)bright / all;
     }
 
+    /// <summary>Other alphabets in every style. The lines are made up: the sea is blue, the night is long, my heart is here.</summary>
+    public static async Task ScriptsAsync(Action<string, bool, string> check, string? dir, string only = "")
+    {
+        var rig = await Open(new Settings { Icons = IconStyle.Mixed }, 1920, 1080, 1, 3);
+        var screen = new Rect(-2, -2, rig.Root.ActualWidth + 4, rig.Root.ActualHeight + 4);
+        var songs = new (string Name, string[] Lines)[]
+        {
+            ("hindi", ["समुद्र बहुत नीला है", "रात लंबी है और मेरा दिल यहाँ है"]), ("punjabi", ["ਸਮੁੰਦਰ ਬਹੁਤ ਨੀਲਾ ਹੈ", "ਰਾਤ ਲੰਬੀ ਹੈ ਤੇ ਮੇਰਾ ਦਿਲ ਇੱਥੇ ਹੈ"]), ("tamil", ["கடல் நீலமாக இருக்கிறது", "இரவு நீளமானது என் இதயம் இங்கே"]),
+            ("japanese", ["海はとても青いです", "夜は長くて心はここにある"]), ("korean", ["바다는 아주 파랗고", "밤은 길고 내 마음은 여기에"]), ("arabic", ["البحر أزرق جدا", "الليل طويل وقلبي هنا"]), ("russian", ["море очень синее", "ночь длинна и сердце здесь"]),
+        };
+        foreach (var style in Enum.GetValues<LyricsStyle>().Where(x => only == "" || x.ToString() == only))
+        {
+            int bad = 0, places = 0;
+            foreach (var (name, lines) in songs)
+            {
+                rig.Settings.Style = style;
+                await rig.Song($"[00:01.00]{lines[0]}\n[00:05.00]{lines[1]}\n[00:12.00]");
+                rig.Settings.Update();
+                foreach (double t in new[] { 2.6, 7.4 })
+                {
+                    rig.At(t); await Task.Delay(60); rig.At(t + 0.05);
+                    if (rig.Window.Scene is PosterScene poster)
+                    {
+                        var inks = poster.Inks.ToList();
+                        for (int a = 0; a < inks.Count; a++) for (int b = 0; b < a; b++) if (Rect.Intersect(inks[a], inks[b]) is { IsEmpty: false, Width: > 1, Height: > 1 } both && both.Height > 0.05 * inks[a].Height) { bad++; Console.WriteLine($"       {name}: two words overlap by {both.Height:0}"); }
+                    }
+                    foreach (var (_, where, opacity) in rig.Window.Scene?.Shown ?? [])
+                        if (opacity >= 0.3) { places++; if (style == LyricsStyle.Chat ? where.Left < screen.Left || where.Right > screen.Right : !screen.Contains(where)) bad++; }
+                }
+                if (dir is not null) { await Task.Delay(450); rig.Window.Redraw(); Views.Save(rig.Root, Path.Combine(dir, $"script-{style}-{name}.png"), 0.25); }
+            }
+            check($"seven alphabets, {style}: everything stays on the screen", bad == 0 && places >= 14, $"{places} places, {bad} bad");
+        }
+        rig.Window.Close();
+    }
+
     public static async Task FontsAsync(Action<string, bool, string> check, string? dir, string only = "")
     {
         var rig = await Open(new Settings { Icons = IconStyle.Mixed }, 1920, 1200, 1.5, 3);
@@ -164,7 +200,7 @@ static class Styles
                 var word = new PosterWord("GLITCH", 200, TextFace.All[1], null, 5) { Strong = true };
                 byte[] Look(double age, string? file = null)
                 {
-                    word.Show(age, c, true); word.PutAt(100, 260); word.Measure(new Size(900, 400)); word.Arrange(new Rect(80, 40, word.Width, word.Height));
+                    word.Show(age, c, true); word.PutAt(100, 260, (0.70, 0)); word.Measure(new Size(900, 400)); word.Arrange(new Rect(80, 40, word.Width, word.Height));
                     var b = new RenderTargetBitmap(900, 380, 96, 96, PixelFormats.Pbgra32); b.Render(word);
                     if (file is not null && dir is not null) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(dir, file)); e.Save(f); }
                     var px = new byte[900 * 380 * 4]; b.CopyPixels(px, 3600, 0); return px;

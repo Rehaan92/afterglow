@@ -57,7 +57,7 @@ public sealed class PosterPlan
     /// <summary>Without the commas and full stops of a sentence; ! and ? and the apostrophes inside a word stay.</summary>
     static string Clean(string text)
     {
-        string t = text.Trim(',', '.', ';', ':', '"', '\u201C', '\u201D', '\u2026', '(', ')', '[', ']', '\u2014', '-');
+        string t = text.Trim(',', '.', ';', ':', '"', '\u0964', '\u3001', '\u3002', '\u060C', '\u201C', '\u201D', '\u2026', '(', ')', '[', ']', '\u2014', '-');
         return (t.Length == 0 ? text : t).ToUpperInvariant();
     }
 

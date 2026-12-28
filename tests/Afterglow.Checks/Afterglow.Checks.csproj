@@ -13,5 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Afterglow\Afterglow.csproj" />
+    <!-- As in the app itself, so that the start can be measured with a packed build. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>
 </Project>

@@ -20,12 +20,15 @@ public sealed class SongPicker : Window
     internal static SongPicker? Current => _open;
     /// <summary>Shows the steps for connecting Spotify the first time. Set by the app.</summary>
     internal static Action? SetUp { get; set; }
+    /// <summary>While the DJ plays, its own window has the songs. Returns true if that one has been shown.</summary>
+    internal static Func<bool>? Instead { get; set; }
     /// <summary>How long the typing has to pause before Spotify is asked. Spotify counts every search.</summary>
     internal static TimeSpan Patience { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <param name="message">Something that went wrong just now, to show at once.</param>
     public static void Open(SongList songs, MediaSource media, Window? near, string? message = null)
     {
+        if (Instead?.Invoke() == true) return;
         if (_open is null)
         {
             _open = new SongPicker(songs, media);
@@ -34,6 +37,7 @@ public sealed class SongPicker : Window
             _open.Closed += (_, _) => _open = null;
             _open.Show();
         }
+        if (!_open.IsVisible) _open.Show();
         if (message is not null) _open.Tell(message);
         if (!LyricsWindow.Quiet) _open.Activate();
     }
@@ -262,8 +266,12 @@ public sealed class SongPicker : Window
         Tell($"Starting \u201C{line.Title}\u201D\u2026");
         try
         {
-            string? problem = await _songs.PlayAsync(line.Title, line.Artist, line.Uri, line.Ahead);
+            var playing = _songs.PlayAsync(line.Title, line.Artist, line.Uri, line.Ahead, line.Cover);
+            // The song is on the screen already, so the window only comes back if something goes wrong.
+            if (_media.Guessing) Hide();
+            string? problem = await playing;
             Tell(problem);
+            if (problem is not null && !IsVisible) Show();
             // The song plays, and its lyrics are shown.
             if (problem is null) Close();
         }

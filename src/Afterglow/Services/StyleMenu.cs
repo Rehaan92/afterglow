@@ -7,7 +7,11 @@ using Afterglow.Views;
 namespace Afterglow.Services;
 
 /// <summary>What the menu can do besides changing settings.</summary>
-public sealed record MenuActions(Action Panel, Action Player, Action Glow, Action Lyrics, Action Cover, Action Settings, Action Quit, Func<Page?> Page, Action? Songs = null);
+public sealed record MenuActions(Action Panel, Action Player, Action Glow, Action Lyrics, Action Cover, Action Settings, Action Quit, Func<Page?> Page, Action? Songs = null)
+{
+    public Action? Dj { get; init; }
+    public Func<bool>? DjOn { get; init; }
+}
 
 /// <summary>
 /// The menu of the tray icon. Every choice applies at once, and the menu stays open while styles are being tried out.
@@ -34,7 +38,7 @@ public sealed class StyleMenu : ContextMenuStrip
         ToolStripMenuItem Leave(string text, Action action) => Item(text, () => { Close(ToolStripDropDownCloseReason.CloseCalled); action(); });
         var open = Leave("Quick light panel", actions.Panel);
         open.Font = new Font(open.Font, FontStyle.Bold);
-        Items.AddRange([open, Leave("Open player", actions.Player), .. actions.Songs is { } songs ? [Leave("Choose a song", songs)] : Array.Empty<ToolStripItem>(), new ToolStripSeparator()]);
+        Items.AddRange([open, Leave("Open player", actions.Player), .. actions.Songs is { } songs ? [Leave("Choose a song", songs)] : Array.Empty<ToolStripItem>(), .. actions.Dj is { } dj ? [View("AI DJ Mode", "Ctrl+Alt+J", dj, () => actions.DjOn?.Invoke() == true)] : Array.Empty<ToolStripItem>(), new ToolStripSeparator()]);
 
         var style = Group("Lyrics style", Enum.GetValues<LyricsStyle>().Select(v => (v.ToString(), v)), () => _s.Style, v => _s.Style = v);
         style.DropDownItems.Add(new ToolStripSeparator());
@@ -45,7 +49,8 @@ public sealed class StyleMenu : ContextMenuStrip
         background.DropDownItems.OfType<ToolStripMenuItem>().First(i => i.Text == "Space").Click += (_, _) => { Close(ToolStripDropDownCloseReason.CloseCalled); SpacePicker.Open(_s, null); };
         background.DropDownItems.Add(new ToolStripSeparator());
         background.DropDownItems.Add(Group("Particles", Enum.GetValues<ParticleLevel>().Select(v => (v.ToString(), v)), () => _s.Particles, v => _s.Particles = v));
-        background.DropDownItems.Add(Group("Space picture", Enum.GetValues<SpaceBody>().Select(v => (v.Name(), v)), () => _s.Space, v => (_s.Background, _s.Space, _s.SpaceFocus) = (LyricsBackground.Space, v, null)));
+        background.DropDownItems.Add(Group("Space picture", Enum.GetValues<SpaceBody>().Select(v => (v.Name(), v)), () => _s.Space, v => (_s.Background, _s.Space, _s.SpaceFocus, _s.SpaceMatch) = (LyricsBackground.Space, v, null, false)));
+        background.DropDownItems.Add(Switch("Match the song", () => _s.SpaceMatch && _s.Background == LyricsBackground.Space, v => { _s.SpaceMatch = v; if (v) _s.Background = LyricsBackground.Space; }, "Afterglow chooses the space background that suits each song"));
         Items.Add(background);
         Items.Add(Group("Icon style", [("Colour emoji", IconStyle.Emoji), ("Matching icons", IconStyle.Matching), ("Mixed", IconStyle.Mixed)], () => _s.Icons, v => _s.Icons = v));
         var fonts = Group("Font", TextFace.All.Select(f => (f.Name, f.Name)), () => TextFace.Find(_s.Font).Name, v => _s.Font = v);

@@ -19,6 +19,11 @@ public sealed class SystemMedia : MediaSource
     (TimeSpan Pos, DateTimeOffset At) _timeline;
     double _timelineSeen = double.NegativeInfinity;
     byte[]? _artBytes;
+    /// <summary>What was made from those bytes.</summary>
+    Artwork? _real;
+    /// <summary>The cover shown is the small one of a guess.</summary>
+    bool _smallArt;
+    readonly SongGuess _guess = new(Now);
     int _artRequest;
     bool _refreshing, _again;
     /// <summary>A player that says it can seek, but refused.</summary>
@@ -69,7 +74,31 @@ public sealed class SystemMedia : MediaSource
     void OnManager(Manager sender, object args) => _ui.BeginInvoke(Refresh);
     void OnProperties(Session s, MediaPropertiesChangedEventArgs e) => _ui.BeginInvoke(Refresh);
     void OnPlayback(Session s, PlaybackInfoChangedEventArgs e) => _ui.BeginInvoke(Refresh);
-    void OnTimeline(Session s, TimelinePropertiesChangedEventArgs e) => _ui.BeginInvoke(() => { if (s == _session) ReadTimeline(); });
+    void OnTimeline(Session s, TimelinePropertiesChangedEventArgs e) => _ui.BeginInvoke(() => { if (s == _session && !Guessing) ReadTimeline(); });
+
+    public override bool Guessing => _guess.Song is not null;
+
+    public override void Expect(string title, string artist, System.Windows.Media.Imaging.BitmapSource? cover, IReadOnlyList<string>? passing = null)
+    {
+        // Without a player there is nothing that could confirm it.
+        if (Track is not { } now || _session is null) return;
+        var song = new Track(title.Trim(), artist.Trim(), "", now.AppId);
+        if (song.Key == now.Key) return;
+        _guess.Start(song, now, passing);
+        _artRequest++;                                    // a cover that is still on its way belongs to the song before
+        Clock.Reset();
+        SetTrack(song);
+        if (cover is null) return;
+        _smallArt = true;
+        SetArt(ArtworkLoader.FromBitmap(cover));
+    }
+
+    public override void Unexpect()
+    {
+        if (!Guessing) return;
+        _guess.Stop();
+        Refresh();
+    }
 
     void Attach(Session? next)
     {
@@ -123,9 +152,11 @@ public sealed class SystemMedia : MediaSource
 
     async Task RefreshOnce()
     {
+        Watchdog.Doing = "asking Windows what plays";
         var pick = Pick();
         if (pick is null)
         {
+            _guess.Stop();
             Attach(null);
             _timeline = default;
             SetPlaying(false);
@@ -158,8 +189,17 @@ public sealed class SystemMedia : MediaSource
         {
             var artist = string.IsNullOrWhiteSpace(props.Artist) ? props.AlbumArtist : props.Artist;
             var track = new Track(props.Title.Trim(), (artist ?? "").Trim(), (props.AlbumTitle ?? "").Trim(), pick.SourceAppUserModelId);
+            var answer = _guess.Hear(track);
+            if (answer == SongGuess.Answer.Old) return;
             bool newSong = track.Key != Track?.Key || track.AppId != Track.AppId;
-            if (newSong)
+            if (answer == SongGuess.Answer.Right)
+            {
+                // It has been shown for a moment, but it begins only now.
+                Clock.Reset();
+                SkipOldTimeline();
+                SetTrack(track);
+            }
+            else if (newSong)
             {
                 // Some players announce the song before its new position. Until that arrives, start at zero.
                 bool first = Track is null;
@@ -171,6 +211,17 @@ public sealed class SystemMedia : MediaSource
             LoadArt(props.Thumbnail, track, newSong);
         }
         ReadTimeline();
+    }
+
+    /// <summary>The last word on the song before can be waiting here, with its position near the end.</summary>
+    void SkipOldTimeline()
+    {
+        try
+        {
+            var t = _session?.GetTimelineProperties();
+            if (t is not null && (t.Position - t.StartTime).TotalSeconds > 8 && Math.Abs((t.EndTime - t.StartTime).TotalSeconds - Duration) < 0.5) _timeline = (t.Position, t.LastUpdatedTime);
+        }
+        catch (Exception ex) { Log.Write("Timeline", ex); }
     }
 
     void ReadTimeline()
@@ -219,14 +270,21 @@ public sealed class SystemMedia : MediaSource
         {
             if (!newSong) return;
             await Task.Delay(1200);                        // give late art a chance before clearing the old one
-            if (request == _artRequest) { _artBytes = null; if (Art is not null) SetArt(null); }
+            if (request == _artRequest) { (_artBytes, _real, _smallArt) = (null, null, false); if (Art is not null) SetArt(null); }
             return;
         }
-        if (_artBytes is not null && bytes.AsSpan().SequenceEqual(_artBytes)) return;
+        if (_artBytes is not null && bytes.AsSpan().SequenceEqual(_artBytes))
+        {
+            // Either a song of the same album, or the player has not brought the new cover yet.
+            await Task.Delay(_smallArt ? 1000 : 350);
+            if (request != _artRequest) return;
+            if (_smallArt && _real is not null) { _smallArt = false; SetArt(_real); } else KeepArt();
+            return;
+        }
         bool spotify = track.AppId.Contains("spotify", StringComparison.OrdinalIgnoreCase);
         var art = await Task.Run(() => ArtworkLoader.Load(bytes, spotify));
         if (request != _artRequest || art is null) return;
-        _artBytes = bytes;
+        (_artBytes, _real, _smallArt) = (bytes, art, false);
         SetArt(art);
     }
 

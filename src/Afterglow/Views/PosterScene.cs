@@ -26,15 +26,17 @@ sealed class PosterScene : LyricScene
         _block = block;
         var pieces = block.Pieces;
         // Everything is planned in letter sizes first: rows of about the same width, one below the other.
-        const double Cap = 0.70, Gap = 0.20, Between = 0.13;
+        const double Gap = 0.20, Between = 0.13;
         double Wide(PosterPlan.Piece p) => WordArt.Measure(l.Face, p.Text) - 0.34 + (p.Icon is null ? 0 : 0.98);
         var rows = pieces.Select((p, i) => (Piece: p, Index: i)).GroupBy(x => x.Piece.Row).Select(g => g.ToList()).ToList();
         double Row(List<(PosterPlan.Piece Piece, int Index)> r) => r.Sum(x => Wide(x.Piece) * x.Piece.Weight) + Gap * (r.Count - 1) * r.Average(x => x.Piece.Weight);
         double wanted = rows.Max(Row);
         var scales = rows.Select(r => Math.Clamp(wanted / Row(r), 1, 1.7)).ToList();
         double width = rows.Zip(scales, (r, s) => Row(r) * s).Max();
-        var tall = rows.Zip(scales, (r, s) => r.Max(x => x.Piece.Weight) * s * Cap).ToList();
-        double height = tall.Sum() + Between * (rows.Count - 1);
+        var reach = pieces.Select(p => WordArt.Reach(l.Face, p.Text)).ToList();
+        var tall = rows.Zip(scales, (r, s) => r.Max(x => x.Piece.Weight * reach[x.Index].Above) * s).ToList();
+        var deep = rows.Zip(scales, (r, s) => r.Max(x => x.Piece.Weight * reach[x.Index].Below) * s).ToList();
+        double height = tall.Sum() + deep.Sum() + Between * (rows.Count - 1);
 
         // The tilted block has to fit into its place, and one short word should not fill the screen.
         double cos = Math.Cos(Tilt * Math.PI / 180), sin = Math.Abs(Math.Sin(Tilt * Math.PI / 180));
@@ -57,15 +59,15 @@ sealed class PosterScene : LyricScene
             {
                 double letters = piece.Weight * s;
                 // Small words sit at the top of their row, like the exponent of a number, when a large one is beside them.
-                double lift = piece.Weight < 1 && index % 2 == 1 && rows[r].Count > 1 ? tall[r] * size - letters * Cap : 0;
+                double lift = piece.Weight < 1 && index % 2 == 1 && rows[r].Count > 1 ? tall[r] * size - letters * reach[index].Above : 0;
                 var word = new PosterWord(piece.Text, letters, l.Face, piece.Icon, index + (int)(block.Start * 10)) { Strong = piece.Weight >= 1 };
-                word.PutAt(x, y - lift);
+                word.PutAt(x, y - lift, reach[index]);
                 _words.Add(word);
                 Children.Insert(_words.Count - 1, word.Shade);          // below all the letters, so no word darkens another
                 Children.Add(word);
                 x += Wide(piece) * letters + gap;
             }
-            y += Between * size;
+            y += (deep[r] + Between) * size;
         }
         // In the order they are sung
         if (rtl) { var order = rows.SelectMany(r => Enumerable.Reverse(r)).Select(x => x.Index).ToList(); var sorted = _words.Zip(order).OrderBy(z => z.Second).Select(z => z.First).ToList(); _words.Clear(); _words.AddRange(sorted); }
@@ -114,14 +116,15 @@ sealed class PosterWord : FrameworkElement
 
     /// <param name="x">Left side of the first letter.</param>
     /// <param name="baseline">The line the letters stand on.</param>
-    public void PutAt(double x, double baseline)
+    /// <param name="reach">How far the letters reach above and below that line, in letter sizes.</param>
+    public void PutAt(double x, double baseline, (double Above, double Below) reach)
     {
         double pad = _art.Size * 0.17, top = baseline - _art.Size * 1.079;
         Canvas.SetLeft(this, x - pad);
         Canvas.SetTop(this, top);
         Canvas.SetLeft(Shade, x - pad - _art.Edge);
         Canvas.SetTop(Shade, top - _art.Edge);
-        Ink = new Rect(x, baseline - _art.Size * 0.72, Math.Max(1, _art.Width - pad * 2), _art.Size * 0.74);
+        Ink = new Rect(x, baseline - _art.Size * (reach.Above + 0.02), Math.Max(1, _art.Width - pad * 2), _art.Size * (reach.Above + reach.Below + 0.04));
     }
 
     /// <param name="age">Seconds since the word came.</param>

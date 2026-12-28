@@ -29,7 +29,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
     internal const string Again = "To choose songs here, connect Spotify once more.", NoPlayer = "Open Spotify on this PC, then choose the song again.", Offline = "Spotify could not be reached. Check your internet connection.";
     static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    readonly HttpClient _http = new(net ?? new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
+    readonly HttpClient _http = new(net ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10) }) { Timeout = TimeSpan.FromSeconds(15) };
     readonly Dictionary<string, BitmapSource?> _covers = [];
     readonly SemaphoreSlim _refreshing = new(1);
     Keys? _keys = Load(folder);
@@ -216,7 +216,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
         int place = -1;
         for (int i = 0; i < 5 && place < 0; i++)
         {
-            await Task.Delay(Pause);
+            await Task.Delay(i == 0 ? Pause / 2 : Pause);
             now = await Coming();
             place = Place(now, song);
             // Spotify may not have noticed yet.

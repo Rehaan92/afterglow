@@ -306,6 +306,11 @@ public sealed partial class EditPanel : UserControl
             both.Visibility = _s.Background is LyricsBackground.Space or LyricsBackground.Photo ? Visibility.Visible : Visibility.Collapsed;
         });
 
+        Add(space, "Match the song", Toggle("Match the song", () => _s.SpaceMatch, v => _s.SpaceMatch = v));
+        var why = Note("");
+        space.Children.Add(why);
+        _loads.Add(() => why.Text = _s.SpaceMatch && _s.MatchNote is { } n ? "Now: " + n : "Chooses the best picture, view and colours for each song, from its cover and its words.");
+
         // The picture menu
         string group = Guid.NewGuid().ToString();
         foreach (var (title, choices) in SpaceChoice.All)
@@ -365,7 +370,9 @@ public sealed partial class EditPanel : UserControl
         _loads.Add(() => strength.IsEnabled = _s.SpaceFilter != SpaceFilter.Natural);
         Add(both, "Brightness", Slide("Brightness of the background", 40, 160, 5, () => _s.SpaceBrightness * 100, v => _s.SpaceBrightness = v / 100, v => $"{v:0}%"));
         Add(both, "Blur", Slide("Blur of the background", 0, 100, 5, () => _s.SpaceBlur * 100, v => _s.SpaceBlur = v / 100, v => $"{v:0}%"));
-        Add(both, "Shuffle", Choice([("Off", SpaceShuffle.Off), ("Every song", SpaceShuffle.EverySong), ("Few minutes", SpaceShuffle.EveryFewMinutes)], () => _s.SpaceShuffle, v => _s.SpaceShuffle = v)).ToolTip = "Another planet, or another of your photos";
+        var shuffle = Add(both, "Shuffle", Choice([("Off", SpaceShuffle.Off), ("Every song", SpaceShuffle.EverySong), ("Few minutes", SpaceShuffle.EveryFewMinutes)], () => _s.SpaceShuffle, v => _s.SpaceShuffle = v));
+        shuffle.ToolTip = "Another planet, or another of your photos";
+        _loads.Add(() => shuffle.Visibility = _s.SpaceMatch && _s.Background == LyricsBackground.Space ? Visibility.Collapsed : Visibility.Visible);
         var credits = Push("Where the pictures come from", () => CreditsWindow.Open(Window.GetWindow(this)));
         credits.Margin = new Thickness(0, 6, 0, 8);
         space.Children.Add(credits);

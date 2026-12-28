@@ -67,7 +67,22 @@ public static class Sky
     /// <param name="name">Without the extension, or the full path of a photo.</param>
     public static Task<BitmapSource> Load(string name, int width)
     {
-        lock (Loaded) if (Loaded.TryGetValue((name, width), out var w) && w.TryGetTarget(out var there)) return Task.FromResult(there);
+        lock (Loaded)
+        {
+            if (Loaded.TryGetValue((name, width), out var w) && w.TryGetTarget(out var there)) return Task.FromResult(there);
+            // Two screens ask for the same picture at the same moment.
+            if (Loading.TryGetValue((name, width), out var coming)) return coming;
+            var key = (name, width);
+            var task = Loading[key] = Fetch(name, width);
+            task.ContinueWith(_ => { lock (Loaded) Loading.Remove(key); }, TaskScheduler.Default);
+            return task;
+        }
+    }
+
+    static readonly Dictionary<(string, int), Task<BitmapSource>> Loading = [];
+
+    static Task<BitmapSource> Fetch(string name, int width)
+    {
         return Task.Run(() =>
         {
             bool photo = Path.IsPathRooted(name);

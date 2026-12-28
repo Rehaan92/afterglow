@@ -103,7 +103,7 @@ public partial class SettingsWindow : Window
         string? missing = _s.TwoScreens ? Screens.TwoProblem() : null;
         TwoText.Text = missing ?? "";
         TwoText.Visibility = missing is null ? Visibility.Collapsed : Visibility.Visible;
-        try { StartupBox.IsChecked = AutoStart.Enabled; } catch (Exception ex) { Log.Write("Startup", ex); }
+        try { if (StartupBox.IsEnabled) StartupBox.IsChecked = AutoStart.Enabled; } catch (Exception ex) { Log.Write("Startup", ex); }
 
         var t = _media.Track;
         SongText.Text = t is null ? "Nothing playing" : t.Artist.Length > 0 ? $"{t.Title}, {t.Artist}" : t.Title;
@@ -161,12 +161,17 @@ public partial class SettingsWindow : Window
         Apply(() => { if (first) _s.Color1 = hex; else _s.Color2 = hex; _s.CustomColors = true; });
     }
 
-    void OnStartup(object sender, RoutedEventArgs e)
+    async void OnStartup(object sender, RoutedEventArgs e)
     {
-        try { AutoStart.Enabled = StartupBox.IsChecked == true; }
-        catch (Exception ex)
+        StartupBox.IsEnabled = false;
+        Exception? problem = null;
+        try { await AutoStart.SetAsync(StartupBox.IsChecked == true); }
+        catch (Exception ex) { problem = ex; }
+        StartupBox.IsEnabled = true;
+        if (problem is not null)
         {
-            Log.Write("Startup", ex);
+            Log.Write("Startup", problem);
+            if (!IsLoaded) return;
             Load();
             MessageBox.Show(this, StoreApp.Installed ? "Windows has this switched off. Open Windows Settings, choose Apps, then Startup, and switch on Afterglow." : "This change was blocked, most likely by your security software. Allow Afterglow there and try again, or press Win+R, type shell:startup and put a shortcut to Afterglow in the folder that opens.", "Afterglow");
         }

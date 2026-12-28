@@ -35,6 +35,9 @@ sealed class LyricsStage : Canvas
     public required Func<StageLayout> Layout_ { get; init; }
     /// <summary>Whether the words are over a picture, which needs lighter colours.</summary>
     public bool OnPicture { get; set; }
+    /// <summary>The words of a new song wait until the last ones of the old song have gone.</summary>
+    public bool Gently { get; set; }
+    bool _waits;
     /// <summary>Only the lyrics themselves: no title card and no resting note.</summary>
     public bool Bare { get; init; }
 
@@ -45,7 +48,10 @@ sealed class LyricsStage : Canvas
     public void SetLyrics(LyricsTimeline? lyrics)
     {
         (_lyrics, _plan, _wheel, _chat, _poster) = (lyrics, null, null, null, null);
+        // Still fading out from a moment ago: it goes on doing that.
+        if (Gently && _waits && _leaving is not null && _current is null) return;
         Swap(Empty);
+        _waits = Gently;
     }
 
     /// <summary>Plans everything again for another size, font or style.</summary>
@@ -81,7 +87,8 @@ sealed class LyricsStage : Canvas
         _track = track;
         _layout ??= Layout_();
         if (_layout.Width <= 0) return;
-        var next = Choose(t, open);
+        if (_leaving is null || !drawing) _waits = false;
+        var next = _waits ? Empty : Choose(t, open);
         if (next != _scene) Swap(next);
         // The time since the last swap drives the fade-out, so finish it at once if nothing will redraw.
         AnimateLeaving(drawing ? (now - _leaveStart) / (_leaving?.ExitTime ?? 1) : 1);

@@ -28,9 +28,10 @@ sealed class SoundRing : Canvas
     Globe? _globe;
     SpaceBody? _ballOf;
     (double Side, int Bars) _made;
-    (Color, Color, double) _painted;
+    (Color, Color, double) _painted, _wanted;
+    bool _painting;
     BitmapSource? _coverOf;
-    double _angle, _pulse, _paintedAt = double.NegativeInfinity;
+    double _angle, _pulse;
 
     /// <summary>A map has been loaded, so a frame is needed even while the music is paused.</summary>
     public event Action? Ready;
@@ -79,14 +80,8 @@ sealed class SoundRing : Canvas
         // Colours. A new picture of a bar is only painted when they have moved a little.
         var own = s.RingOwn is { } o && ColorConverter.ConvertFromString(o) is Color c ? c : Colors.White;
         var (a, b) = s.RingColor switch { RingColor.White => (Color.FromRgb(240, 243, 255), Color.FromRgb(240, 243, 255)), RingColor.MyColour => (own, own), _ => (Palette.ForText(colors.A), Palette.ForText(colors.B)) };
-        double now = MediaSource.Now();
-        if ((a, b, s.RingGlow) != _painted && (now - _paintedAt > 0.12 || _painted.Item3 != s.RingGlow))
-        {
-            (_painted, _paintedAt) = ((a, b, s.RingGlow), now);
-            _ink.ImageSource = Ink(a, b, s.RingGlow);
-            _halo.Source = Halo(a, b);
-            _edge.Stroke = new SolidColorBrush(Color.FromArgb(120, a.R, a.G, a.B));
-        }
+        _wanted = (a, b, s.RingGlow);
+        if (_wanted != _painted) Paint();
         Put(_halo, x, y, r * 2.35 * (1 + 0.06 * _pulse));
         _halo.Opacity = Math.Min(1, s.RingGlow * (0.34 + 0.5 * _pulse));
 
@@ -120,6 +115,26 @@ sealed class SoundRing : Canvas
         Put(_dark, x, y, disc * 1.004);
         _dark.Opacity = 0.52 * Math.Clamp((1.15 - away) / 0.5, 0, 1);
         Put(_edge, x, y, disc + 1.2);
+    }
+
+    /// <summary>The pictures take a while to work out, so all but the first are made in the background, one after the other, until the newest colours are there.</summary>
+    async void Paint()
+    {
+        if (_painting) return;
+        _painting = true;
+        try
+        {
+            while (_wanted != _painted)
+            {
+                var (a, b, glow) = _wanted;
+                var (ink, halo) = _halo.Source is null ? (Ink(a, b, glow), Halo(a, b)) : await Task.Run(() => (Ink(a, b, glow), Halo(a, b)));
+                (_ink.ImageSource, _halo.Source, _painted) = (ink, halo, (a, b, glow));
+                _edge.Stroke = new SolidColorBrush(Color.FromArgb(120, a.R, a.G, a.B));
+                if (_wanted != _painted) await Task.Delay(60);
+            }
+        }
+        catch (Exception ex) { Log.Write("Visualizer", ex); }
+        finally { _painting = false; }
     }
 
     static void Put(FrameworkElement e, double x, double y, double r)
