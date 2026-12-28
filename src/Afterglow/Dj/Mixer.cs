@@ -16,6 +16,8 @@ public sealed class LoadedSong(DjSong song, Pcm pcm, SongFacts facts)
     /// <summary>Synced lyrics as they were found, and ready for the screen.</summary>
     public string? Lrc { get; set; }
     public LyricsTimeline? Lyrics { get; set; }
+    /// <summary>The words have been looked for, whether there are any or not.</summary>
+    public bool Asked { get; set; }
     public byte[]? Detail { get; set; }
     /// <summary>A quiet song is turned up only as far as its peaks allow, with a little left for the limiter.</summary>
     public float Gain => (float)Math.Min(Math.Pow(10, Math.Clamp(Aim - Facts.Loudness, -14, 10) / 20), 1.35 / Math.Max(0.05, Facts.Peak));
@@ -116,13 +118,16 @@ public sealed class Mixer
         }
     }
 
+    /// <summary>The speed of the song that plays, at once.</summary>
+    internal void SetRate(double rate) { lock (_gate) { var d = _decks[_main]; d.Rate = d.RateGoal = Math.Clamp(rate, 1 - Tempo.Most, 1 + Tempo.Most); } }
+
     /// <summary>The next transition. It begins by itself when the song gets there.</summary>
     public bool Arm(MixPlan? plan)
     {
         lock (_gate)
         {
             if (_mixing) return false;
-            if (plan is not null && (_decks[1 - _main].Song != plan.To || _decks[_main].Song != plan.From || _decks[1 - _main].Playing)) return false;
+            if (plan is not null && (_decks[1 - _main].Song != plan.To || _decks[_main].Song != plan.From || _decks[1 - _main].Playing || _decks[1 - _main].Done)) return false;
             _plan = plan;
             if (plan is not null) _decks[1 - _main].Seek(plan.StartB);
             var a = _decks[_main];
@@ -391,7 +396,7 @@ public sealed class Mixer
         var (a, b) = (_decks[here], _decks[other]);
         bool waits = _plan is { ByUser: true } w && w.To == b.Song && w.StartA > a.Position - 0.1 && w.StartA < a.Position + 3;
         if (!_mixing && waits && open < 0.01) _plan = null;
-        else if (!_mixing && !waits && b.Song is not null && a.Song is not null && a.Playing && !b.Playing && open > 0.02)
+        else if (!_mixing && !waits && b is { Song: not null, Done: false } && a.Song is not null && a.Playing && !b.Playing && open > 0.02)
         {
             var at = a.Position;
             var p = _plan is { } armed && armed.To == b.Song ? armed : MixPlan.ByHand(a.Song, b.Song, a.Rate);
@@ -458,9 +463,10 @@ public sealed class Mixer
 
     void Finish()
     {
+        if (!_started) StartB();
         if (!_handed) HandOver();
         var (a, b) = (_decks[_main0], _decks[1 - _main0]);
-        a.Playing = false;
+        (a.Playing, a.Done) = (false, true);
         a.EndLoop();
         (b.RateGoal, b.RateStep) = (1, Return);
         var plan = _plan;
@@ -474,11 +480,12 @@ public sealed class Mixer
     void End()
     {
         var (a, b) = (_decks[_main], _decks[1 - _main]);
-        if (!a.Playing || a.Song is null || a.Position < (b.Song is null ? a.Song.Pcm.Seconds : a.Song.End)) return;
+        bool ready = b is { Song: not null, Done: false, Playing: false };
+        if (!a.Playing || a.Song is null || a.Position < (ready ? a.Song.End : a.Song.Pcm.Seconds)) return;
         if (!_manual && _plan is { } soon && soon.StartA - a.Position < 0.5 && soon.StartA < a.Song.Pcm.Seconds) return;
-        if (b.Song is null || b.Playing) { a.Playing = false; _events.Enqueue(new(_frame, MixEventKind.SongEnded, _main, null)); return; }
+        if (!ready) { a.Playing = false; _events.Enqueue(new(_frame, MixEventKind.SongEnded, _main, null)); return; }
         // Never silence while there is a song on the other deck.
-        _plan = MixPlan.Straight(a.Song, b.Song, a.Position);
+        _plan = MixPlan.Straight(a.Song, b.Song!, a.Position);
         BackToAi();
         Begin(_plan);
     }

@@ -31,6 +31,8 @@ public sealed record MixPlan(LoadedSong From, LoadedSong To, TransitionKind Kind
     public double RampFrom { get; init; }
     /// <summary>Both would sing at the same time, so the voices are kept apart with the middle control.</summary>
     public bool VoicesApart { get; init; }
+    /// <summary>The user did not want to hear the rest of the song.</summary>
+    public bool Jump { get; init; }
     /// <summary>The user is mixing.</summary>
     [JsonIgnore] public bool ByUser => Beats >= 10000;
 

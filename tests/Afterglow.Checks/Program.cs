@@ -59,6 +59,11 @@ static class Program
             case "dj-scan": DjChecks.Scan(Check); break;
             case "dj-mix": DjChecks.Mix(Check); break;
             case "dj-smooth": DjChecks.Smooth(Check); break;
+            case "dj-files": Run(() => DjChecks.FilesAsync(Check)); break;
+            case "dj-pick": DjChecks.Pick(Check); break;
+            case "dj-set": Run(() => DjChecks.SetAsync(Check)); break;
+            case "dj-hard": Run(() => DjChecks.HardAsync(Check)); break;
+            case "dj-hour": Run(() => DjChecks.HourAsync(Check, args.Length > 1 ? int.Parse(args[1]) : 1)); break;
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
             case "screens": Run(() => Stars.ScreensAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "fisheye": Run(() => Styles.FisheyeAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;

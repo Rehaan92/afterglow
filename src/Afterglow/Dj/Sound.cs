@@ -139,6 +139,8 @@ sealed class Deck
     double _s1l, _s2l, _s1r, _s2r, _sweep; float _wet;
 
     public LoadedSong? Song { get; private set; }
+    /// <summary>It has been played and will not be again; only its echo may still be heard.</summary>
+    public bool Done;
     Stretch? _stretch;
     public bool Playing;
     /// <summary>The speed, and what it is on its way to.</summary>
@@ -155,7 +157,7 @@ sealed class Deck
     public void Load(LoadedSong? song)
     {
         (Song, _stretch, Playing, Rate, RateGoal, RateStep) = (song, song is null ? null : new Stretch(song.Pcm), false, 1, 1, 0);
-        _run = 0;
+        (_run, Done) = (0, false);
         _now = Knobs.Open;
         _cross = 0;
         (_low1, _low2, _rest1, _rest2) = (Biquad.Pass(false, 220), Biquad.Pass(false, 220), Biquad.Pass(true, 220), Biquad.Pass(true, 220));
