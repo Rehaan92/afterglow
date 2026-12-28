@@ -179,7 +179,26 @@ static class RadioChecks
         // ---- trouble ----
         web.Active = false;
         await dj.StartAsync();
-        check("if Spotify is closed, it says what to do", !dj.On && dj.Problem?.Contains("Open Spotify") == true, dj.Problem ?? "");
+        check("if Spotify does not answer, it says what to do", !dj.On && dj.Problem?.Contains("Press Play once") == true, dj.Problem ?? "");
+        int woken = 0;
+        spotify.Wake = () => { woken++; return Task.FromResult(false); };
+        await dj.StartAsync();
+        check("when it can't be woken either, it says the same and does not go on trying", !dj.On && dj.Problem?.Contains("Press Play once") == true && woken == 1, $"{woken}");
+        // Spotify needs a moment, and plays the song of last time until then.
+        spotify.Wake = () => { woken++; async void Later() { player.Song("The song of last time", "Someone"); await Task.Delay(60); web.Active = true; } Later(); return Task.FromResult(true); };
+        web.Log.Clear();
+        await dj.StartAsync();
+        check("Spotify that is open but asleep is woken up, and then the mix plays", dj.On && dj.Problem is null && woken == 2 && web.Now == dj.Current!.Song.Uri && player.Track!.Title == dj.Current.Song.Title, $"{dj.Problem} after {web.Log.Count(l => l == "PUT me/player/play")} tries");
+        dj.Leave(); web.Active = false;
+        spotify.Wake = () => { async void Later() { await Task.Delay(40); web.Devices = $"[{{\"id\":\"this\",\"name\":\"{Environment.MachineName}\",\"type\":\"Computer\"}}]"; } Later(); return Task.FromResult(true); };
+        await dj.StartAsync();
+        check("the same when it was closed and has just opened", dj.On && dj.Problem is null, dj.Problem ?? "");
+        dj.Leave(); web.Active = false; web.Devices = "[]"; woken = 0;
+        spotify.Wake = () => { woken++; return Task.FromResult(true); };
+        web.Log.Clear();
+        string? alone = await spotify.PlayAsync(new Spotify.Song("Tune 1", "Arijit Singh", null, "spotify:track:abc"), false);
+        check("a song chosen by hand wakes it as well, and it gives up after a while", alone == Spotify.NoPlayer && woken == 1 && web.Log.Count(l => l == "PUT me/player/play") == 20, $"{alone}");
+        spotify.Wake = null;
         web.Devices = $"[{{\"id\":\"tv\",\"name\":\"TV\",\"type\":\"TV\"}},{{\"id\":\"this\",\"name\":\"{Environment.MachineName}\",\"type\":\"Computer\"}}]";
         await dj.StartAsync();
         check("if Spotify is open but quiet, it starts there", dj.On && dj.Problem is null, dj.Problem ?? "");

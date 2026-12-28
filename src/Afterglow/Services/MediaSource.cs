@@ -75,6 +75,8 @@ public abstract class MediaSource
     public abstract Volume Volume { get; }
 
     public abstract Task StartAsync();
+    /// <summary>Presses Play in a player that Windows knows, whichever one is shown. False when it isn't there.</summary>
+    public virtual Task<bool> PlayAsync(string app) => Task.FromResult(false);
     public abstract void PlayPause();
     public abstract void Next();
     public abstract void Previous();

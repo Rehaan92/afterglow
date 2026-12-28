@@ -30,7 +30,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
     /// <summary>What the user enters in Spotify's dashboard. With PKCE Spotify accepts any port of this PC, so the real one is picked freely.</summary>
     public const string RedirectUri = "http://127.0.0.1:8000/callback";
     const string MayPlay = "user-modify-playback-state", Scope = "user-read-playback-state user-read-currently-playing " + MayPlay;
-    internal const string Again = "To choose songs here, connect Spotify once more.", NoPlayer = "Open Spotify on this PC, then choose the song again.", Offline = "Spotify could not be reached. Check your internet connection.";
+    internal const string Again = "To choose songs here, connect Spotify once more.", NoPlayer = "Open Spotify on this PC and press Play there once, then choose the song again.", Offline = "Spotify could not be reached. Check your internet connection.";
     static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
     readonly HttpClient _http = new(net ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10) }) { Timeout = TimeSpan.FromSeconds(15) };
@@ -270,8 +270,31 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
         return null;
     }
 
-    /// <summary>Spotify is open but has not played for a while: starts it on this PC, never on a speaker or a phone somewhere else.</summary>
+    /// <summary>
+    /// Gets Spotify going on this PC, by opening it or pressing Play in it; false when that can't be done. After a while without music Spotify
+    /// no longer tells its servers that it is there, even though it is open, and then nobody can start a song in it from outside.
+    /// </summary>
+    public Func<Task<bool>>? Wake { get; set; }
+
+    /// <summary>Spotify has not played for a while: starts it on this PC, waking it up if that is needed.</summary>
     async Task<string?> Start(params string[] uris)
+    {
+        string? problem = await StartHere(uris);
+        if (problem != NoPlayer || Wake is not { } wake) return problem;
+        Log.Write("Spotify is asleep. Waking it up.");
+        if (!await wake()) return problem;
+        for (int i = 0; i < 20 && problem == NoPlayer; i++)
+        {
+            await Task.Delay(Pause * 4);
+            problem = await Do(HttpMethod.Put, "me/player/play", new { uris });
+            if (problem == NoPlayer) problem = await StartHere(uris);
+        }
+        Log.Write(problem is null ? "Spotify is awake." : "Spotify did not wake up: " + problem);
+        return problem;
+    }
+
+    /// <summary>On this PC only, never on a speaker or a phone somewhere else.</summary>
+    async Task<string?> StartHere(string[] uris)
     {
         using var reply = await Send(HttpMethod.Get, "me/player/devices");
         if (await Trouble(reply) is { } problem) return problem;

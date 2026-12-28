@@ -126,7 +126,7 @@ sealed class SpotifyPage : DockPanel
         Start.Content = !_dj.Spotify.Connected ? "Connect Spotify" : !ready ? "Connect once more" : _dj.Busy ? "Choosing\u2026" : _dj.On ? "New mix" : "Start the DJ";
         Start.IsEnabled = !_dj.Busy;
         Skip.Visibility = Stop.Visibility = _dj.On ? Visibility.Visible : Visibility.Collapsed;
-        _say.Text = _dj.Problem ?? (!ready ? "Needs Spotify Premium and a free connection, which you make once." : _dj.Busy ? "Looking for songs on Spotify\u2026" : _dj.Current is { } c ? $"Now: {c.Song.Title}  \u00B7  {c.Song.Artist}  \u00B7  {c.Reason}" : "Keep Spotify open: it plays the music.");
+        _say.Text = _dj.Problem ?? (!ready ? "Needs Spotify Premium and a free connection, which you make once." : _dj.Busy ? "Looking for songs and starting Spotify. This can take a few seconds\u2026" : _dj.Current is { } c ? $"Now: {c.Song.Title}  \u00B7  {c.Song.Artist}  \u00B7  {c.Reason}" : "Spotify plays the music. If it is closed, it opens by itself.");
         var next = _dj.Next.Take(20).ToList();
         if (next.SequenceEqual(_shown)) return;
         _shown = next;

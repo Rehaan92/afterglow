@@ -96,7 +96,7 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
             problem ??= songs.Count == 0 ? "Spotify found no songs for this. Choose another language." : null;
             problem ??= await spotify.PlayAllAsync([.. songs.Select(s => s.Song)]);
             if (run != _run) return;
-            if (problem is not null) { Problem = problem == Spotify.NoPlayer ? "Open Spotify on this PC, then press the button again." : problem; return; }
+            if (problem is not null) { Problem = problem == Spotify.NoPlayer ? "Spotify does not answer. Press Play once in Spotify on this PC, then press the button here again." : problem; return; }
             if (!_listening) { _listening = true; system.TrackChanged += OnTrack; }
             foreach (var s in songs) _mine.Add(Plain(s.Song.Title));
             // Songs of the mix before that are in the queue still come first; nobody can take them out again.

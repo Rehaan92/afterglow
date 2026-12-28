@@ -89,6 +89,7 @@ public partial class App : Application
         // The songs that have played stay on this PC; the demo remembers nothing.
         _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
         _dj.Spotify = new SpotifyDj(_songs.Spotify, _system, _settings);
+        _songs.Spotify.Wake = WakeSpotify;
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _view.OpenChanged += OnView;
         (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
@@ -269,6 +270,14 @@ public partial class App : Application
         if (_dj is { On: true, Spotify.On: true, Other: "Spotify" }) SkipSpotify();
         else if (_dj.On) _dj.Player!.MixNow();
         else ToggleDj();
+    }
+
+    /// <summary>Presses Play in Spotify through Windows, or opens it.</summary>
+    async Task<bool> WakeSpotify()
+    {
+        if (await _system.PlayAsync("spotify")) return true;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("spotify:") { UseShellExecute = true }); return true; }
+        catch (Exception ex) { Log.Write("Opening Spotify: " + ex.Message); return false; }
     }
 
     void SkipSpotify() { if (_media.OwnPlayer) _system.Next(); else _songs.Skip(true); }
