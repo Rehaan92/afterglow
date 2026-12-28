@@ -56,6 +56,9 @@ static class Program
             case "languages": Run(LiveLanguages); break;
             case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".", args.Length > 2 ? args[2] : "")); break;
             case "bench": Bench.Run(); break;
+            case "dj-scan": DjChecks.Scan(Check); break;
+            case "dj-mix": DjChecks.Mix(Check); break;
+            case "dj-smooth": DjChecks.Smooth(Check); break;
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
             case "screens": Run(() => Stars.ScreensAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "fisheye": Run(() => Styles.FisheyeAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? int.Parse(args[2]) : null)); break;
