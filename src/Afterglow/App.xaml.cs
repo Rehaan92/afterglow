@@ -17,6 +17,10 @@ public partial class App : Application
     Settings _settings = null!;
     MediaSource _media = null!;
     /// <summary>For the checks.</summary>
+    static App() => HeadStart.Begin();
+
+    /// <summary>The settings that the demo starts with, for the checks.</summary>
+    internal static Settings? Prepared { get; set; }
     internal (Settings Settings, MediaSource Media) Inner => (_settings, _media);
     AudioPulse _pulse = null!;
     ColorFade _colors = null!;
@@ -65,7 +69,9 @@ public partial class App : Application
         DispatcherUnhandledException += (_, a) => { Log.Write("Unhandled", a.Exception); a.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, a) => { Log.Write("Background", a.Exception); a.SetObserved(); };
 
-        _settings = demo ? new Settings { InMemoryOnly = true } : Settings.Load();
+        Watchdog.Doing = "reading the settings";
+        _settings = demo ? Prepared ?? new Settings { InMemoryOnly = true } : Settings.Load();
+        Watchdog.Doing = "preparing the parts";
         _media = demo ? new DemoMedia() : new SystemMedia();
         _pulse = new AudioPulse { Demo = demo };
         _colors = new ColorFade(MediaSource.Now, ColorPair.Default);
@@ -91,8 +97,10 @@ public partial class App : Application
         };
         _watch = new ScreenWatch(() => _view.IsOpen || _wallpaper.IsOpen || _glow.Running);
         _watch.Changed += Rest;
+        Watchdog.Doing = "the tray icon";
         _tray = new Tray(_settings, new MenuActions(TogglePanel, ShowPlayer, ToggleGlow, ToggleLyrics, ToggleCover, ShowSettings, Shutdown, () => _view.Page, () => SongPicker.Open(_songs, _media, null)));
 
+        Watchdog.Doing = "the shortcuts";
         _hotkeys = new Hotkeys();
         var taken = new List<string>();
         string Shortcut(char key, Action action, string what)
@@ -116,6 +124,7 @@ public partial class App : Application
         _settings.Changed += _view.SettingsChanged;
         _settings.Changed += ShowDesktop;
         _settings.ScreenChosen += _view.Show;
+        Watchdog.Doing = "listening to the system";
         _songSpace = new SongSpace(_settings, _media, _history);
         LoadEmojis();
         var planets = new DispatcherTimer { Interval = PlanetTime };
@@ -128,11 +137,14 @@ public partial class App : Application
         NetworkChange.NetworkAvailabilityChanged += OnNetwork;
 
         if (!demo) AutoStart.Repair();
+        Watchdog.Doing = "the media controls";
         _ = _media.StartAsync();
+        Watchdog.Doing = "opening the view";
         ShowDesktop();
         _wallpaper.Arrange();
         if (Has("--lyrics")) ToggleLyrics(); else if (!Has("--tray") && !StoreApp.OpenedAtSignIn) ShowView();
         if (Has("--settings")) ShowSettings();
+        Watchdog.Doing = "started";
     }
 
     // ---- colours and lyrics follow the song ----

@@ -53,6 +53,7 @@ static class Program
             case "media": Run(MediaRoundTrip); break;
             case "player": Run(() => FakePlayer.RunAsync(args.Length > 1 ? int.Parse(args[1]) : 30)); break;
             case "lyrics": Run(LiveLyrics); break;
+            case "languages": Run(LiveLanguages); break;
             case "views": Run(() => Views.DrawAsync(args.Length > 1 ? args[1] : ".", args.Length > 2 ? args[2] : "")); break;
             case "bench": Bench.Run(); break;
             case "stars": Run(() => Stars.WindowAsync(Check)); break;
@@ -85,7 +86,9 @@ static class Program
             case "displays": Run(() => ScreenChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "desktop": Run(() => DesktopChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
             case "menu": Run(() => MenuChecks.RunAsync(Check, args.Length > 1 ? args[1] : null)); break;
+            case "scripts": Run(() => Styles.ScriptsAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
             case "fonts": Run(() => Styles.FontsAsync(Check, args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : "")); break;
+            case "start": StartChecks.Run(); break;
             case "skip": SkipChecks.Run(Check, args.Length > 1 && int.TryParse(args[1], out int rounds) ? rounds : 5); break;
             case "app": Cover.App(Check); break;
             case "speed": Run(() => args.Length > 1 ? Views.SpeedAllAsync(Check, args[1]) : Views.SpeedAsync(Check)); break;
@@ -202,7 +205,7 @@ static class Program
         {
             var web = new FakeWeb { Reply = u => u.Contains("/get?") ? (HttpStatusCode.OK, """{"syncedLyrics":"[00:01.00]la"}""") : (HttpStatusCode.NotFound, "") };
             var r = await new LyricsService(folder, web).GetAsync(track, 180, default);
-            Check("exact match", r is { Outcome: LyricsService.Outcome.Found } && web.Urls[0].Contains("album_name=Record") && web.Urls[0].Contains("duration=180"));
+            Check("exact match", r is { Outcome: LyricsService.Outcome.Found } && web.Urls.Any(u => u.Contains("album_name=Record") && u.Contains("duration=180")));
             var offline = new FakeWeb { Reply = _ => throw new HttpRequestException("offline") };
             r = await new LyricsService(folder, offline).GetAsync(track, 180, default);
             Check("cache works without internet", r.Outcome == LyricsService.Outcome.Found && offline.Urls.Count == 0);
@@ -215,6 +218,74 @@ static class Program
             var none = new FakeWeb { Reply = _ => (HttpStatusCode.NotFound, "") };
             r = await new LyricsService(folder, none).GetAsync(track with { Title = "Fourth" }, 180, default);
             Check("no lyrics", r.Outcome == LyricsService.Outcome.None);
+            await Languages(folder);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    // Made-up lines. Each says that the sea is blue and the night is long.
+    const string English = "[00:01.00]the sea is blue and you know\n[00:05.00]the night is long for me and my heart", Hindi = "[00:01.00]समुद्र नीला है\n[00:05.00]रात बहुत लंबी है",
+        HindiSpelled = "[00:01.00]samudra neela hai\n[00:05.00]raat bahut lambi hai", Spanish = "[00:01.00]el mar está azul para una noche\n[00:05.00]porque la noche es muy larga y yo no duermo",
+        Korean = "[00:01.00]바다는 파랗고 oh yeah\n[00:05.00]밤은 길어요", Japanese = "[00:01.00]海は青い\n[00:05.00]夜は長い", JapaneseSpelled = "[00:01.00]umi wa aoi\n[00:05.00]yoru wa nagai", Russian = "[00:01.00]море синее\n[00:05.00]ночь длинна";
+
+    static async Task Languages(string folder)
+    {
+        var all = new[] { (English, "english"), (Hindi, "hindi"), (HindiSpelled, SongLanguage.Spelled), (Spanish, "spanish"), (Korean, "korean"), (Japanese, "japanese"), (JapaneseSpelled, SongLanguage.Spelled), (Russian, "russian") };
+        Check("languages are told apart", all.All(a => SongLanguage.Of(a.Item1) == a.Item2), string.Join(", ", all.Select(a => SongLanguage.Of(a.Item1))));
+        static string? Pick(string title, params string[] lrc) => SongLanguage.Pick([.. lrc.Select((l, i) => new SongLanguage.Version(l, i, i == 0))], title, "Band");
+        Check("a Hindi song is shown in Hindi, not in Latin letters", Pick("Tune", HindiSpelled, HindiSpelled, Hindi) == Hindi);
+        Check("a Japanese song is shown in Japanese, not translated", Pick("Tune", English, English, JapaneseSpelled, Japanese) == Japanese);
+        Check("a Korean song with English lines stays Korean", Pick("Tune", English, Korean, Korean) == Korean);
+        Check("an English song stays English although someone added a translation", Pick("Tune", Hindi, English, English, English) == English);
+        Check("a Spanish song stays Spanish", Pick("Tune", Spanish, Russian, Spanish, English) == Spanish);
+        Check("the English version of a song is English", Pick("Tune (English Version)", Japanese, Japanese, JapaneseSpelled, English) == English);
+        Check("the title of a film is no part of the song's title", LyricsService.CleanTitle("Tune (From \"Film\")") == "Tune" && LyricsService.CleanAlbum("Film (Original Motion Picture Soundtrack)") == "Film");
+
+        static string Entry(string lrc, string title = "Fifth", string artist = "Band", int length = 180) => System.Text.Json.JsonSerializer.Serialize(new { trackName = title, artistName = artist, duration = length, syncedLyrics = lrc });
+        var track = new Track("Fifth", "Band", "Film (Soundtrack)", "x");
+        var web = new FakeWeb { Reply = u => (HttpStatusCode.OK, u.Contains("/get?") ? Entry(HindiSpelled) : u.Contains("search?q=Fifth%20Film") ? $"[{Entry(Hindi, artist: "Composer, Band")}]" : $"[{Entry(HindiSpelled)},{Entry(HindiSpelled)}]") };
+        var r = await new LyricsService(folder, web).GetAsync(track, 180, default);
+        Check("the service is asked again when a song is there in Latin letters only", r.Lrc == Hindi && web.Urls.Count == 3, $"{web.Urls.Count} questions");
+        web.Urls.Clear();
+        r = await new LyricsService(folder, web).GetAsync(track, 180, default);
+        Check("and never again after that", r.Lrc == Hindi && web.Urls.Count == 0);
+        web = new FakeWeb { Reply = u => (HttpStatusCode.OK, u.Contains("/get?") ? Entry(English) : $"[{Entry(English)}]") };
+        r = await new LyricsService(folder, web).GetAsync(track with { Title = "Fifth English" }, 180, default);
+        Check("an English song needs no more than two questions", r.Lrc == English && web.Urls.Count == 2, $"{web.Urls.Count}");
+
+        // Saved by an older version of the app
+        foreach (string f in Directory.GetFiles(folder)) if (File.ReadAllText(f) is var s && s.Contains("samudra") || s.Contains("sea is")) File.Delete(f);
+        web = new FakeWeb { Reply = u => (HttpStatusCode.OK, u.Contains("/get?") ? Entry(HindiSpelled) : "[]") };
+        await new LyricsService(folder, web).GetAsync(track with { Title = "Sixth" }, 180, default);
+        foreach (string f in Directory.GetFiles(folder)) File.WriteAllText(f, File.ReadAllText(f).Replace("\"Picked\":true", "\"Picked\":false"));
+        var offline = new FakeWeb { Reply = _ => throw new HttpRequestException("offline") };
+        r = await new LyricsService(folder, offline).GetAsync(track with { Title = "Sixth" }, 180, default);
+        Check("older saved lyrics still show without internet", r is { Outcome: LyricsService.Outcome.Found, Lrc: HindiSpelled });
+        web = new FakeWeb { Reply = u => (HttpStatusCode.OK, u.Contains("/get?") ? Entry(HindiSpelled, "Sixth") : $"[{Entry(Hindi, "Sixth")}]") };
+        r = await new LyricsService(folder, web).GetAsync(track with { Title = "Sixth" }, 180, default);
+        Check("and are looked up once more for the song's own letters", r.Lrc == Hindi);
+    }
+
+    /// <summary>Asks the real service about well-known songs in several languages. Only the language is printed.</summary>
+    static async Task LiveLanguages()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "afterglow-check-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var songs = new (string Title, string Artist, string Album, double Length, string Language)[]
+            {
+                ("Kesariya (From \"Brahmastra\")", "Pritam, Arijit Singh, Amitabh Bhattacharya", "Kesariya (From \"Brahmastra\")", 268, "hindi"), ("Tum Hi Ho", "Mithoon, Arijit Singh", "Aashiqui 2 (Original Motion Picture Soundtrack)", 262, "hindi"),
+                ("Excuses", "AP Dhillon", "Excuses", 176, "punjabi"), ("Idol", "YOASOBI", "Idol", 213, "japanese"), ("Spring Day", "BTS", "You Never Walk Alone", 274, "korean"), ("Dynamite", "BTS", "Dynamite", 199, "english"),
+                ("Despacito", "Luis Fonsi, Daddy Yankee", "Vida", 229, "spanish"), ("Blinding Lights", "The Weeknd", "After Hours", 200, "english"), ("Lucid Dreams", "Juice WRLD", "Goodbye & Good Riddance", 239, "english"),
+            };
+            var service = new LyricsService(folder);
+            foreach (var s in songs)
+            {
+                var clock = Stopwatch.StartNew();
+                var r = await service.GetAsync(new Track(s.Title, s.Artist, s.Album, "x"), s.Length, default);
+                string got = r.Lrc is null ? r.Outcome.ToString() : SongLanguage.Of(r.Lrc);
+                Check($"{s.Title} is {s.Language}", got == s.Language, $"{got}, {clock.Elapsed.TotalSeconds:0.0} s");
+            }
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }

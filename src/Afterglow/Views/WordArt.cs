@@ -93,6 +93,16 @@ sealed class WordArt
     static bool Spaced(string text) => !text.Any(c => c > '\u024F' && c is not (>= '\u0370' and <= '\u04FF' or >= '\u2010' and <= '\u2026' or >= '\u3040' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7A3'));
     public static bool IsRtl(char c) => c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFEFC';
 
+    /// <summary>How far the letters of a word reach above and below their line, in letter sizes. Capitals are all alike; other alphabets have signs above and below.</summary>
+    public static (double Above, double Below) Reach(TextFace face, string text)
+    {
+        if (!text.Any(c => c >= '\u0400' && c is not (>= '\u2010' and <= '\u2026'))) return (0.70, 0);
+        var ink = new WordArt(text, 100, face, light: WordLight.None)._glyphs.Bounds;
+        if (ink.IsEmpty) return (0.70, 0);
+        double line = face.Outline / 2;
+        return (Math.Max(0.70, Baseline - ink.Top / 100 + line), Math.Max(0, ink.Bottom / 100 - Baseline + line));
+    }
+
     /// <summary>Width of a word in letter sizes, without building it.</summary>
     public static double Measure(TextFace face, string text, bool picture = false) =>
         new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face.Typeface, 100 * face.Fit, Brushes.White, 1.0).WidthIncludingTrailingWhitespace / 100

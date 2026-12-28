@@ -9,7 +9,10 @@ static class Watchdog
     const int Limit = 4000;
     static long _beat;
     /// <summary>What the app was last busy with.</summary>
-    public static volatile string Doing = "starting";
+    public static string Doing { get => _doing; set { _doing = value; Marked?.Invoke(value); } }
+    static volatile string _doing = "starting";
+    /// <summary>For the checks, which measure how long each part takes.</summary>
+    internal static Action<string>? Marked;
 
     public static void Start(Dispatcher ui)
     {

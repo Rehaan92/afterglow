@@ -133,6 +133,7 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
                 same.DisplaysChanged(display);
                 continue;
             }
+            Watchdog.Doing = $"making the {role} window";
             var w = new LyricsWindow(media, settings, colors, openSettings, pulse, Flow) { Role = role, History = history, Songs = songs, Light = light, FindStage = () => Windows.FirstOrDefault(x => x.IsStage) };
             // Only the first window gets the keyboard, and only if the view had it.
             if (_windows.Count > 0 || role == ScreenRole.Stage || was && !front) w.ShowActivated = false;
@@ -142,7 +143,9 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
             w.SetLyrics(_lyrics, _state);
             if (_suspended) w.Suspended = true;
             w.Calm = _calm;
+            Watchdog.Doing = $"opening the {role} window";
             w.OpenOn(display);
+            Watchdog.Doing = $"the {role} window is open";
         }
         // Old windows go last, so that the desktop never shows in between.
         foreach (var gone in before) gone.Window.Close();
