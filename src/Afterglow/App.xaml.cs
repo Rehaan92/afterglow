@@ -148,7 +148,7 @@ public partial class App : Application
         SystemEvents.DisplaySettingsChanged += OnDisplays;
         NetworkChange.NetworkAvailabilityChanged += OnNetwork;
 
-        if (!demo) AutoStart.Repair();
+        if (!demo) _ = AutoStart.Repair();
         Watchdog.Doing = "the media controls";
         _ = _media.StartAsync();
         Watchdog.Doing = "opening the view";

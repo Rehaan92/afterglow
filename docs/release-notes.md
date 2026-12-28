@@ -11,6 +11,7 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 - Optional: a Windows voice that says the next title, and Smart AI, where you type wishes such as "make it calmer" with your own Claude key
 - Spotify is never recorded, mixed or changed. While it plays, DJ Mode shows only the visual transition when the song changes
 - The full-screen view runs more smoothly with the edge light on
+- Security software that checks "Start with Windows" no longer holds up the start of the app
 
 **New in 1.5**
 - Match the song: Afterglow chooses the space background that suits each song, from the colours of its cover and from what it sings about. Switch it on where you choose a space picture. It works on your PC and sends nothing away

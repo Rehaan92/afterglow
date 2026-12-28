@@ -251,19 +251,36 @@ public static class AutoStart
 
     public static bool Enabled
     {
-        get { if (StoreApp.Installed) return StoreApp.StartsWithWindows; using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Name) is string; }
+        get => StoreApp.Installed ? StoreApp.StartsWithWindows : Read() is not null;
         set
         {
-            if (StoreApp.Installed) { StoreApp.StartsWithWindows = value; return; }
-            using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) k.SetValue(Name, Command); else k.DeleteValue(Name, false);
+            if (StoreApp.Installed) StoreApp.StartsWithWindows = value;
+            else lock (_gate) Write(value ? Command : null);
         }
     }
 
-    /// <summary>Follows the .exe if it was moved since the option was switched on.</summary>
-    public static void Repair()
+    static readonly object _gate = new();
+    /// <summary>What Windows starts now, or null. The checks put something else in its place.</summary>
+    internal static Func<string?> Read = () => { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(Name) as string; };
+    internal static Action<string?> Write = command =>
     {
-        if (StoreApp.Installed) return;
-        try { if (Enabled) Enabled = true; } catch (Exception ex) { Log.Write("Startup", ex); }
+        using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (command is not null) k.SetValue(Name, command); else k.DeleteValue(Name, false);
+    };
+
+    /// <summary>Follows the .exe if it was moved since the option was switched on. Security software can hold this up for half a minute, so nothing waits for it.</summary>
+    public static Task Repair() => StoreApp.Installed ? Task.CompletedTask : Task.Run(() =>
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { lock (_gate) if (Read() is { } now && now != Command) Write(Command); }
+        catch (Exception ex) { Log.Write($"Start with Windows could not be updated, after {clock.Elapsed.TotalSeconds:0.0} s: {ex.GetType().Name}"); }
+    });
+
+    /// <summary>The user's choice, without holding up the window. Windows' own switch for Store apps answers at once.</summary>
+    public static Task SetAsync(bool on)
+    {
+        if (!StoreApp.Installed) return Task.Run(() => Enabled = on);
+        Enabled = on;
+        return Task.CompletedTask;
     }
 }

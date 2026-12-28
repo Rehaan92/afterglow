@@ -192,6 +192,29 @@ static class Program
         var voice = Meter(t => (t % 0.5 < 0.08 ? 0.3 * Math.Sin(2 * Math.PI * 60 * t) : 0) + 0.3 * Math.Sin(2 * Math.PI * 1000 * t));
         Check("ignores higher sounds", voice.Idle < 0.15, $"rest {voice.Idle:0.00}");
 
+        // --- security software that takes its time and then says no
+        {
+            var (read, write) = (AutoStart.Read, AutoStart.Write);
+            try
+            {
+                string? there = "\"C:\\old\\Afterglow.exe\" --tray"; int writes = 0;
+                AutoStart.Read = () => there;
+                AutoStart.Write = _ => { writes++; Thread.Sleep(1500); throw new UnauthorizedAccessException(); };
+                var took = System.Diagnostics.Stopwatch.StartNew();
+                var repair = AutoStart.Repair();
+                double waited = took.Elapsed.TotalMilliseconds;
+                repair.Wait();
+                Check("a blocked start with Windows does not hold up the app", waited < 200 && writes == 1 && !repair.IsFaulted, $"{waited:0} ms, {writes} tries");
+                AutoStart.Write = c => { writes++; there = c; };
+                AutoStart.Repair().Wait();
+                Check("start with Windows follows a moved .exe", there!.Contains(Environment.ProcessPath!) && writes == 2, there);
+                AutoStart.Repair().Wait();
+                there = null; AutoStart.Repair().Wait();
+                Check("and is left alone when it is right already, or off", writes == 2 && there is null, $"{writes} writes");
+            }
+            finally { (AutoStart.Read, AutoStart.Write) = (read, write); }
+        }
+
         // --- start with Windows (left alone if the real app has it switched on)
         if (!AutoStart.Enabled)
         {
