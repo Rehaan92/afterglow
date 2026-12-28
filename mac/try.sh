@@ -22,6 +22,7 @@ sleep 7; shot cover; pkill -x Afterglow; sleep 1
 
 # The lyrics over a planet, the Edit panel, and another style
 open -n mac/out/Afterglow.app --args --demo --space; sleep 11; shot app-space; pkill -x Afterglow; sleep 1
+open -n mac/out/Afterglow.app --args --demo --match; sleep 11; shot app-match; pkill -x Afterglow; sleep 1
 open -n mac/out/Afterglow.app --args --demo --edit; sleep 7; shot app-edit; pkill -x Afterglow; sleep 1
 open -n mac/out/Afterglow.app --args --demo --style=poster --player; sleep 8; shot app-poster; pkill -x Afterglow; sleep 1
 

@@ -8,6 +8,7 @@ struct SpacePicker: View {
     let done: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            MatchSwitch(settings: settings)
             SpaceTiles(settings: settings, columns: 6, height: 72)
             Row(label: "View") { Segments(choices: names(SpaceAngle.self), value: $settings.look.angle) }.disabled(!settings.look.space.isPlanet).opacity(settings.look.space.isPlanet ? 1 : 0.35)
             Row(label: "Motion") { Segments(choices: names(SpaceMotion.self), value: $settings.look.motion) }

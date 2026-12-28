@@ -7,7 +7,7 @@ screen that moves with the bass, a full-screen album cover that opens into the l
 
 For Android phones (Android 8 or later) there is a simpler version: [download Afterglow.apk](https://github.com/Rehaan92/afterglow/releases/download/android-v1.0.1/Afterglow.apk), then see [Android](#android).
 
-For Macs (macOS 13 or later): [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v2.0.0/Afterglow-Mac.zip), then see [Mac](#mac).
+For Macs (macOS 13 or later): [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v2.1.0/Afterglow-Mac.zip), then see [Mac](#mac).
 
 ![The lyrics view, with the current word highlighted](docs/lyrics.png)
 
@@ -130,9 +130,12 @@ phone. A Play Store version is planned. Please leave Play Protect switched on.
 
 ## Mac
 
-The Mac app has the same features as the Windows app: all lyrics styles, the pictures of space and your own photos, the visualizer, the light
+The Mac app has the same features as the Windows app, except AI DJ Mode: all lyrics styles, the pictures of space and your own photos, the visualizer, the light
 that moves with the bass, the Edit panel, two screens, the live wallpaper, the lyrics over the desktop and the small player. It follows the
 Spotify and Apple Music apps, but not music in a browser, because macOS does not let other apps see that.
+
+**Match the song** chooses a space background for each song, from the colours of its cover and its words. Switch it on in the menu bar with
+**Match space to the song**.
 
 1. Open `Afterglow-Mac.zip` and drag Afterglow to your Applications folder.
 2. Open it. macOS says it can't check the app, because it isn't signed with a paid Apple certificate. Choose **Done**.

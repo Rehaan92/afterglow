@@ -10,6 +10,8 @@ public enum SelfCheck {
 
     public static func run(emojis: Data) async -> Bool {
         logic(emojis)
+        await matching()
+        await languages()
         await online()
         await looks(emojis)
         await songs()

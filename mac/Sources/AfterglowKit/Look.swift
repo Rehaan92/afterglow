@@ -77,6 +77,8 @@ public struct Look: Codable, Equatable {
     public var brightness = 1.0          // 0.4...1.6
     public var blur = 0.0                // 0...1
     public var spaceShuffle = SpaceShuffle.off
+    /// The space background is chosen for each song by SpaceMatch.
+    public var match = false
     /// The planet that the camera has flown to in the solar system.
     public var focus: SpaceBody?
     /// File name of the photo that is shown.
@@ -185,6 +187,8 @@ public final class Settings: ObservableObject {
 
     @Published public var look: Look { didSet { if look != oldValue { remember(oldValue); changed() } } }
     @Published public var choices: Choices { didSet { if choices != oldValue { changed() } } }
+    /// Which background was chosen for the song, and why.
+    @Published var matched: String?
     public var watchers: [() -> Void] = []
     private let store: UserDefaults?
     private var saving: Timer?
@@ -238,6 +242,9 @@ public final class Settings: ObservableObject {
         change(quietly: next)
         last = -Double.infinity
     }
+
+    /// Switches on or off that the background is chosen for each song.
+    func match(_ on: Bool) { var l = look; l.match = on; if on { l.background = .space }; look = l }
 
     /// Changes that the app makes by itself, such as a new style for each song, are not for undoing.
     func change(quietly next: Look) { quiet = true; look = next; quiet = false }

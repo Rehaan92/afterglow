@@ -40,6 +40,8 @@ public struct ColourPair: Equatable {
 /// Finds two vivid, clearly different colours in a picture.
 public enum Palette {
     private static let bins = 36
+    /// For a cover in black and white.
+    static let grey = ColourPair(RGB(201 / 255, 214 / 255, 1), RGB(126 / 255, 140 / 255, 196 / 255))
 
     public static func extract(_ pixels: [RGB]) -> ColourPair {
         var weight = [Double](repeating: 0, count: bins), sine = weight, cosine = weight, sat = weight
@@ -51,7 +53,7 @@ public enum Palette {
             weight[bin] += w; sine[bin] += sin(h * .pi / 180) * w; cosine[bin] += cos(h * .pi / 180) * w; sat[bin] += s * w
         }
         let sum = weight.reduce(0, +)
-        if pixels.isEmpty || sum < Double(pixels.count) * 0.004 { return ColourPair(RGB(201 / 255, 214 / 255, 1), RGB(126 / 255, 140 / 255, 196 / 255)) }       // black-and-white cover
+        if pixels.isEmpty || sum < Double(pixels.count) * 0.004 { return grey }
 
         func score(_ b: Int) -> Double { weight[b] + 0.5 * (weight[(b + 1) % bins] + weight[(b + bins - 1) % bins]) }
         func hue(_ b: Int) -> Double { (atan2(sine[b], cosine[b]) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360) }

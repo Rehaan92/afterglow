@@ -36,6 +36,12 @@ public final class Player {
     /// The person has just changed the song here, so its lyrics are shown as soon as they are known, without the cover first.
     public var chose: Bool { flow.chose }
 
+    /// The song that is shown was chosen here, and the music app has not confirmed it yet.
+    var guessing: Bool { guess.song != nil }
+    /// Spotify has been told to go on to the next song.
+    var wentOn: () -> Void = {}
+    private let guess = SongGuess(Player.now)
+    private var space: SongSpace!
     private var held = false, raw: String?, made: (EmojiLevel, IconStyle)?, resting: Timer?, volumeSet = -Double.infinity
     private var settings: Settings { .shared }
     private var current: MusicApp?
@@ -52,6 +58,7 @@ public final class Player {
         // The person's own list, if there is one
         let own = (try? Data(contentsOf: Self.ownEmojis)).flatMap { EmojiBook(json: $0) }
         emojis = own ?? Bundle.main.url(forResource: "emojis", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { EmojiBook(json: $0) }
+        space = SongSpace(.shared) { [weak self] in self.map { SongSpace.Known(track: $0.track, art: $0.art, colours: $0.colours, lyrics: $0.timeline) } ?? .init() }
     }
 
     static let ownEmojis = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Afterglow/emojis.json")
@@ -84,12 +91,27 @@ public final class Player {
         // Two apps at once would be a mess.
         if let current, current.id != MusicApp.all[0].id, clock.playing, demo == nil { current.tell("pause") }
         if demo != nil { endDemo() }
-        for t in [0.3, 0.8, 1.5] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.check() } }
+        look()
     }
+    private func look() { for t in [0.3, 0.8, 1.5, 2.2, 3.2] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in if t < 2 || self?.guessing == true { self?.check() } } } }
+
+    /// Shows a song that was just asked for, without waiting for the music app.
+    /// - cover: a small one will do; the app's own replaces it.
+    /// - passing: titles that the app goes through on its way there.
+    func expect(_ song: Track, cover: CGImage?, passing: [String] = []) {
+        // Without a music app there is nothing that could confirm it.
+        guard let now = track, demo == nil, held || current != nil, song.key != now.key else { return }
+        guess.start(song, current: now, passing: passing)
+        show(song, 0)
+        if let cover { setArt(cover) }
+        changed()
+    }
+    /// It will not come after all.
+    func unexpect() { if guessing { guess.stop(); check() } }
 
     /// For the checks: a song as if a music app played it.
     func pretend(_ song: Track?, lyrics lrc: String? = nil, playing: Bool = true) {
-        held = true; demo = nil
+        held = true; demo = nil; guess.stop()
         show(song, song == nil ? 0 : 180)
         clock.setPlaying(playing)
         resting?.invalidate(); resting = nil
@@ -97,6 +119,25 @@ public final class Player {
         finish(lookup, lrc)
         lookup += 1
         changed()
+    }
+
+    /// For the checks: what a music app says after a song was guessed.
+    func pretendReport(_ song: Track, _ length: Double, at: Double) { if hear(song, length, at) { changed() } }
+
+    /// What the music app plays now. False when that is only the song before the one that was chosen.
+    private func hear(_ song: Track, _ length: Double, _ at: Double) -> Bool {
+        switch guess.hear(song) {
+        case .old: return false
+        case .right:
+            // It has been shown for a moment, but it begins only now, and now its length is known too.
+            if song.key != track?.key { offset = saved.double(forKey: "offset " + song.key) }
+            track = song; lastSong = song
+            clock.duration = length
+            clock.reset(at)
+            findLyrics(atOnce: true)
+        case .none, .wrong: show(song, length)
+        }
+        return true
     }
 
     private func check() {
@@ -117,14 +158,14 @@ public final class Player {
             return
         }
         current = app
-        let was = (track, clock.playing)
-        show(s.track, s.duration)
+        let was = (track, clock.playing, guessing)
         clock.setPlaying(s.playing)
+        if !hear(s.track, s.duration, s.position) { if was.1 != clock.playing { changed() }; return }
         clock.report(s.position)
         // What has just been set takes a moment to arrive.
         if Player.now() - volumeSet > 2 { volume = s.volume }
-        if was.0 != track { loadArt(app, s.artLink) }
-        if was.0 != track || was.1 != clock.playing { changed() }
+        if was.0 != track || was.2 { loadArt(app, s.artLink) }
+        if was.0 != track || was.1 != clock.playing || was.2 { changed() }
     }
 
     private func ask(_ app: MusicApp) {
@@ -172,22 +213,25 @@ public final class Player {
             if let first = lastSong, first != next { newLook() }
             lastSong = next
             flow.newSong()
+            space.newSong()
         }
         offset = next.map { saved.double(forKey: "offset " + $0.key) } ?? 0
         lookup += 1
         if next != nil { findLyrics() }
     }
 
-    private func findLyrics() {
+    private func findLyrics(atOnce: Bool = false) {
         guard let song = track else { return }
         lookup += 1
         let id = lookup, length = clock.duration
         if let demo { finish(id, demo == 0 ? Demo.lyrics : nil); return }
         lyrics = .searching
+        // Which lyrics fit is only known with the length of the song, and that comes with the song.
+        if held || guessing { return }
         Task { @MainActor in
             do {
                 // People skip through songs; only look up the one they stay on.
-                try await Task.sleep(nanoseconds: 400_000_000)
+                if !atOnce { try await Task.sleep(nanoseconds: 400_000_000) }
                 guard id == lookup else { return }
                 finish(id, try await finder.find(song, duration: length))
             } catch {
@@ -205,6 +249,7 @@ public final class Player {
         raw = lrc
         make()
         lyrics = timeline == nil ? .none : .found
+        space.lyricsCame()
         changed()
     }
 
@@ -233,6 +278,7 @@ public final class Player {
     /// Another planet, or another of the person's photos.
     func nextPlanet() {
         var l = settings.look
+        if l.background == .space, l.match { return }
         if l.background == .space { l.space = Heavens.another(l.space); l.focus = nil }
         else if l.background == .photo, let other = settings.choices.photos.filter({ $0 != l.photo }).randomElement() { l.photo = other }
         settings.change(quietly: l)
@@ -256,6 +302,7 @@ public final class Player {
         art = image
         colours = image.map { Palette.extract($0) } ?? .standard
         pickColours()
+        if image != nil { space.coverCame() }
     }
 
     // Controls
@@ -266,7 +313,12 @@ public final class Player {
 
     public func skip(_ by: Int) {
         choose()
-        if let demo { playDemo((demo + by + Demo.tracks.count) % Demo.tracks.count) } else { act(by > 0 ? "next track" : "previous track") }
+        if let demo { playDemo((demo + by + Demo.tracks.count) % Demo.tracks.count) } else {
+            // Going back can lead to the song before, which would look like old news.
+            if by < 0 { guess.stop() }
+            act(by > 0 ? "next track" : "previous track")
+            if by > 0, current?.id == MusicApp.all[0].id { wentOn(); if guessing { look() } }
+        }
     }
 
     /// Forward or back inside the song.
