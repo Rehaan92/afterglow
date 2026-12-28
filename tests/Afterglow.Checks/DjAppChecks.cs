@@ -181,6 +181,7 @@ static partial class DjChecks
         desk.OpenBeat(deck);
         for (int i = 0; i < 10; i++) desk.Tap(10 + i * 0.6 + (i % 2) * 0.01, true);
         string tapped = desk.BeatBox.Text;
+        await Task.Delay(200);
         Shot(desk.Root, "dj-beat");
         desk.BeatSave.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         await Task.Delay(300);

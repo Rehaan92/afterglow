@@ -56,6 +56,8 @@ To see everything without playing music, run the demo from a terminal: `.\Afterg
 | Choose a song on Spotify | **Songs** on the cover page, in the lyrics view or in the player, or **Choose a song** in the tray menu |
 | Turn the songs around the moon | Mouse wheel, or Up and Down, in the lyrics view; a click or Enter plays one |
 | Swap the two screens | Ctrl+Alt+M, or **Swap screens** |
+| AI DJ Mode on or off | Ctrl+Alt+J, or the tray menu |
+| Mix the next song in now | Ctrl+Alt+N, or **Mix Now** |
 | Change how the lyrics screen looks | **Edit** on the cover page or in the lyrics view |
 | Live wallpaper behind the desktop icons | The tray menu, or Settings |
 | What each display shows | **Displays** in the tray menu, or Settings |
@@ -74,6 +76,26 @@ mouse wheel turns them over the controls too. The Edit panel has a small live pi
 the words and the visualizer in it to move them. Looks can be undone, reset, and saved under a name.
 
 If the monitor doesn't appear, press Win+P and choose **Extend**. When it is unplugged Afterglow goes back to one screen, and when it returns, to two.
+
+## AI DJ Mode
+
+Press Ctrl+Alt+J, or choose **AI DJ Mode** in the tray menu. Then:
+
+1. Choose **Add a folder** and pick a folder with your own songs (MP3, M4A, FLAC or WAV). Afterglow only reads them. It measures each song once, in the background.
+2. Choose **Add all**, or press **+** beside the songs you want.
+3. Press **Play**. The DJ sorts the songs and mixes them. Your lyrics screen follows.
+
+- **Order**: Smart Order lets the DJ choose, Keep My Order only mixes, Endless adds songs from your library.
+- **Next songs**: the next five have a short reason. Drag them by the handle, lock them, take them out, or play one next.
+- **Your turn**: move the crossfader, a volume or a bass, middle or treble control, and the DJ lets go. **AI On** gives everything back.
+- **Preview** plays only the transition to the next song, then goes on where the set was.
+- **A wrong speed?** Click the BPM on the deck. Type a number, choose Half or Double, or tap along.
+- **Sets**: save the queue with all choices and load it another day. **History** lists what was played.
+- **DJ voice** (off at first): a Windows voice says the next title, only where nobody sings.
+- **Smart AI** (off at first): type what you want, such as "make it calmer". It needs your own Claude API key from the
+  [Claude Console](https://platform.claude.com), and Anthropic bills you for its use. Without it, or when it is slow, the offline DJ carries on.
+- **Spotify**: its sound is never recorded, downloaded, mixed or changed, and nothing from Spotify is sent to an AI. While Spotify plays,
+  DJ Mode only blends the pictures when the song changes. Copy-protected files can't be played either.
 
 ## Choosing songs on Spotify
 
@@ -180,6 +202,8 @@ dotnet run --project tests/Afterglow.Checks -- two       # two screens: Edit pan
 dotnet run --project tests/Afterglow.Checks -- inside    # the edge light inside the full-screen view
 dotnet run --project tests/Afterglow.Checks -- orbit     # the song list and Spotify, against a pretend server
 dotnet run --project tests/Afterglow.Checks -- songs     # choosing a song, against a pretend server
+dotnet run --project tests/Afterglow.Checks -- dj-app --demo --lyrics   # DJ Mode in the whole app, silent and off screen
+dotnet run --project tests/Afterglow.Checks -- dj-hour 1 # an hour's set, much faster than real time; also dj-scan, dj-mix, dj-smooth, dj-files, dj-pick, dj-set, dj-hard and dj-ai
 dotnet run --project tests/Afterglow.Checks -- wallpaper # the live wallpaper and the pause during games
 dotnet run --project tests/Afterglow.Checks -- speed a   # frames per second with everything on; the PC must not be locked
 dotnet run --project tests/Afterglow.Checks -- displays  # two displays, unplugging and plugging in
@@ -198,6 +222,7 @@ dotnet run --project tests/Afterglow.Checks -- views out # draws every view to P
 | `src/Afterglow/Core` | Song clock, lyrics parsing, word timing, emojis, colours, star map |
 | `src/Afterglow/Services` | Media controls, speaker capture, LRCLIB, settings, hotkeys, tray |
 | `src/Afterglow/Glow` | The edge light |
+| `src/Afterglow/Dj` | AI DJ Mode: reading and measuring songs, picker, mixer, transitions, player, voice, Smart AI |
 | `src/Afterglow/Views` | Cover page and lyrics, player, light panel, settings |
 | `android` | The Android app |
 | `mac` | The Mac app; `mac/build.sh` builds it on a Mac |

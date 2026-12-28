@@ -146,7 +146,7 @@ sealed class DeckView : Border
     readonly RotateTransform _turn = new();
     readonly System.Windows.Shapes.Ellipse _label;
     readonly TextBlock _title, _artist, _state, _key, _left, _none;
-    readonly StackPanel _facts;
+    readonly DockPanel _facts;
     readonly DjPlayer _player;
     readonly int _deck;
     LoadedSong? _song;
@@ -187,8 +187,10 @@ sealed class DeckView : Border
         Speed = new Button { Style = (Style)styles.FindResource("GlassButton"), Height = 28, Padding = new Thickness(12, 0, 12, 0), MinWidth = 86, ToolTip = "Wrong speed? Click to correct it or to tap the beat" };
         Speed.Click += (_, _) => Correct?.Invoke(this);
         _key.Margin = new Thickness(14, 0, 0, 0);
+        _key.TextTrimming = TextTrimming.CharacterEllipsis;
         _key.ToolTip = "The musical key. Neighbouring numbers go well together.";
-        _facts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), Children = { Speed, _key } };
+        DockPanel.SetDock(Speed, Dock.Left);
+        _facts = new DockPanel { Margin = new Thickness(0, 10, 0, 0), Children = { Speed, _key } };
         var words = new StackPanel { Margin = new Thickness(16, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _state, _title, _artist, _facts } };
         _left.VerticalAlignment = VerticalAlignment.Top;
         var top = new DockPanel();

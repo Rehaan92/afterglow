@@ -27,6 +27,46 @@ static partial class DjChecks
 
     static string Says(object inner, string stop = "end_turn") => JsonSerializer.Serialize(new { stop_reason = stop, content = new object[] { new { type = "thinking", thinking = "" }, new { type = "text", text = inner as string ?? JsonSerializer.Serialize(inner) } } });
 
+    /// <summary>The real speakers get three seconds of pure silence, while the PC is kept busy.</summary>
+    public static void SpeakerOut(Action<string, bool, string> check)
+    {
+        long frames = 0; double longest = 0; long last = 0; int calls = 0;
+        using var o = new Speaker();
+        o.Start(b =>
+        {
+            b.Clear();
+            long now = Stopwatch.GetTimestamp();
+            if (calls++ > 3) longest = Math.Max(longest, Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+            last = now; Interlocked.Add(ref frames, b.Length / 2);
+        });
+        Thread.Sleep(600);
+        long from = Interlocked.Read(ref frames); var w = Stopwatch.StartNew(); bool busy = true;
+        var load = Enumerable.Range(0, Environment.ProcessorCount / 2).Select(_ => { var t = new Thread(() => { double x = 1; while (Volatile.Read(ref busy)) x = Math.Sin(x) + new byte[2000].Length; }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.Start(); return t; }).ToList();
+        Thread.Sleep(3000);
+        double rate = (Interlocked.Read(ref frames) - from) / w.Elapsed.TotalSeconds;
+        busy = false;
+        check("the real speakers are fed steadily, also when the PC is busy", o.Trouble is null && Math.Abs(rate / Pcm.Rate - 1) < 0.05 && longest < 125, $"{rate:0} samples a second, longest wait {longest:0} ms, ran dry {o.Gaps} times, {o.Trouble}");
+        o.Stop();
+    }
+
+    /// <summary>Thousands of songs in the library and all of them in the queue.</summary>
+    public static async Task LargeAsync(Action<string, bool, string> check)
+    {
+        var r = new Random(4);
+        DjSong Song(int i)
+        {
+            var f = new SongFacts { Duration = 200, End = 200, Energy = r.NextDouble(), BeatClarity = 0.8, Key = r.Next(12), Minor = r.Next(2) == 0 };
+            f.SetBeat(80 + r.NextDouble() * 90, 0.2);
+            return new DjSong { Id = "s" + i, Title = "Title " + i, Artist = "Artist " + r.Next(400), Path = $@"X:\none\{i}.mp3", Facts = f };
+        }
+        var songs = Enumerable.Range(0, 5000).Select(Song).ToList();
+        using var rig = new Rig("large");
+        double Time(Action a) { var w = Stopwatch.StartNew(); a(); return w.Elapsed.TotalMilliseconds; }
+        double add = Time(() => rig.Dj.Add(songs)), change = Time(rig.Dj.ChangeNext), more = Time(rig.Dj.MoreEnergy), order = Time(() => rig.Dj.SettingsChanged(true)), move = Time(() => rig.Dj.Move(rig.Dj.Queue[4000], 0));
+        check("5000 songs in the queue stay quick", new[] { add, change, more, order, move }.Max() < 1000 && rig.Dj.Queue.Count == 5000, $"add {add:0}, change {change:0}, more energy {more:0}, new order {order:0}, move {move:0} ms");
+        await Task.Yield();
+    }
+
     public static async Task AiAsync(Action<string, bool, string> check)
     {
         DjSong Song(string t, string a, double bpm) { var f = new SongFacts { Duration = 200, End = 200, Energy = 0.55 }; f.SetBeat(bpm, 0.2); return new DjSong { Id = "id-" + t, Title = t, Artist = a, Path = $@"C:\Users\somebody\Music\secret folder\{t}.mp3", Facts = f }; }

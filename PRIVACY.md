@@ -1,6 +1,6 @@
 # Afterglow privacy policy
 
-Applies to Afterglow for Windows, Afterglow for Mac and Afterglow for Android, made by Rehaan92. Last changed on 27 December 2026.
+Applies to Afterglow for Windows, Afterglow for Mac and Afterglow for Android, made by Rehaan92. Last changed on 28 December 2026.
 
 **In short:** Afterglow has no account, no ads and no tracking. To find lyrics, it sends the details of the song that is
 playing to a public lyrics service. Everything else stays on your device.
@@ -25,6 +25,15 @@ the song you chose are sent to Spotify. You log in on Spotify's own page in your
 is playing and change what plays, and nothing else in your account. Spotify's own [privacy policy](https://www.spotify.com/legal/privacy-policy/) applies to that.
 You can choose **Disconnect Spotify** in the Edit panel (on a Mac: in the menu bar menu) at any time, and remove the permission on your Spotify account page.
 
+**Only if you use AI DJ Mode** (Windows): Afterglow reads the songs in the folders that you add. For their lyrics it sends the same four details of each
+song to LRCLIB as above. The songs themselves never leave your PC.
+
+**Only if you switch on Smart AI in DJ Mode** (Windows, off unless you set it up with your own key): when you send a request, Afterglow sends it to
+Anthropic, the company that makes Claude. The request contains the words you typed, and the title, artist, speed (BPM), key and energy of the song the DJ is playing, of the queue and
+of up to 400 songs from your own folders. It never contains sound, file names or anything from Spotify. Your key is sent with it, so that Anthropic
+knows whose account it is. Anthropic keeps requests to this AI model for up to 30 days, or longer where its own rules say so; see
+[its privacy policy](https://www.anthropic.com/legal/privacy).
+
 The built-in demo songs are not looked up, so the demo sends nothing. The maker of Afterglow receives no data from the app.
 
 ## What stays on your device
@@ -36,6 +45,9 @@ The built-in demo songs are not looked up, so the demo sends nothing. The maker 
 - **Windows and Mac: photos you add as a background**, as copies.
 - **Windows and Mac: the key that Spotify gives Afterglow**, if you connect it. On Windows it is encrypted, so that only your Windows
   account can read it. On a Mac it is in your keychain.
+
+- **Windows, AI DJ Mode**: which folders you added, what was measured about each song, the queue, your saved sets and the songs that were played.
+  **Clear** under History deletes the played songs. Your Smart AI key is encrypted, so that only your Windows account can read it, and **Remove key** deletes it.
 
 On Android, both are removed when you uninstall the app or clear its storage. The same goes for the Microsoft Store version when
 you uninstall it. The version from GitHub keeps them in the folder `%LOCALAPPDATA%\Afterglow`, which you can delete at any time. On a

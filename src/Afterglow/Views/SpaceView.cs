@@ -396,7 +396,7 @@ sealed class PlanetScene : SpaceScene
         var map = Sky.Load(about.Map, width);
         var night = body == SpaceBody.Earth && angle == SpaceAngle.NightSide ? Sky.Load("earth-night", 3072) : null;
         var ring = body == SpaceBody.Saturn ? Sky.Load("ring", 0) : null;
-        var rim = Task.Run(() => Rim(about, body == SpaceBody.Sun, pose, w, h));
+        var rim = Task.Run(() => Rim(about, body == SpaceBody.Sun, pose, w, h, angle));
         var stars = Task.Run(() => (Stars((int)Math.Min(2560, w * scale), (int)(Math.Min(2560, w * scale) * h / w), body == SpaceBody.Sun ? 0.3 : 1)));
         var sheet = await map;
         // Measuring a picture this large takes a moment in which nothing else could happen.
@@ -437,7 +437,8 @@ sealed class PlanetScene : SpaceScene
         _port = port;
         _rings = ring is not null;
         _still = new BitmapCache(scale);
-        Image Glow() { var i = new Image { Source = rim, Width = w, Height = h, Stretch = Stretch.Fill }; _world.Children.Add(i); return i; }
+        double more = More(shines, angle, w, h);
+        Image Glow() { var i = new Image { Source = rim, Width = w + 2 * more, Height = h + 2 * more, Stretch = Stretch.Fill }; SetLeft(i, -more); SetTop(i, -more); _world.Children.Add(i); return i; }
         _rim = Glow();
         _beat = Glow();
         _beat.Opacity = 0;
@@ -485,22 +486,30 @@ sealed class PlanetScene : SpaceScene
     public override void Leave(double t)
     {
         double e = t * t;
-        // Past us, to the left and below
-        (_near, _aside) = Large ? (1 + 0.25 * e, new Vector(0, 0.62 * e)) : (1 + 2.1 * e, new Vector(-0.55 * e, 0.42 * e));
+        // Past us, to the left and below. A ball that is cut by the border only moves out over that border, or the cut would show.
+        (_near, _aside) = Large ? (1 + 0.25 * e, _angle == SpaceAngle.CloseUp ? new Vector(0.5 * e, 0) : new Vector(0, 0.62 * e)) : (1 + 2.1 * e, new Vector(-0.55 * e, 0.42 * e));
     }
 
     public override void Arrive(double t)
     {
         double e = Math.Pow(1 - t, 3);
-        (_near, _aside) = Large ? (1, new Vector(_angle == SpaceAngle.CloseUp ? 0.5 * e : 0, 0.7 * e)) : (1 - 0.94 * e, new Vector(0.16 * e, -0.10 * e));
+        (_near, _aside) = Large ? (1, _angle == SpaceAngle.CloseUp ? new Vector(0.72 * e, 0) : new Vector(0, 0.7 * e)) : (1 - 0.94 * e, new Vector(0.16 * e, -0.10 * e));
     }
 
+    /// <summary>How much larger than the screen the light around a ball is that can be seen whole.</summary>
+    static double More(bool sun, SpaceAngle angle, double w, double h) => (sun ? 0.38 : angle is SpaceAngle.Horizon or SpaceAngle.CloseUp ? 0 : 0.1) * Math.Min(w, h);
+
     /// <summary>The light at the edge of the ball: thin air that the sun shines through, or the Sun's own glow. Worked out once at half size, it is soft anyway.</summary>
-    static BitmapSource Rim(Sky.Body about, bool sun, Pose p, double w, double h)
+    static BitmapSource Rim(Sky.Body about, bool sun, Pose p, double w, double h, SpaceAngle angle)
     {
+        // Where the border of this picture comes into sight during a flight, the light must have ended before it.
+        double more = More(sun, angle, w, h), min = Math.Min(w, h);
+        (p, w, h) = (p with { X = p.X + more, Y = p.Y + more }, w + 2 * more, h + 2 * more);
+        double reach = angle switch { SpaceAngle.Horizon => p.Y - p.R, SpaceAngle.CloseUp => p.X - p.R, _ => Math.Min(Math.Min(p.X, p.Y), Math.Min(w - p.X, h - p.Y)) - p.R };
         double k = Math.Min(0.6, 1300 / Math.Max(w, h));
         int pw = (int)Math.Ceiling(w * k), ph = (int)Math.Ceiling(h * k);
-        double cx = p.X * pw / w, cy = p.Y * ph / h, r = p.R * pw / w, unit = Math.Min(w, h) * pw / w;
+        double cx = p.X * pw / w, cy = p.Y * ph / h, r = p.R * pw / w, unit = min * pw / w;
+        reach *= pw / w;
         var light = new Vector(p.Sun.X, -p.Sun.Y);
         light.Normalize();
         // The sharpest part is only as wide as a hair. Large balls have it a little wider.
@@ -518,6 +527,7 @@ sealed class PlanetScene : SpaceScene
                 else { white = 0.8 * Math.Exp(out_ / (near * 0.8)); glow = 0.62 * Math.Exp(out_ / inside) + 0.35 * Math.Exp(out_ / (near * 2)); }
                 // Bright right at the edge, to cover its steps, but the Sun itself stays clear.
                 if (sun) { if (out_ < 0) glow = 0.22 * Math.Exp(out_ / inside) + 0.78 * Math.Exp(out_ / (near * 0.7)); white *= 0.5; }
+                if (out_ > reach * 0.35) glow *= Smooth((reach - out_) / (reach * 0.65));
                 double a = Math.Clamp(glow * lit, 0, 1), t = Math.Clamp(white * lit * 0.85, 0, 1);
                 // Slightly uneven, so that the fading does not show as steps
                 double grain = ((x * 7 + y * 13 + (x ^ y) * 5 & 15) - 7.5) / 15 / 255;
