@@ -22,7 +22,7 @@ public final class LyricsFinder {
     public convenience init(folder: URL) {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 12
-        c.httpAdditionalHeaders = ["User-Agent": "Afterglow-Mac/2.1"]
+        c.httpAdditionalHeaders = ["User-Agent": "Afterglow-Mac/2.2"]
         let session = URLSession(configuration: c)
         self.init(folder: folder) { url in
             let (data, response) = try await session.data(from: url)

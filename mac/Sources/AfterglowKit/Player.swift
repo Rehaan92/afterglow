@@ -40,6 +40,10 @@ public final class Player {
     var guessing: Bool { guess.song != nil }
     /// Spotify has been told to go on to the next song.
     var wentOn: () -> Void = {}
+    /// While the DJ is on, the buttons for the next song and the song before go to it. False when it is off.
+    var deck: (Int) -> Bool = { _ in false }
+    /// What Spotify calls the song that plays.
+    private(set) var songId: String?
     private let guess = SongGuess(Player.now)
     private var space: SongSpace!
     private var held = false, raw: String?, made: (EmojiLevel, IconStyle)?, resting: Timer?, volumeSet = -Double.infinity
@@ -93,6 +97,29 @@ public final class Player {
         if demo != nil { endDemo() }
         look()
     }
+    // For the DJ
+
+    private var spotify: MusicApp { MusicApp.all[0] }
+    var spotifyRuns: Bool { spotify.running }
+    var spotifyAllowed: Bool { allowed.contains(spotify.id) }
+    /// The song that is shown is Spotify's.
+    var fromSpotify: Bool { demo == nil && current === spotify }
+    func spotifyState() -> MusicApp.State? { spotifyAllowed ? spotify.read() : nil }
+    func tellSpotify(_ command: String) { spotify.tell(command) }
+    func refreshNow() { check() }
+    /// Only Spotify is to be heard.
+    func makeWay() {
+        if let current, current !== spotify, clock.playing, demo == nil { current.tell("pause") }
+        guess.stop()
+        if demo != nil { endDemo() }
+    }
+    /// To this second of the song.
+    func jump(_ to: Double) {
+        spotify.tell("set player position to \(String(format: "%.2f", to))")
+        clock.reset(to)
+        changed()
+    }
+
     private func look() { for t in [0.3, 0.8, 1.5, 2.2, 3.2] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in if t < 2 || self?.guessing == true { self?.check() } } } }
 
     /// Shows a song that was just asked for, without waiting for the music app.
@@ -153,11 +180,11 @@ public final class Player {
         // Follows the app that is playing; when nothing is, stays with the last one.
         let pick = states.first { $0.0 === current && $0.1.playing } ?? states.first { $0.1.playing } ?? states.first { $0.0 === current } ?? states.first
         guard let (app, s) = pick else {
-            current = nil
+            current = nil; songId = nil
             if track != nil || clock.playing { clock.setPlaying(false); show(nil, 0); changed() }
             return
         }
-        current = app
+        current = app; songId = s.id
         let was = (track, clock.playing, guessing)
         clock.setPlaying(s.playing)
         if !hear(s.track, s.duration, s.position) { if was.1 != clock.playing { changed() }; return }
@@ -313,6 +340,7 @@ public final class Player {
 
     public func skip(_ by: Int) {
         choose()
+        if demo == nil, deck(by) { return }
         if let demo { playDemo((demo + by + Demo.tracks.count) % Demo.tracks.count) } else {
             // Going back can lead to the song before, which would look like old news.
             if by < 0 { guess.stop() }

@@ -13,6 +13,12 @@ public final class SongList {
     /// Newest first; the first one is the song that plays now.
     private(set) var played: [Played] = []
     private(set) var next: [Spotify.Song] = []
+    /// The songs that the DJ has chosen, or nil when it leaves the order to Spotify.
+    var dj: () -> [Spotify.Song]? = { nil }
+    /// The DJ plays a song of its own.
+    var djTakes: (String) -> Bool = { _ in false }
+    func djChanged() { build() }
+    var coming: [Spotify.Song] { player.demo == nil ? dj() ?? next : [] }
     /// In the order they play: earlier songs, the current one, songs to come.
     private(set) var items: [Spotify.Song] = []
     /// Where the current song is among them, or nil when nothing plays.
@@ -142,7 +148,7 @@ public final class SongList {
             items = Demo.tracks.indices.map { Spotify.Song(title: Demo.tracks[$0].title, artist: Demo.tracks[$0].artist, uri: "demo:\($0)", picture: Self.demoArt[$0]) }
             place = demo
         } else {
-            let old = played.map { Spotify.Song(title: $0.title, artist: $0.artist, picture: picture($0)) }
+            let next = coming, old = played.map { Spotify.Song(title: $0.title, artist: $0.artist, picture: picture($0)) }
             if player.track != nil, let now = old.first { items = Array(old.dropFirst().reversed()) + [now] + next; place = old.count - 1 }
             else { items = Array(old.reversed()) + next; place = nil }
         }
@@ -171,6 +177,7 @@ public final class SongList {
     /// Plays one of the songs. Returns what went wrong in words for the person, or nil.
     @MainActor func play(_ song: Spotify.Song, ahead: Bool) async -> String? {
         if let u = song.uri, u.hasPrefix("demo:"), let n = Int(u.dropFirst(5)) { player.choose(); player.playDemo(n); picked(); return nil }
+        if let u = song.uri, djTakes(u) { player.choose(); picked(); return nil }
         // A second click while Spotify is still busy would skip too far.
         if starting { return nil }
         starting = true; chosen = Date()

@@ -2,25 +2,25 @@ import AppKit
 
 /// Spotify or Apple Music, asked through AppleScript: the way both offer to other apps. macOS asks the person first.
 final class MusicApp {
-    struct State { var playing: Bool, track: Track, duration: Double, position: Double, artLink: String, volume: Double? = nil }
+    struct State { var playing: Bool, track: Track, duration: Double, position: Double, artLink: String, volume: Double? = nil, id = "" }
 
     let name: String, id: String, changed: Notification.Name
     private let readSource: String, artSource: String?
     private var reader: NSAppleScript?, artReader: NSAppleScript?
 
     static let all = [
-        MusicApp(name: "Spotify", id: "com.spotify.client", changed: "com.spotify.client.PlaybackStateChanged", length: "(duration of t) / 1000", link: "artwork url of t", art: nil),
-        MusicApp(name: "Music", id: "com.apple.Music", changed: "com.apple.Music.playerInfo", length: "duration of t", link: "\"\"", art: "raw data of artwork 1 of current track"),
+        MusicApp(name: "Spotify", id: "com.spotify.client", changed: "com.spotify.client.PlaybackStateChanged", length: "(duration of t) / 1000", link: "artwork url of t", number: "id of t", art: nil),
+        MusicApp(name: "Music", id: "com.apple.Music", changed: "com.apple.Music.playerInfo", length: "duration of t", link: "\"\"", number: "\"\"", art: "raw data of artwork 1 of current track"),
     ]
 
-    private init(name: String, id: String, changed: String, length: String, link: String, art: String?) {
+    private init(name: String, id: String, changed: String, length: String, link: String, number: String, art: String?) {
         self.name = name; self.id = id; self.changed = Notification.Name(changed)
         readSource = """
         with timeout of 2 seconds
             tell application id "\(id)"
                 if player state is stopped then return {"stopped"}
                 set t to current track
-                return {player state as text, name of t, artist of t, album of t, \(length), player position, \(link), sound volume}
+                return {player state as text, name of t, artist of t, album of t, \(length), player position, \(link), sound volume, \(number)}
             end tell
         end timeout
         """
@@ -56,7 +56,7 @@ final class MusicApp {
         func text(_ i: Int) -> String { list.atIndex(i)?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let title = text(2)
         if title.isEmpty { return nil }
-        return State(playing: text(1) == "playing", track: Track(title: title, artist: text(3), album: text(4)), duration: max(0, list.atIndex(5)?.doubleValue ?? 0), position: max(0, list.atIndex(6)?.doubleValue ?? 0), artLink: text(7), volume: list.numberOfItems > 7 ? list.atIndex(8)?.doubleValue : nil)
+        return State(playing: text(1) == "playing", track: Track(title: title, artist: text(3), album: text(4)), duration: max(0, list.atIndex(5)?.doubleValue ?? 0), position: max(0, list.atIndex(6)?.doubleValue ?? 0), artLink: text(7), volume: list.numberOfItems > 7 ? list.atIndex(8)?.doubleValue : nil, id: list.numberOfItems > 8 ? text(9) : "")
     }
 
     /// The cover that Music hands over itself. Spotify gives a link instead.
