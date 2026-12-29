@@ -243,8 +243,35 @@ static class Program
             Check("no lyrics", r.Outcome == LyricsService.Outcome.None);
             await Languages(folder);
             await Hanging(folder);
+            await DeadAddress();
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    /// <summary>One of the addresses of a service is dead, as happened to the lyrics service on 29 December 2026.</summary>
+    static async Task DeadAddress()
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            // Reserved for examples, so nothing ever answers there.
+            var (dead, alive) = (IPAddress.Parse("192.0.2.1"), IPAddress.Loopback);
+            var clock = Stopwatch.StartNew();
+            using (var s = await Net.Race([dead, alive], port, default)) Check("a dead address does not hold up the one that works", s.Connected && clock.Elapsed.TotalSeconds < 2, $"{clock.Elapsed.TotalSeconds:0.00} s");
+            using var stop = new CancellationTokenSource(400);
+            clock.Restart();
+            bool ended = false;
+            try { (await Net.Race([dead], port, stop.Token)).Dispose(); } catch (Exception ex) when (ex is OperationCanceledException or System.Net.Sockets.SocketException) { ended = true; }
+            Check("without any that works it ends when it is told to", ended && clock.Elapsed.TotalSeconds < 2, $"{clock.Elapsed.TotalSeconds:0.00} s");
+            listener.Stop();
+            clock.Restart();
+            ended = false;
+            try { (await Net.Race([alive], port, default)).Dispose(); } catch (System.Net.Sockets.SocketException) { ended = true; }
+            Check("a refused connection is an error", ended, $"{clock.Elapsed.TotalSeconds:0.00} s");
+        }
+        finally { listener.Stop(); }
     }
 
     /// <summary>A lyrics service that is slow or does not answer.</summary>

@@ -30,7 +30,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
     internal const string Again = "To choose songs here, connect Spotify once more.", NoPlayer = "Open Spotify on this PC and press Play there once, then choose the song again.", Offline = "Spotify could not be reached. Check your internet connection.";
     static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    readonly HttpClient _http = new(net ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10) }) { Timeout = TimeSpan.FromSeconds(15) };
+    readonly HttpClient _http = new(net ?? Net.Handler(redirect: false)) { Timeout = TimeSpan.FromSeconds(15) };
     readonly Dictionary<string, BitmapSource?> _covers = [];
     readonly SemaphoreSlim _refreshing = new(1);
     Keys? _keys = Load(folder);

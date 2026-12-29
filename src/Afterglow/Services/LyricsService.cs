@@ -31,7 +31,7 @@ public sealed partial class LyricsService
     public LyricsService(string? folder = null, HttpMessageHandler? handler = null)
     {
         _folder = folder ?? Path.Combine(Log.DataFolder, "lyrics");
-        _http = new HttpClient(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AutomaticDecompression = DecompressionMethods.All })
+        _http = new HttpClient(handler ?? Net.Handler())
         {
             BaseAddress = new Uri("https://lrclib.net/api/"),
             Timeout = TimeSpan.FromSeconds(12),
