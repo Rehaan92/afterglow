@@ -190,14 +190,6 @@ public final class Spotify {
         } catch { return ([], Self.words(error)) }
     }
 
-    /// Songs from further down the list too, for the DJ's random mix.
-    @MainActor func find(_ words: String, from: Int) async -> (songs: [Song], problem: String?) {
-        do {
-            let o = try await ask("GET", "search", [("q", words), ("type", "track"), ("limit", "10"), ("offset", String(from))])
-            return (await songs((o["tracks"] as? [String: Any])?["items"], 10, covers: true), nil)
-        } catch { return ([], Self.words(error)) }
-    }
-
     /// Plays a song now, and lets what was going to come next follow it. Returns what went wrong, or nil.
     /// `ahead`: it was chosen from the songs to come, so Spotify goes forward to it.
     @MainActor func play(_ wanted: Song, ahead: Bool) async -> String? {

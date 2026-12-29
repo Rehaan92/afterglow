@@ -11,8 +11,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var wallpapers: [LyricsWindow] = []
     private var desktop: DesktopLyrics?
     private var songs: SongsWindow?
-    private var picker: PaneWindow?, pane: PaneWindow?, small: PaneWindow?, dj: PaneWindow?
-    private let deck = Deck.shared
+    private var picker: PaneWindow?, pane: PaneWindow?, small: PaneWindow?
     private let list = SongList.shared
     private var keys: [EventHotKeyRef?] = []
     private let saved = UserDefaults.standard
@@ -69,7 +68,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if flags.contains("--songs") { openSongs() }
         if flags.contains("--settings") { openSettings() }
         if flags.contains("--player") { openPlayer() }
-        if flags.contains("--dj") { openDj() }
         if flags.contains("--paused") { player.seekDemo(10); player.toggle() }
         let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         if !flags.contains("--demo"), !atLogin {
@@ -78,7 +76,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         player.start()          // after the welcome, which explains the question that macOS asks now
     }
 
-    public func applicationWillTerminate(_ n: Notification) { settings.save(); deck.book.finish() }
+    public func applicationWillTerminate(_ n: Notification) { settings.save() }
 
     private func welcome() {
         NSApp.activate(ignoringOtherApps: true)
@@ -188,7 +186,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             w.closed = { [weak self, weak w] in if let self, self.views.contains(where: { $0 === w }) { self.closeLyrics() } }
             w.wantsSongs = { [weak self] problem in self?.showSongs(problem) }
             w.wantsSettings = { [weak self] in self?.openSettings() }
-            w.wantsDj = { [weak self] in self?.openDj() }
             w.stage = { [weak self] in self?.views.first { $0.role == .stage }?.words }
             return w
         }
@@ -247,7 +244,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     // ---- the other windows ----
 
-    private var panes: [NSWindow] { [songs, picker, pane, small, dj].compactMap { $0 } }
+    private var panes: [NSWindow] { [songs, picker, pane, small].compactMap { $0 } }
     /// In front of the lyrics, which may cover the menu bar.
     private func raise(_ w: NSWindow) { w.level = lyrics?.onTop == true ? NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2) : .normal }
 
@@ -289,17 +286,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         bring(pane!)
     }
-
-    @objc private func openDj() {
-        if dj == nil {
-            let w = PaneWindow("Spotify DJ", DjPane())
-            w.closed = { [weak self] in self?.dj = nil; self?.lyrics?.makeKeyAndOrderFront(nil) }
-            dj = w
-        }
-        bring(dj!)
-    }
-    @objc private func djSkip() { deck.skip() }
-    @objc private func djLeave() { deck.leave() }
 
     @objc private func openPlayer() {
         if small == nil {
@@ -418,9 +404,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         add("Choose a song\u{2026}", #selector(openSongs), key: "s")
         add("Edit how it looks\u{2026}", #selector(openEdit))
         menu.addItem(.separator())
-        add("Spotify DJ\u{2026}", #selector(openDj), on: deck.on, key: "j")
-        if deck.on { add("DJ: next song", #selector(djSkip), key: "n"); add("Turn the DJ off, the music goes on", #selector(djLeave)) }
-        menu.addItem(.separator())
         more("Lyrics style", LyricsStyle.self, l.style, #selector(chooseStyle))
         more("Background", Background.self, l.background, #selector(chooseBackground))
         add("Match space to the song", #selector(toggleMatch), on: l.match && l.background == .space)
@@ -470,7 +453,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let all: [(Int, () -> Void)] = [
             (kVK_ANSI_L, { [weak self] in self?.toggleLyrics() }), (kVK_ANSI_G, { [weak self] in self?.toggleGlow() }), (kVK_ANSI_S, { [weak self] in self?.openSongs() }),
             (kVK_ANSI_C, { [weak self] in self?.toggleCover() }), (kVK_ANSI_D, { [weak self] in self?.toggleDesktop() }), (kVK_ANSI_M, { [weak self] in self?.swapScreens() }),
-            (kVK_ANSI_J, { [weak self] in self?.openDj() }), (kVK_ANSI_N, { [weak self] in self?.player.skip(1) }),
         ]
         for (n, (key, action)) in all.enumerated() {
             var ref: EventHotKeyRef?

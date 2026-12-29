@@ -48,9 +48,6 @@ The built-in demo songs are not looked up, so the demo sends nothing. The maker 
 - **Windows and Mac: the key that Spotify gives Afterglow**, if you connect it. On Windows it is encrypted, so that only your Windows
   account can read it. On a Mac it is in your keychain.
 
-- **Mac, Spotify DJ**: your sets, and for each song that the DJ has played its title, artist, cover, key part, your stars, mood and energy, and how often and
-  when it was played or skipped. This stays on your Mac and is sent to nobody. The random mix sends Spotify only what it searches for, such as the
-  name of an artist.
 - **Windows, AI DJ Mode**: which folders you added, what was measured about each song, the queue, your saved sets and the songs that were played.
   **Clear** under History deletes the played songs. Your Claude key is encrypted, so that only your Windows account can read it, and **Remove key** deletes it.
 
