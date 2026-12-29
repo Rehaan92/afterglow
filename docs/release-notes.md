@@ -3,6 +3,13 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.11**
+- Songs change faster. With Spotify connected, a song that comes next starts at once, without asking Spotify's servers first
+- The lyrics of the next three songs are looked up early, so they are there when the song is
+- Lyrics no longer hang when one of the addresses of the lyrics service is dead
+- When the lyrics service does not answer, it is asked again after a moment instead of after 12 seconds
+- What comes next stays known when Spotify is a moment behind
+
 **New in 1.10**
 - DJ Mode has been removed, with everything that belonged to it. Afterglow is about the lyrics, the light and the space backgrounds again
 - If Spotify is closed or has been quiet for a while, Afterglow opens it or wakes it up when you choose a song

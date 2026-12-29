@@ -16,7 +16,8 @@ public abstract class MediaSource
     public Track? Track { get; private set; }
     public Artwork? Art { get; private set; }
     public bool IsPlaying => Clock.Playing;
-    public double Position => Clock.Position;
+    /// <summary>A song that was chosen but has not begun yet waits at its beginning.</summary>
+    public double Position => Guessing ? 0 : Clock.Position;
     public double Duration => Clock.Duration;
 
     public event Action? TrackChanged;
@@ -76,6 +77,8 @@ public abstract class MediaSource
     /// <param name="cover">A small one will do; the player's own replaces it.</param>
     /// <param name="passing">Titles that the player goes through on its way there.</param>
     public virtual void Expect(string title, string artist, BitmapSource? cover, IReadOnlyList<string>? passing = null) { }
+    /// <summary>What Spotify has told about the song that is expected, so that its lyrics can be there at once. No length: nothing is known.</summary>
+    public (string Album, double Length) Expected { get; internal set; }
     /// <summary>It will not come after all.</summary>
     public virtual void Unexpect() { }
 

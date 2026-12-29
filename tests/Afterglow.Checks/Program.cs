@@ -242,8 +242,66 @@ static class Program
             r = await new LyricsService(folder, none).GetAsync(track with { Title = "Fourth" }, 180, default);
             Check("no lyrics", r.Outcome == LyricsService.Outcome.None);
             await Languages(folder);
+            await Hanging(folder);
+            await DeadAddress();
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    /// <summary>One of the addresses of a service is dead, as happened to the lyrics service on 29 December 2026.</summary>
+    static async Task DeadAddress()
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            // Reserved for examples, so nothing ever answers there.
+            var (dead, alive) = (IPAddress.Parse("192.0.2.1"), IPAddress.Loopback);
+            var clock = Stopwatch.StartNew();
+            using (var s = await Net.Race([dead, alive], port, default)) Check("a dead address does not hold up the one that works", s.Connected && clock.Elapsed.TotalSeconds < 2, $"{clock.Elapsed.TotalSeconds:0.00} s");
+            using var stop = new CancellationTokenSource(400);
+            clock.Restart();
+            bool ended = false;
+            try { (await Net.Race([dead], port, stop.Token)).Dispose(); } catch (Exception ex) when (ex is OperationCanceledException or System.Net.Sockets.SocketException) { ended = true; }
+            Check("without any that works it ends when it is told to", ended && clock.Elapsed.TotalSeconds < 2, $"{clock.Elapsed.TotalSeconds:0.00} s");
+            listener.Stop();
+            clock.Restart();
+            ended = false;
+            try { (await Net.Race([alive], port, default)).Dispose(); } catch (System.Net.Sockets.SocketException) { ended = true; }
+            Check("a refused connection is an error", ended, $"{clock.Elapsed.TotalSeconds:0.00} s");
+        }
+        finally { listener.Stop(); }
+    }
+
+    /// <summary>A lyrics service that is slow or does not answer.</summary>
+    static async Task Hanging(string folder)
+    {
+        var (was, look) = (LyricsService.Hanging, LyricsService.Glance);
+        (LyricsService.Hanging, LyricsService.Glance) = (TimeSpan.FromSeconds(0.2), TimeSpan.FromSeconds(0.1));
+        try
+        {
+            static string One(string lrc) => System.Text.Json.JsonSerializer.Serialize(new { trackName = "Slow", artistName = "Band", duration = 180, syncedLyrics = lrc });
+            (HttpStatusCode, string) Both(string u) => (HttpStatusCode.OK, u.Contains("/get?") ? One(English) : $"[{One(English)}]");
+            var track = new Track("Slow", "Band, Guest", "Record", "x");
+            async Task<(LyricsService.Result R, double Time, double? Early, LyricsService S)> Try(string album, Func<string, int, double> slow)
+            {
+                var clock = Stopwatch.StartNew();
+                double? early = null;
+                var s = new LyricsService(folder, new FakeWeb { Reply = Both, Slow = slow });
+                var r = await s.GetAsync(track with { Album = album }, 180, default, _ => early ??= clock.Elapsed.TotalSeconds);
+                return (r, clock.Elapsed.TotalSeconds, early, s);
+            }
+            var a = await Try("A", (_, nth) => nth == 0 ? 11 : 0.02);
+            Check("a lyrics service that hangs is asked once more, and that answer counts", a.R.Lrc == English && a.Time < 2, $"{a.Time:0.00} s");
+            var b = await Try("B", (u, _) => u.Contains("/get?") ? 11 : 0.02);
+            Check("when only the exact match hangs, the search is enough", b.R.Lrc == English && b.Time < 2, $"{b.Time:0.00} s");
+            var c = await Try("C", (u, _) => u.Contains("/get?") ? 0.02 : 1.5);
+            Check("the exact match shows while the search is still busy", c.R.Lrc == English && c.Early < 1 && c.Early < c.Time, $"{c.Early:0.00} s, all after {c.Time:0.00} s");
+            Check("words found once are there at once, also with another way to write the artist or without a length", c.S.Ready(new Track("slow", "Band", "", "y"))?.Lrc == English && c.S.Ready(new Track("Slow", "Band", "", "y"), 181) is not null
+                && c.S.Ready(new Track("Slow", "Band", "", "y"), 200) is null && c.S.Ready(new Track("Slow", "Somebody", "", "y")) is null && c.S.Ready(new Track("Slower", "Band", "", "y")) is null);
+        }
+        finally { (LyricsService.Hanging, LyricsService.Glance) = (was, look); }
     }
 
     // Made-up lines. Each says that the sea is blue and the night is long.
@@ -453,9 +511,21 @@ static class Program
     {
         public required Func<string, (HttpStatusCode, string)> Reply;
         public List<string> Urls = [];
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        /// <summary>Seconds until the answer comes, for the how-manieth question with the same words.</summary>
+        public Func<string, int, double>? Slow;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
-            Urls.Add(request.RequestUri!.AbsoluteUri);
+            if (Slow is null) return await Now(request);
+            string url = request.RequestUri!.AbsoluteUri;
+            int nth;
+            lock (Urls) nth = Urls.Count(u => u == url);
+            var answer = Now(request);
+            await Task.Delay(TimeSpan.FromSeconds(Slow(url, nth)), cancel);
+            return await answer;
+        }
+        Task<HttpResponseMessage> Now(HttpRequestMessage request)
+        {
+            lock (Urls) Urls.Add(request.RequestUri!.AbsoluteUri);
             try
             {
                 var (code, body) = Reply(Urls[^1]);

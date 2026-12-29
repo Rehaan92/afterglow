@@ -22,7 +22,9 @@ static class SongChecks
         public override Task StartAsync() => Task.CompletedTask;
         public override Volume Volume { get; } = new DemoVolume();
         public override void PlayPause() => SetPlaying(!IsPlaying);
-        public override void Next() { }
+        /// <summary>The Spotify app on this PC, when it is there.</summary>
+        public Action? Forward; public string App = "test";
+        public override void Next() => Forward?.Invoke();
         public override void Previous() { }
         SongGuess? _guess; bool _guesses; Track? _was;
         /// <summary>From now on it shows a chosen song before it plays, as the real one does.</summary>
@@ -31,13 +33,13 @@ static class SongChecks
         public override void Expect(string title, string artist, BitmapSource? cover, IReadOnlyList<string>? passing = null)
         {
             if (!_guesses || Track is null) return;
-            var song = new Track(title, artist, "", "test");
+            var song = new Track(title, artist, "", App);
             if (_guess!.Song is null) _was = Track;
             _guess.Start(song, Track, passing); SetTrack(song);
         }
         public override void Unexpect() { if (Guessing) { _guess!.Stop(); SetTrack(_was); } }
-        public void Report(string title, string artist) { var t = new Track(title, artist, "Album", "test"); if (_guess!.Hear(t) != SongGuess.Answer.Old) SetTrack(t); }
-        public void Song(string title, string artist, BitmapSource? art = null) { if (_guesses) return; Clock.Reset(5); SetDuration(180); SetTrack(new Track(title, artist, "", "test")); SetPlaying(true); if (art is not null) SetArt(ArtworkLoader.FromBitmap(art)); }
+        public void Report(string title, string artist) { var t = new Track(title, artist, "Album", App); if (_guess!.Hear(t) != SongGuess.Answer.Old) SetTrack(t); }
+        public void Song(string title, string artist, BitmapSource? art = null) { if (_guesses) return; Clock.Reset(5); SetDuration(180); SetTrack(new Track(title, artist, "", App)); SetPlaying(true); if (art is not null) SetArt(ArtworkLoader.FromBitmap(art)); }
     }
 
     sealed class Server : HttpMessageHandler
@@ -51,10 +53,11 @@ static class SongChecks
         public static string Uri(string t) => "spotify:track:" + string.Concat(t.Where(char.IsAsciiLetterOrDigit));
         string Name(string uri) => Shop.Concat(Next).Append(Now).First(t => Uri(t) == uri);
         void Play(string t) { Now = t; Playing?.Invoke(t); }
+        public void Skip() { Play(Next[0]); Next.RemoveAt(0); }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage m, CancellationToken stop)
         {
             HttpResponseMessage Json(string s, HttpStatusCode c = HttpStatusCode.OK) => new(c) { Content = new StringContent(s, Encoding.UTF8, "application/json"), RequestMessage = m };
-            string One(string t) => $"{{\"name\":\"{t}\",\"uri\":\"{Uri(t)}\",\"artists\":[{{\"name\":\"Mira Vale\"}},{{\"name\":\"Tidewater\"}}],\"album\":{{\"images\":[{{\"url\":\"https://i.scdn.co/image/{System.Uri.EscapeDataString(t)}\",\"width\":300}}]}}}}";
+            string One(string t) => $"{{\"name\":\"{t}\",\"duration_ms\":201500,\"uri\":\"{Uri(t)}\",\"artists\":[{{\"name\":\"Mira Vale\"}},{{\"name\":\"Tidewater\"}}],\"album\":{{\"images\":[{{\"url\":\"https://i.scdn.co/image/{System.Uri.EscapeDataString(t)}\",\"width\":300}}]}}}}";
             var u = m.RequestUri!;
             if (Offline) throw new HttpRequestException("no network");
             if (u.Host == "accounts.spotify.com") return Json($"{{\"access_token\":\"a\",\"expires_in\":3600,\"refresh_token\":\"r\"{(SayScope ? $",\"scope\":\"{Scope}\"" : "")}}}");
@@ -304,7 +307,45 @@ static class SongChecks
             check("while the player catches up nothing flickers", media.Track?.Title == "Low Tide", media.Track?.Title ?? "");
             media.Report("Something Else", "Another");
             check("if something else plays, that is shown", media.Track?.Title == "Something Else" && past.Songs[0].Title == "Something Else" && past.Songs.Count(e => e.Title == "Low Tide") == 1, string.Join(", ", past.Songs.Select(e => e.Title)));
-            media.Guesses = false;
+            // ---- the Spotify app on this PC is told directly ----
+            async Task Here()
+            {
+                (media.Guesses, media.App) = (false, "SpotifyAB.SpotifyMusic!Spotify");
+                Set("Low Tide", ["Glass Harbour", .. queue]);
+                media.Song("Low Tide", "Mira Vale");
+                Set("Glass Harbour", queue);
+                media.Song("Glass Harbour", "Mira Vale", covers[0]);
+                await Until(() => songs.Ahead && songs.Next.Count == 4 && songs.Soon.Count == 3);
+                media.Guesses = true;
+                media.Forward = () => { web.Skip(); media.Report(web.Now, "Mira Vale"); };
+                web.Log.Clear();
+            }
+            await Here();
+            check("the next songs are known with their lengths, for their lyrics", songs.Soon.Select(s => s.Song.Title).SequenceEqual(["Paper Lanterns", "Salt & Neon", "Northbound"]) && songs.Soon.All(s => s.Length == 201.5 && s.Song.Artist == "Mira Vale"), string.Join(", ", songs.Soon));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            no = await songs.PlayAsync("Salt & Neon", "Mira Vale, Tidewater", Server.Uri("Salt & Neon"), true);
+            check("a song to come starts without asking Spotify's servers", no is null && web.Now == "Salt & Neon" && media.Track?.Title == "Salt & Neon" && !media.Guessing && web.Log.Count == 0 && media.Expected.Length == 201.5, $"{watch.ElapsedMilliseconds} ms, {web.Now} {string.Join(", ", web.Log)}");
+            await Here();
+            web.Next = ["Low Tide", "Paper Lanterns", "Northbound", "Salt & Neon"];
+            no = await songs.PlayAsync("Northbound", "Mira Vale", Server.Uri("Northbound"), true);
+            check("if the queue was changed in Spotify meanwhile, the right song plays all the same", no is null && web.Now == "Northbound", $"{no} {web.Now}");
+            // The app on this PC is at the next song already, but Spotify's servers still name the one before.
+            await Here();
+            SongList.Behind = TimeSpan.FromMilliseconds(100);
+            media.Forward = () => media.Report("Paper Lanterns", "Mira Vale");
+            songs.Skip(true);
+            media.Report("Paper Lanterns", "Mira Vale");
+            await Until(() => web.Count("GET me/player/queue") >= 2);
+            check("while Spotify's servers are behind, what comes next stays known", songs.Next.Count == 3 && songs.Next[0].Title == "Salt & Neon", string.Join(", ", songs.Next.Select(s => s.Title)));
+            web.Skip();
+            int lately = web.Count("GET me/player/queue");
+            await Until(() => web.Count("GET me/player/queue") > lately);
+            await Task.Delay(200);
+            check("and it is asked again until they have caught up", songs.Next.Count == 3 && songs.Next[0].Title == "Salt & Neon", string.Join(", ", songs.Next.Select(s => s.Title)));
+            (media.Guesses, media.App, media.Forward) = (false, "test", null);
+
+            media.Song("Low Tide", "Mira Vale");
+            past.Clear();
 
             // ---- the wheel ----
             for (int i = 0; i < 20; i++) past.Played(new Track("Old song " + i, "Mira Vale", "", "test"));
