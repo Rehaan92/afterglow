@@ -5,7 +5,9 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 
 **New in 1.11**
 - Songs change faster. With Spotify connected, a song that comes next starts at once, without asking Spotify's servers first
-- The lyrics of the next two songs are looked up early, so they are there when the song is
+- The lyrics of the next three songs are looked up early, so they are there when the song is
+- When the lyrics service does not answer, it is asked again after a moment instead of after 12 seconds
+- What comes next stays known when Spotify is a moment behind
 
 **New in 1.10**
 - DJ Mode has been removed, with everything that belonged to it. Afterglow is about the lyrics, the light and the space backgrounds again

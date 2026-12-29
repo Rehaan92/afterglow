@@ -212,7 +212,7 @@ public sealed class SongList
         _queueOf = t;
         History.Played(t);
         Build();
-        Ask(1200);
+        Ask(800);
     }
 
     (string Guess, List<SongHistory.Entry> Songs)? _undo;
@@ -221,9 +221,9 @@ public sealed class SongList
     SongHistory.Entry? Known(string title, string artist) =>
         History.Songs.FirstOrDefault(e => Same(e.Title, title) && e.Artist.Length > 0 && (artist.Contains(e.Artist, StringComparison.OrdinalIgnoreCase) || e.Artist.Contains(artist, StringComparison.OrdinalIgnoreCase)));
 
-    /// <summary>The next two songs with their lengths, so that their lyrics can be looked up early.</summary>
+    /// <summary>The next three songs with their lengths, so that their lyrics can be looked up early.</summary>
     internal IReadOnlyList<(Track Song, double Length)> Soon =>
-        _media.Track is { } now ? [.. _queue.Take(2).Where(q => q.Length > 0).Select(q => (new Track(q.Title.Trim(), (Known(q.Title, q.Artist)?.Artist ?? q.Artist.Split(", ")[0]).Trim(), q.Album.Trim(), now.AppId), q.Length))] : [];
+        _media.Track is { } now ? [.. _queue.Take(3).Where(q => q.Length > 0).Select(q => (new Track(q.Title.Trim(), (Known(q.Title, q.Artist)?.Artist ?? q.Artist.Split(", ")[0]).Trim(), q.Album.Trim(), now.AppId), q.Length))] : [];
     /// <summary>Spotify has told what comes next.</summary>
     internal event Action? Told;
 
@@ -243,6 +243,9 @@ public sealed class SongList
 
     static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Time for Spotify's servers to catch up. The checks make it short.</summary>
+    internal static TimeSpan Behind { get; set; } = TimeSpan.FromMilliseconds(900);
+
     async void Ask(int delay)
     {
         if (!Wanted || _asking) return;
@@ -250,12 +253,21 @@ public sealed class SongList
         try
         {
             if (delay > 0) await Task.Delay(delay);
-            for (int i = 0; i < 12 && _media.Guessing; i++) await Task.Delay(400);      // Spotify has not changed the song yet
-            if (!Wanted) return;
-            var answer = await Spotify.QueueAsync(_choosing || _whole ? 20 : 6);
-            if (answer is null) return;
-            // Another player may be the one that is heard; then Spotify's queue says nothing about what comes next.
-            bool ours = _media.Track is { } t && answer.Playing is { } p && Same(p.Title, t.Title);
+            Spotify.Answer? answer;
+            bool ours;
+            for (int tries = 0; ; tries++)
+            {
+                for (int i = 0; i < 30 && _media.Guessing; i++) await Task.Delay(150);      // Spotify has not changed the song yet
+                if (!Wanted) return;
+                answer = await Spotify.QueueAsync(_choosing || _whole ? 20 : 6);
+                if (answer is null) return;
+                // Another player may be the one that is heard; then Spotify's queue says nothing about what comes next.
+                ours = _media.Track is { } t && answer.Playing is { } p && Same(p.Title, t.Title);
+                // Spotify's servers can be a moment behind the Spotify app on this PC, and then still name a song from before.
+                bool behind = !ours && tries < 4 && _media.Track is { } heard && heard.AppId.Contains("spotify", StringComparison.OrdinalIgnoreCase) && answer.Playing is { } old && History.Songs.Skip(1).Take(6).Any(e => Same(e.Title, old.Title));
+                if (!behind) break;
+                await Task.Delay(Behind);
+            }
             _queue = ours ? answer.Next : [];
             _queueOf = _media.Track;
             Build();

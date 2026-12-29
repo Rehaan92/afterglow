@@ -180,14 +180,30 @@ public partial class App : Application
             _songSpace.NewSong();
         }
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
-        if (t is not null) _songKey = t.Key;
+        if (t is not null && t.Key != _songKey)
+        {
+            _songKey = t.Key;
+            _retries = 0;
+            // Its words may be there already. A moment later, when every window has heard of the new song.
+            if (_media is not DemoMedia && _lyricsService.Ready(t, _media.Guessing ? _media.Expected.Length : 0) is { } ready)
+                Dispatcher.BeginInvoke(() => { if (_songKey == t.Key && _lyricsState != LyricsState.Found) ShowLyrics(ready.Lrc, ready.Duration); });
+        }
         // Players report the new length a moment after the new title, and LRCLIB matches on it.
-        LookUp(_media.Guessing ? 100 : 500);
+        LookUp(_media.Guessing ? 20 : 300);
+    }
+    int _retries;
+
+    void ShowLyrics(string? lrc, double duration)
+    {
+        // They are on the screen already.
+        if (_lyricsState == LyricsState.Found && lrc is not null && lrc == _made.Lrc && Math.Abs(duration - _made.Duration) < 1.5) return;
+        var found = Make(lrc, duration);
+        SetLyrics(found, found is not null ? LyricsState.Found : _lookupOffline ? LyricsState.Offline : LyricsState.None);
     }
 
     string? _guessed;
 
-    /// <summary>Looks up the lyrics of the next two songs, so that they are there when the song is.</summary>
+    /// <summary>Looks up the lyrics of the next songs, so that they are there when the song is.</summary>
     async void PrepareNext()
     {
         _early?.Cancel();
@@ -195,7 +211,7 @@ public partial class App : Application
         try
         {
             // The song that plays now goes first.
-            await Task.Delay(1500, stop.Token);
+            await Task.Delay(500, stop.Token);
             foreach (var (song, length) in _songs.Soon) await _lyricsService.GetAsync(song, length, stop.Token);
         }
         catch (OperationCanceledException) { }
@@ -272,13 +288,12 @@ public partial class App : Application
         {
             await Task.Delay(delayMs, cancel.Token);
             double duration = early ? _media.Expected.Length : _media.Duration;
-            var result = await _lyricsService.GetAsync(track, duration, cancel.Token);
+            var result = await _lyricsService.GetAsync(track, duration, cancel.Token, lrc => { if (!cancel.IsCancellationRequested) ShowLyrics(lrc, duration); });
             if (cancel.IsCancellationRequested) return;
             _lookupOffline = result.Outcome == LyricsService.Outcome.Offline;
-            // They are on the screen already.
-            if (_lyricsState == LyricsState.Found && result.Lrc is not null && result.Lrc == _made.Lrc && Math.Abs(duration - _made.Duration) < 1.5) return;
-            var found = Make(result.Lrc, duration);
-            SetLyrics(found, found is not null ? LyricsState.Found : _lookupOffline ? LyricsState.Offline : LyricsState.None);
+            // Words that are there already are better than none.
+            if (!_lookupOffline || _lyricsState != LyricsState.Found) ShowLyrics(result.Lrc, duration);
+            if (_lookupOffline && _retries++ < 3) { await Task.Delay(4000, cancel.Token); LookUp(0); }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Log.Write("Lyrics", ex); }

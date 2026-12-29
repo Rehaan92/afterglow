@@ -315,13 +315,13 @@ static class SongChecks
                 media.Song("Low Tide", "Mira Vale");
                 Set("Glass Harbour", queue);
                 media.Song("Glass Harbour", "Mira Vale", covers[0]);
-                await Until(() => songs.Ahead && songs.Next.Count == 4 && songs.Soon.Count == 2);
+                await Until(() => songs.Ahead && songs.Next.Count == 4 && songs.Soon.Count == 3);
                 media.Guesses = true;
                 media.Forward = () => { web.Skip(); media.Report(web.Now, "Mira Vale"); };
                 web.Log.Clear();
             }
             await Here();
-            check("the next two songs are known with their lengths, for their lyrics", songs.Soon.Select(s => s.Song.Title).SequenceEqual(["Paper Lanterns", "Salt & Neon"]) && songs.Soon.All(s => s.Length == 201.5 && s.Song.Artist == "Mira Vale"), string.Join(", ", songs.Soon));
+            check("the next songs are known with their lengths, for their lyrics", songs.Soon.Select(s => s.Song.Title).SequenceEqual(["Paper Lanterns", "Salt & Neon", "Northbound"]) && songs.Soon.All(s => s.Length == 201.5 && s.Song.Artist == "Mira Vale"), string.Join(", ", songs.Soon));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             no = await songs.PlayAsync("Salt & Neon", "Mira Vale, Tidewater", Server.Uri("Salt & Neon"), true);
             check("a song to come starts without asking Spotify's servers", no is null && web.Now == "Salt & Neon" && media.Track?.Title == "Salt & Neon" && !media.Guessing && web.Log.Count == 0 && media.Expected.Length == 201.5, $"{watch.ElapsedMilliseconds} ms, {web.Now} {string.Join(", ", web.Log)}");
@@ -329,7 +329,23 @@ static class SongChecks
             web.Next = ["Low Tide", "Paper Lanterns", "Northbound", "Salt & Neon"];
             no = await songs.PlayAsync("Northbound", "Mira Vale", Server.Uri("Northbound"), true);
             check("if the queue was changed in Spotify meanwhile, the right song plays all the same", no is null && web.Now == "Northbound", $"{no} {web.Now}");
+            // The app on this PC is at the next song already, but Spotify's servers still name the one before.
+            await Here();
+            SongList.Behind = TimeSpan.FromMilliseconds(100);
+            media.Forward = () => media.Report("Paper Lanterns", "Mira Vale");
+            songs.Skip(true);
+            media.Report("Paper Lanterns", "Mira Vale");
+            await Until(() => web.Count("GET me/player/queue") >= 2);
+            check("while Spotify's servers are behind, what comes next stays known", songs.Next.Count == 3 && songs.Next[0].Title == "Salt & Neon", string.Join(", ", songs.Next.Select(s => s.Title)));
+            web.Skip();
+            int lately = web.Count("GET me/player/queue");
+            await Until(() => web.Count("GET me/player/queue") > lately);
+            await Task.Delay(200);
+            check("and it is asked again until they have caught up", songs.Next.Count == 3 && songs.Next[0].Title == "Salt & Neon", string.Join(", ", songs.Next.Select(s => s.Title)));
             (media.Guesses, media.App, media.Forward) = (false, "test", null);
+
+            media.Song("Low Tide", "Mira Vale");
+            past.Clear();
 
             // ---- the wheel ----
             for (int i = 0; i < 20; i++) past.Played(new Track("Old song " + i, "Mira Vale", "", "test"));
