@@ -108,7 +108,7 @@ sealed class OrbitList : Canvas
         _wheel += by;
         int steps = (int)_wheel;
         _wheel -= steps;
-        int to = Math.Clamp(_offset + steps, -_place, _songs.Count - 1 - _place);
+        int to = Math.Max(-_place, Math.Min(_offset + steps, _songs.Count - 1 - _place));
         (steps, _offset) = (to - _offset, to);
         Arrange(steps, WheelTime);
     }

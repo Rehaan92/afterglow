@@ -32,6 +32,14 @@ static class SkipChecks
                 var (s, media) = app.Inner;
                 (s.TwoScreens, s.Style, s.Background, s.Space, s.SpaceMotion, s.SpaceMatch, s.Orbit, s.Ring, s.Mode, s.SpaceBrightness, s.SpaceShuffle) =
                     (true, LyricsStyle.Poster, LyricsBackground.Space, SpaceBody.Sun, SpaceMotion.BeatPulse, true, true, true, GlowMode.Flash, 1.6, SpaceShuffle.EveryFewMinutes);
+                // The look with which it froze on 29 December 2026
+                bool froze = rounds >= 100;
+                if (froze)
+                {
+                    rounds -= 100;
+                    (s.Style, s.Space, s.SpaceView, s.SpaceMotion, s.SpaceShuffle, s.LyricsX, s.LyricsY, s.Particles, s.RingSize, s.RingLength, s.RingGlow, s.Thickness, s.Spread, s.Intensity, s.Balance, s.Emojis, s.Icons, s.Font) =
+                        (LyricsStyle.Chat, SpaceBody.Mars, SpaceAngle.CloseUp, SpaceMotion.SlowDrift, SpaceShuffle.EverySong, 0.58, 0.57, ParticleLevel.Heavy, 0.8, 0.9, 1.5, 10, 50, 1.5, 0.9, EmojiLevel.Maximum, IconStyle.Mixed, "Poster");
+                }
                 s.Update(); SlowWork.Watch(app.Dispatcher);
                 var tick = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Normal, (_, _) => Interlocked.Exchange(ref beat, Stopwatch.GetTimestamp()), app.Dispatcher);
                 watch.Start();
@@ -56,7 +64,41 @@ static class SkipChecks
                     await Cost("no ring", () => s.Ring = false, Back);
                     await Cost("nothing", () => (s.Background, s.SpaceMatch, s.Ring, s.Orbit, s.Glow, s.Style) = (LyricsBackground.Black, false, false, false, false, LyricsStyle.Focus), Back);
                 }
-                if (rounds < 0)
+                if (rounds is -4 or -5)
+                {
+                    // Opens and closes the view while drawing fails, as on 29 December 2026; at -5 without what protects it since then.
+                    LyricsWindow.Survive = rounds == -4;
+                    var toggle = typeof(Afterglow.App).GetMethod("ToggleLyrics", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                    int Open() => app.Windows.OfType<LyricsWindow>().Count(w => w.IsVisible);
+                    int errors = 0, most = 0;
+                    app.Dispatcher.UnhandledException += (_, _) => errors++;
+                    LyricsWindow.BeforeDrawing = () => throw new ArgumentException("on purpose");
+                    var counts = new List<int>();
+                    for (int i = 0; i < 9; i++)
+                    {
+                        _ = app.Dispatcher.BeginInvoke(() => toggle.Invoke(app, null));
+                        await Task.Delay(900);
+                        counts.Add(Open()); most = Math.Max(most, Open());
+                    }
+                    Process.GetCurrentProcess().Refresh();
+                    Console.WriteLine($"  windows after each press: {string.Join(", ", counts)}; {errors} errors got through; {Process.GetCurrentProcess().PrivateMemorySize64 >> 20} MB");
+                    LyricsWindow.BeforeDrawing = null;
+                    if (counts[^1] == 0) toggle.Invoke(app, null);
+                    await Task.Delay(1500);
+                    check("when drawing fails, windows open and close all the same, and none is left behind", most <= 2 && counts.Distinct().Count() == 2 && errors == 0 && Open() == 2, $"{Open()} open at the end");
+                    rounds = 0;
+                }
+                else if (rounds <= -2)
+                {
+                    // Plays on for a while and watches the memory. At -3 something goes wrong twice a second, as with the rounding of December 2026.
+                    s.SpaceMatch = false; s.Update();
+                    if (rounds == -3) { double last = 0; System.Windows.Media.CompositionTarget.Rendering += (_, _) => { if (MediaSource.Now() - last > 0.5) { last = MediaSource.Now(); throw new ArgumentException("on purpose"); } }; }
+                    var me = Process.GetCurrentProcess(); var line = new List<long>();
+                    for (int i = 0; i < 9; i++) { await Task.Delay(5500); me.Refresh(); line.Add(me.PrivateMemorySize64 >> 20); }
+                    Console.WriteLine($"  {(rounds == -3 ? "with errors" : "without errors")}: {string.Join(", ", line)} MB, longest wait {worst} ms");
+                    rounds = 0;
+                }
+                else if (rounds < 0)
                 {
                     s.SpaceMatch = false;
                     long most = 0; int n = 0; var me = Process.GetCurrentProcess();

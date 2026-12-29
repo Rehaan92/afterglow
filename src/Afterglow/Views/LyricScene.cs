@@ -17,8 +17,11 @@ sealed record StageLayout(double Width, double Height, double Unit, Rect Free, d
     public static Rect Around(Rect free, double x, double y, double leastWidth, double leastHeight)
     {
         double w = Math.Min(free.Width, Math.Max(leastWidth, 2 * Math.Min(x - free.X, free.Right - x))), h = Math.Min(free.Height, Math.Max(leastHeight, 2 * Math.Min(y - free.Y, free.Bottom - y)));
-        return new Rect(Math.Clamp(x - w / 2, free.X, free.Right - w), Math.Clamp(y - h / 2, free.Y, free.Bottom - h), w, h);
+        return new Rect(Within(x - w / 2, free.X, free.Right - w), Within(y - h / 2, free.Y, free.Bottom - h), w, h);
     }
+
+    /// <summary>Like Math.Clamp, for limits that are calculated. Rounding can put them the wrong way round by a hair, and Math.Clamp makes an error of that.</summary>
+    public static double Within(double value, double least, double most) => Math.Max(least, Math.Min(value, most));
 }
 
 /// <summary>One moment of a song.</summary>

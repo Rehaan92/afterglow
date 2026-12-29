@@ -66,7 +66,14 @@ public partial class App : Application
         if (!demo) Log.Write($"Afterglow {typeof(App).Assembly.GetName().Version?.ToString(3)} starts");
         Watchdog.Start(Dispatcher);
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log.Write($"Ended by an error: {a.ExceptionObject}");
-        DispatcherUnhandledException += (_, a) => { Log.Write("Unhandled", a.Exception); a.Handled = true; };
+        string last = "";
+        DispatcherUnhandledException += (_, a) =>
+        {
+            // The same error many times a second is told once.
+            string now = a.Exception.GetType().Name + a.Exception.Message;
+            if (now != last) Log.Write("Unhandled", a.Exception);
+            (last, a.Handled) = (now, true);
+        };
         TaskScheduler.UnobservedTaskException += (_, a) => { Log.Write("Background", a.Exception); a.SetObserved(); };
 
         Watchdog.Doing = "reading the settings";

@@ -337,7 +337,20 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Shows a change now, and starts drawing frames if it needs an animation.</summary>
-    void Refresh() { Update(); Render(Moving); }
+    void Refresh()
+    {
+        try { BeforeDrawing?.Invoke(); Update(); }
+        // A picture that can't be drawn is left out. It must never stop halfway what was going on, such as opening a window or changing the song.
+        catch (Exception ex) when (Survive && ex is not OutOfMemoryException)
+        {
+            if (_trouble != ex.Message) { _trouble = ex.Message; Log.Write("Drawing", ex); }
+        }
+        Render(Moving);
+    }
+    string? _trouble;
+    /// <summary>For the checks, which want to see every error, and make some themselves.</summary>
+    internal static bool Survive { get; set; } = true;
+    internal static Action? BeforeDrawing;
 
     public void AskLyrics() => Flow.AskLyrics();
     public void AskCover() => Flow.AskCover();

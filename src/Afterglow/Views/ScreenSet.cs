@@ -113,10 +113,24 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
     void Arrange()
     {
         bool was = IsOpen;
+        var before = _windows.ToList();
         _roles = Signature();
         _changing = true;
+        try { Place(before, was); }
+        finally
+        {
+            // Also when something went wrong halfway: no window may stay open that nobody knows of.
+            foreach (var (_, window) in before) if (Windows.All(w => w != window)) window.Close();
+            _changing = false;
+        }
+        if (was != IsOpen) OpenChanged?.Invoke();
+        Arranged?.Invoke();
+    }
+
+    void Place(List<(string Key, LyricsWindow Window)> before, bool was)
+    {
         var targets = Targets();
-        var before = _windows.ToList();
+        before = [.. before];
         bool front = before.Any(b => b.Window.IsActive), panel = before.Any(b => b.Window.Panel is not null);
         _windows.Clear();
         foreach (var (display, role) in targets)
@@ -152,8 +166,5 @@ public sealed class ScreenSet(MediaSource media, Settings settings, ColorFade co
         // An open Edit panel stays open when two screens start or end.
         if (panel && !Windows.Any(w => w.Panel is not null)) Windows.FirstOrDefault(w => w.Role is ScreenRole.Controls or ScreenRole.Lyrics)?.OpenPanel();
         foreach (var w in Windows) w.Panel?.Preview.Attach();
-        _changing = false;
-        if (was != IsOpen) OpenChanged?.Invoke();
-        Arranged?.Invoke();
     }
 }
