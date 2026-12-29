@@ -36,7 +36,8 @@ struct SettingsPane: View {
             VStack(alignment: .leading, spacing: 2) {
                 Note("How the lyrics and the light look is in the Edit panel: open the lyrics and choose Edit.")
                 head("Displays")
-                Note("What each display shows while the lyrics are open. Afterglow remembers this for every display you connect.")
+                box("Open the lyrics in a window instead of full screen", c.windowed).disabled(Screens.two(settings.choices) != nil)
+                Note("What each display shows while the lyrics are in full screen. Afterglow remembers this for every display you connect.")
                 ForEach(screens, id: \.self) { s in
                     Row(label: s.localizedName) {
                         Picker("", selection: Binding(get: { settings.choices.screens[Screens.key(s)] ?? (Screens.roles(settings.choices, near: screens.first).first?.screen == s ? .lyrics : .edge) }, set: { settings.choices.twoScreens = false; settings.choices.screens[Screens.key(s)] = $0 })) {
@@ -72,6 +73,11 @@ struct SettingsPane: View {
                 Group {
                     head("Cover page")
                     Row(label: "Before lyrics") { Slide("Time before the lyrics", 0...10, c.coverSeconds, step: 0.5) { String(format: "%.1f s", $0) } }
+                    Group {
+                        head("Lyrics timing, all songs")
+                        Row(label: "Later or sooner") { Slide("Later or sooner", -1...1, c.timing, step: 0.05) { String(format: "%+.2f s", $0) } }
+                        Note("Wireless headphones play a little late. If the lyrics are always too early, move this to the left. For one song only, use Sooner and Later over its lyrics.")
+                    }
                     head("General")
                     box("Shuffle: a different lyrics style for each song", c.shuffle)
                     box("Keep the screen on while music plays", c.keepAwake)
@@ -81,7 +87,7 @@ struct SettingsPane: View {
                     }))
                     Button("Edit the emoji list") { Self.editEmojis() }.padding(.vertical, 4).help("Opens emojis.json. Restart Afterglow to use your changes.")
                     head("Shortcuts")
-                    Note("Control-Option-L opens the lyrics, C the cover page, S chooses a song, G switches the edge light, D the lyrics over the desktop, M swaps two screens.")
+                    Note("Control-Option-L opens the lyrics, F switches full screen on or off, C the cover page, S chooses a song, G switches the edge light, D the lyrics over the desktop, M swaps two screens.")
                 }
             }.padding(.horizontal, 24).padding(.bottom, 24)
         }

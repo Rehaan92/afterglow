@@ -22,7 +22,7 @@ public final class LyricsFinder {
     public convenience init(folder: URL) {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 12
-        c.httpAdditionalHeaders = ["User-Agent": "Afterglow-Mac/2.3"]
+        c.httpAdditionalHeaders = ["User-Agent": "Afterglow-Mac/2.4"]
         let session = URLSession(configuration: c)
         self.init(folder: folder) { url in
             let (data, response) = try await session.data(from: url)
@@ -33,12 +33,19 @@ public final class LyricsFinder {
     /// The checks bring a pretend service.
     init(folder: URL, send: @escaping (URL) async throws -> (Data, Int)) { self.folder = folder; self.send = send }
 
-    /// Nil when there are no timed lyrics. Throws when the service can't be reached, so the caller can try again.
-    public func find(_ t: Track, duration: Double) async throws -> String? {
+    /// Compared with the other versions of the song, or not yet
+    private func files(_ t: Track, _ duration: Double) -> (file: URL, first: URL) {
         let id = "\(t.key)|\(t.album.lowercased())|\(Int(duration.rounded()))"
         let name = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32)
-        // Compared with the other versions of the song, or not yet
-        let file = folder.appendingPathComponent("\(name).own.lrc"), first = folder.appendingPathComponent("\(name).lrc")
+        return (folder.appendingPathComponent("\(name).own.lrc"), folder.appendingPathComponent("\(name).lrc"))
+    }
+
+    /// Lyrics that are on this Mac already, or nil when they have to be looked up. Empty when the song has none.
+    func saved(_ t: Track, duration: Double) -> String? { Self.kept(files(t, duration).file) }
+
+    /// Nil when there are no timed lyrics. Throws when the service can't be reached, so the caller can try again.
+    public func find(_ t: Track, duration: Double) async throws -> String? {
+        let (file, first) = files(t, duration)
         if let text = Self.kept(file) { return text.isEmpty ? nil : text }
         let hit = Self.kept(first)
         // Lyrics saved by an older version may be a spelled-out or translated version, so those are looked up once more.

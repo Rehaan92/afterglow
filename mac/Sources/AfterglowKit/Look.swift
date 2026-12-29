@@ -158,6 +158,10 @@ public struct Choices: Codable, Equatable {
     public var screens: [String: ScreenRole] = [:]
     /// The light and the visualizer follow the sound of the Mac.
     public var listen = false
+    /// The lyrics are in a normal window instead of filling the screen.
+    public var windowed = true
+    /// Seconds the lyrics of all songs are moved; positive shows them sooner.
+    public var timing = 0.0             // -1...1
 
     public init() {}
 }

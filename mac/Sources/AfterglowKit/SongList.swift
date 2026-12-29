@@ -94,8 +94,16 @@ public final class SongList {
         let known = played.first { p in Spotify.same(p.title, song.title) && !p.artist.isEmpty && (song.artist.localizedCaseInsensitiveContains(p.artist) || p.artist.localizedCaseInsensitiveContains(song.artist)) }
         let t = Track(title: song.title, artist: known?.artist ?? song.artist.components(separatedBy: ", ")[0], album: ""), at = next.firstIndex { Spotify.same($0.title, t.title) } ?? 0
         undo = (t.key, played)
-        player.expect(t, cover: song.picture ?? known.flatMap(picture), passing: next.prefix(at).map(\.title))
+        player.expect(t, cover: song.picture ?? known.flatMap(picture), passing: next.prefix(at).map(\.title), album: song.album, length: song.length)
         if !player.guessing { undo = nil }
+    }
+
+    /// The lyrics of the next two songs are looked up early.
+    private func prepare() {
+        player.prepare(next.prefix(2).map { song in
+            let known = played.first { p in Spotify.same(p.title, song.title) && !p.artist.isEmpty && song.artist.localizedCaseInsensitiveContains(p.artist) }
+            return (Track(title: song.title, artist: known?.artist ?? song.artist.components(separatedBy: ", ")[0], album: song.album), song.length)
+        })
     }
 
     private func remember(_ t: Track) {
@@ -165,6 +173,7 @@ public final class SongList {
             let list = ours ? answer.next : []
             nextOf = player.track?.key
             if list != next { next = list; build() }
+            prepare()
         }
     }
 
@@ -175,8 +184,26 @@ public final class SongList {
         if starting { return nil }
         starting = true; chosen = Date()
         defer { starting = false }
+        // What is known now, because showing the song changes it
+        let fresh = nextOf != nil && nextOf == player.track?.key && !next.isEmpty && player.followsSpotify, list = next
+        let at = ahead && fresh ? list.firstIndex { $0.uri != nil && $0.uri == song.uri } : nil
         if spotify.canPlay { player.choose(); expect(song) }
-        let problem = await spotify.play(song, ahead: ahead)
+        if let at, spotify.canPlay {
+            // The Spotify app on this Mac does it at once. Asking Spotify's servers takes longer.
+            picked()
+            for i in 0...at {
+                if i > 0 { try? await Task.sleep(nanoseconds: 120_000_000) }
+                player.forward()
+            }
+            player.checkSoon()
+            for _ in 0..<12 where player.guessing { try? await Task.sleep(nanoseconds: 125_000_000) }
+            if !player.guessing, let t = player.track, Spotify.same(t.title, song.title) { return nil }
+            // The queue was changed in Spotify meanwhile, so it is asked after all.
+            let problem = await spotify.play(song, ahead: true)
+            if problem == nil { player.checkSoon() } else { player.unexpect() }
+            return problem
+        }
+        let problem = await spotify.play(song, ahead: ahead, known: fresh ? list : nil)
         if problem == nil { player.checkSoon(); picked() } else { player.unexpect() }
         return problem
     }

@@ -7,6 +7,8 @@ import Security
 public final class Spotify {
     public struct Song: Equatable {
         public var title: String, artist: String, uri: String?, picture: CGImage?
+        /// Known for songs that Spotify has told about. The length is in seconds.
+        public var album = "", length = 0.0
         public init(title: String, artist: String, uri: String? = nil, picture: CGImage? = nil) { self.title = title; self.artist = artist; self.uri = uri; self.picture = picture }
         public static func == (a: Song, b: Song) -> Bool { a.title == b.title && a.artist == b.artist && a.uri == b.uri && a.picture === b.picture }
     }
@@ -192,7 +194,8 @@ public final class Spotify {
 
     /// Plays a song now, and lets what was going to come next follow it. Returns what went wrong, or nil.
     /// `ahead`: it was chosen from the songs to come, so Spotify goes forward to it.
-    @MainActor func play(_ wanted: Song, ahead: Bool) async -> String? {
+    /// `known`: the songs to come, when they have just been asked for. That saves a question.
+    @MainActor func play(_ wanted: Song, ahead: Bool, known: [Song]? = nil) async -> String? {
         guard canPlay else { return Self.again.text }
         do {
             var song = wanted, ahead = ahead
@@ -203,7 +206,9 @@ public final class Spotify {
                 guard let match = list.first(where: { Self.alike($0, wanted) }) else { return "Spotify has no song \u{201C}\(song.title)\u{201D} by \(song.artist.isEmpty ? "this artist" : song.artist)." }
                 (song, ahead) = (match, false)
             }
-            let before = await coming(), at = Self.place(before, song)
+            let before: [Song]
+            if let known { before = known } else { before = await coming() }
+            let at = Self.place(before, song)
             if let at, ahead || at == 0 { try await forward(at + 1); return nil }
             guard let uri = song.uri, Self.canAsk(uri) else { return "That song is not in the queue any more." }
 
@@ -211,12 +216,13 @@ public final class Spotify {
             do { _ = try await ask("POST", "me/player/queue", [("uri", uri)]) }
             catch let s as Say where s == Self.noPlayer { try await start(uri); return nil }
             var now = before, place: Int?
-            for _ in 0..<5 where place == nil {
-                try? await Task.sleep(nanoseconds: UInt64(pause * 1e9))
+            for i in 0..<5 where place == nil {
+                try? await Task.sleep(nanoseconds: UInt64((i == 0 ? pause / 2 : pause) * 1e9))
                 now = await coming()
                 place = Self.place(now, song)
                 // Spotify may not have noticed yet.
                 if let at, let p = place, p >= at { place = nil }
+                if let known, let p = place, p > 0, p >= known.count { place = nil }
             }
             if place == 0 { try await forward(1); return nil }
             // Songs that the person has queued come first. They stay queued, and the chosen song is started directly.
@@ -271,7 +277,10 @@ public final class Spotify {
             let picture = await job.value
             guard let title = o["name"] as? String, !title.isEmpty else { continue }
             let artists = (o["artists"] as? [[String: Any]])?.compactMap { $0["name"] as? String }.joined(separator: ", ")
-            out.append(Song(title: title, artist: artists ?? (o["show"] as? [String: Any])?["name"] as? String ?? "", uri: o["uri"] as? String, picture: picture))
+            var song = Song(title: title, artist: artists ?? (o["show"] as? [String: Any])?["name"] as? String ?? "", uri: o["uri"] as? String, picture: picture)
+            song.album = (o["album"] as? [String: Any])?["name"] as? String ?? ""
+            song.length = ((o["duration_ms"] as? NSNumber)?.doubleValue ?? 0) / 1000
+            out.append(song)
         }
         return out
     }

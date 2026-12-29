@@ -82,7 +82,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "Welcome to Afterglow"
-        a.informativeText = "Play a song in the Spotify or Apple Music app. The edges of your screen light up in the colours of its cover, and the lyrics fill the screen in time with it.\n\nYour Mac will ask whether Afterglow may control that app. Choose Allow: it is how Afterglow sees the song.\n\nTo find lyrics, the song's title, artist, album and length are sent to lrclib.net.\n\nAfterglow lives in the menu bar, at the top right of your screen."
+        a.informativeText = "Play a song in the Spotify or Apple Music app. The edges of your screen light up in the colours of its cover, and the lyrics open in a window in time with it. The Full screen button at its top right lets them fill the screen.\n\nYour Mac will ask whether Afterglow may control that app. Choose Allow: it is how Afterglow sees the song.\n\nTo find lyrics, the song's title, artist, album and length are sent to lrclib.net.\n\nAfterglow lives in the menu bar, at the top right of your screen."
         a.addButton(withTitle: "Open the lyrics")
         a.addButton(withTitle: "Try the demo")
         let answer = a.runModal()
@@ -138,7 +138,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     /// The screen stays on for the full-screen view, or for any music if the person asked for that.
     private func keepAwake() {
-        let on = player.clock.playing && !locked && !dark && (settings.choices.keepAwake || !views.isEmpty)
+        let on = player.clock.playing && !locked && !dark && (settings.choices.keepAwake || views.contains { !$0.windowed })
         if on, awake == nil { awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiatedAllowingIdleSystemSleep], reason: "Showing lyrics") }
         else if !on, let a = awake { ProcessInfo.processInfo.endActivity(a); awake = nil }
     }
@@ -177,12 +177,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func arrange() {
         arranging = true
         defer { arranging = false }
-        let wanted = Screens.roles(settings.choices, near: near)
-        if wanted.count == views.count, zip(wanted, views).allSatisfy({ $0.screen == $1.display && $0.role == $1.role }) { return }
-        let old = views, editing = old.contains(where: \.editing), top = old.first?.onTop ?? !player.asking
+        // Two screens are always full
+        let windowed = settings.choices.windowed && Screens.two(settings.choices) == nil
+        var wanted = Screens.roles(settings.choices, near: near)
+        if windowed, let here = near ?? NSScreen.screens.first { wanted = [(here, .lyrics)] }
+        if wanted.count == views.count, zip(wanted, views).allSatisfy({ $0.screen == $1.display && $0.role == $1.role && $1.windowed == windowed }) { return }
+        let old = views, editing = old.contains(where: \.editing), top = !windowed && (old.first.map { $0.windowed ? !player.asking : $0.onTop } ?? !player.asking)
         views = wanted.map { screen, role in
-            if let w = old.first(where: { $0.display == screen && $0.role == role }) { return w }
-            let w = LyricsWindow(screen: screen, role: role)
+            if let w = old.first(where: { $0.display == screen && $0.role == role && $0.windowed == windowed }) { return w }
+            let w = LyricsWindow(screen: screen, role: role, windowed: windowed)
+            w.wantsFull = { [weak self] in self?.toggleFull() }
             w.closed = { [weak self, weak w] in if let self, self.views.contains(where: { $0 === w }) { self.closeLyrics() } }
             w.wantsSongs = { [weak self] problem in self?.showSongs(problem) }
             w.wantsSettings = { [weak self] in self?.openSettings() }
@@ -208,20 +212,33 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         refresh()
     }
 
+    /// In a window or in full screen, whichever the person used last.
     @objc private func openLyrics() {
         NSApp.activate(ignoringOtherApps: true)
-        if views.isEmpty { player.flow.opened(); arrange(); lift(!player.asking) } else { lyrics?.makeKeyAndOrderFront(nil) }
+        if views.isEmpty { player.flow.opened(); arrange(); lift(!player.asking) } else {
+            if lyrics?.isMiniaturized == true { lyrics?.deminiaturize(nil) }
+            lyrics?.makeKeyAndOrderFront(nil)
+        }
         refresh()
+    }
+
+    /// The only way from the window to full screen, and back.
+    @objc private func toggleFull() {
+        if Screens.two(settings.choices) != nil { openLyrics(); return }
+        if views.isEmpty { settings.choices.windowed = false } else { settings.choices.windowed.toggle() }
+        openLyrics()
     }
 
     /// In front of the menu bar, or level with other windows. The lyrics on the second screen stay in front, because that screen is only for them.
     private func lift(_ up: Bool) {
-        for w in views { w.onTop = up || w.role == .stage && !player.asking }
+        for w in views { w.onTop = !w.windowed && (up || w.role == .stage && !player.asking) }
         cover()
     }
 
     @objc private func toggleLyrics() {
         if views.isEmpty { player.flow.askLyrics(); let asked = player.flow; openLyrics(); asked.askLyrics(); refresh(); return }
+        // A window may be behind others.
+        if let w = lyrics, w.windowed, !NSApp.isActive || w.isMiniaturized { player.flow.askLyrics(); openLyrics(); return }
         if lyrics?.role != .lyrics || lyrics?.words.page == .lyrics || player.lyrics == .none { closeLyrics(); return }
         player.flow.askLyrics()
         openLyrics()
@@ -399,6 +416,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if let app = player.refused { add("Let Afterglow see \(app)\u{2026}", #selector(openPrivacySettings)) }
         menu.addItem(.separator())
         add("Lyrics", #selector(toggleLyrics), on: !views.isEmpty, key: "l")
+        if Screens.two(c) == nil { add("Full screen", #selector(toggleFull), on: !views.isEmpty && !c.windowed, key: "f") }
         add("Cover page", #selector(toggleCover), key: "c")
         add("Small player", #selector(openPlayer), on: small != nil)
         add("Choose a song\u{2026}", #selector(openSongs), key: "s")
@@ -453,6 +471,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let all: [(Int, () -> Void)] = [
             (kVK_ANSI_L, { [weak self] in self?.toggleLyrics() }), (kVK_ANSI_G, { [weak self] in self?.toggleGlow() }), (kVK_ANSI_S, { [weak self] in self?.openSongs() }),
             (kVK_ANSI_C, { [weak self] in self?.toggleCover() }), (kVK_ANSI_D, { [weak self] in self?.toggleDesktop() }), (kVK_ANSI_M, { [weak self] in self?.swapScreens() }),
+            (kVK_ANSI_F, { [weak self] in self?.toggleFull() }),
         ]
         for (n, (key, action)) in all.enumerated() {
             var ref: EventHotKeyRef?
