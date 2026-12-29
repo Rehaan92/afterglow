@@ -195,8 +195,7 @@ public sealed class SongList
 
     void OnTrack()
     {
-        // The DJ keeps a history of its own.
-        if (_media.Track is not { } t || _media.OwnPlayer) return;
+        if (_media.Track is not { } t) return;
         if (_undo is { } undo && !_media.Guessing)
         {
             _undo = null;
@@ -230,13 +229,13 @@ public sealed class SongList
         if (!_media.Guessing) _undo = null;
     }
 
-    void OnArt() { if (!_media.OwnPlayer && _media.Track is { } t && _media.Art is { } art) History.Painted(t, art.Image); }
+    void OnArt() { if (_media.Track is { } t && _media.Art is { } art) History.Painted(t, art.Image); }
 
     static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
     async void Ask(int delay)
     {
-        if (!Wanted || _asking || _media.OwnPlayer) return;
+        if (!Wanted || _asking) return;
         _asking = true;
         try
         {
@@ -278,7 +277,7 @@ public sealed class SongList
         Picking?.Invoke();
         if (!forward) { _media.Previous(); return; }
         // What comes next is only known while Spotify's queue is.
-        var next = Wanted && !_media.OwnPlayer && _media.Track is { } t && _queueOf?.Key == t.Key ? _queue.FirstOrDefault() : null;
+        var next = Wanted && _media.Track is { } t && _queueOf?.Key == t.Key ? _queue.FirstOrDefault() : null;
         _media.Next();
         if (next is not null) Guess(next.Title, next.Artist, next.Cover);
     }

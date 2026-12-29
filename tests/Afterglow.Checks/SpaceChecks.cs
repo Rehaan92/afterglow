@@ -46,34 +46,6 @@ static class SpaceChecks
         public RenderTargetBitmap Shot(double scale = 1) { View.UpdateLayout(); return SpaceChecks.Shot(View, w, h, scale); }
     }
 
-    /// <summary>Flights from one planet to the next, a row for each, brightened so that the smallest edge shows.</summary>
-    public static async Task FlightAsync(string dir)
-    {
-        const int w = 480, h = 270;
-        var rows = new[] { (SpaceBody.Mars, SpaceAngle.Horizon, SpaceBody.Sun, SpaceAngle.CloseUp), (SpaceBody.Sun, SpaceAngle.CloseUp, SpaceBody.Earth, SpaceAngle.FullPlanet), (SpaceBody.Sun, SpaceAngle.FullPlanet, SpaceBody.Saturn, SpaceAngle.CloseUp), (SpaceBody.Sun, SpaceAngle.Horizon, SpaceBody.Sun, SpaceAngle.FullPlanet), (SpaceBody.Moon, SpaceAngle.NightSide, SpaceBody.Venus, SpaceAngle.Horizon) };
-        var all = new DrawingVisual();
-        using (var dc = all.RenderOpen())
-            for (int r = 0; r < rows.Length; r++)
-            {
-                var rig = new Rig(1280, 720) { Words = new Rect(-4000, -4000, 10, 10) };
-                (rig.S.Space, rig.S.SpaceView, rig.S.SpaceMotion, rig.S.SpaceBrightness) = (rows[r].Item1, rows[r].Item2, SpaceMotion.SlowDrift, 1.6);
-                await rig.Settle();
-                (rig.S.Space, rig.S.SpaceView) = (rows[r].Item3, rows[r].Item4);
-                double b = 0;
-                void Step(double dt) => rig.View.Update(rig.S, 1280, 720, 1, rig.Colors, dt, 0, rig.Words, false, b);
-                for (int i = 0; i < 300 && (rig.View.Flight < 0 || i < 5); i++) { b = 0.01; Step(0.02); await Task.Delay(10); }
-                for (int c = 0; c < 5; c++)
-                {
-                    b = new[] { 0.15, 0.35, 0.5, 0.65, 0.85 }[c];
-                    for (int i = 0; i < 3; i++) Step(0.02);
-                    dc.DrawImage(rig.Shot(0.375), new Rect(c * w, r * h, w, h));
-                }
-            }
-        var sheet = new RenderTargetBitmap(w * 5, h * rows.Length, 96, 96, PixelFormats.Pbgra32); sheet.Render(all);
-        var px = Pixels(sheet); for (int i = 0; i < px.Length; i++) if (i % 4 != 3) px[i] = (byte)(255 * Math.Pow(px[i] / 255.0, 0.45));
-        Save(BitmapSource.Create(sheet.PixelWidth, sheet.PixelHeight, 96, 96, PixelFormats.Pbgra32, null, px, sheet.PixelWidth * 4), Path.Combine(dir, "flights.png"));
-    }
-
     /// <summary>The same planet from a large and a smaller map, side by side.</summary>
     public static async Task SharpAsync(string dir)
     {

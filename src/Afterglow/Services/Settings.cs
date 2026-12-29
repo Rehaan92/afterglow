@@ -43,7 +43,7 @@ public sealed class Settings
     /// <summary>Middle of the lyrics as a share of the screen, or null for where the style puts them.</summary>
     [Look] public double? LyricsX { get; set; }          // 0.1..0.9
     [Look] public double? LyricsY { get; set; }
-    public Dj.DjSettings Dj { get; set; } = new();
+
     /// <summary>Looks the user has saved, by name.</summary>
     public List<Preset> Presets { get; set; } = [];
     /// <summary>The single choice of versions before 1.2.</summary>
@@ -159,7 +159,7 @@ public sealed class Settings
     /// <summary>Brings values from a file or a saved look back into range.</summary>
     internal void Clamp()
     {
-        (Dj ??= new()).Clamp();
+
         Thickness = Math.Clamp(Thickness, 1, 10);
         Spread = Math.Clamp(Spread, 20, 220);
         Intensity = Math.Clamp(Intensity, 0.2, 1.5);
