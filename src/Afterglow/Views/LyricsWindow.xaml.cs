@@ -101,6 +101,7 @@ public partial class LyricsWindow : Window
         Specks.Children.Add(_specks);
         SpaceHost.Children.Add(_space);
         LyricsLayer.Children.Add(_next);
+        Root.Children.Insert(Root.Children.IndexOf(CoverLayer) + 1, _hop);
         RingLayer.Children.Add(_ring);
         _ring.Ready += Refresh;
         OrbitLayer.Children.Add(_orbit);
@@ -353,7 +354,7 @@ public partial class LyricsWindow : Window
     }
 
     /// <summary>Whether anything on screen is still changing. A paused song that has settled needs no frames at all.</summary>
-    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _dim != DimGoal || _shift != Goal || _artShare < 1 || (_shift > 0 && (OldBack.Source is not null || _backShare < 1)) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0) || _ringOn != (_settings.Ring && !ArtOnly ? 1 : 0) || _orbitOn != (HasOrbit ? 1 : 0) || _orbit.Turning)) || (_shift > 0 && _stage.Leaving));
+    bool Moving => !_suspended && (_media.SteadyPlaying || _wake != 0 || _hop.Strength > 0 || _dim != DimGoal || _shift != Goal || _artShare < 1 || (_shift > 0 && (OldBack.Source is not null || _backShare < 1)) || _colors.Active || (_shift > 0 && (_space.Busy || _sky != (InSpace ? 1 : 0) || _ringOn != (_settings.Ring && !ArtOnly ? 1 : 0) || _orbitOn != (HasOrbit ? 1 : 0) || _orbit.Turning)) || (_shift > 0 && _stage.Leaving));
     double Goal => _page == Page.Lyrics ? 1 : 0;
     /// <summary>In two-screen mode a paused song dims the lyrics screen; everything on it stays where it is.</summary>
     double _dim;
@@ -495,6 +496,8 @@ public partial class LyricsWindow : Window
     bool _artDriven, _backDriven;
     double Go(double share, bool driven, double dt, double time) => driven && share < 1 ? share + Math.Clamp((_media.Blend ?? 1) - share, 0, dt / 0.35) : Math.Min(1, share + dt / time);
 
+    readonly HopView _hop = new();
+    internal HopView HopView => _hop;
     readonly NextCard _next = new();
     internal NextCard NextCard => _next;
     bool _cardKept;
@@ -697,7 +700,7 @@ public partial class LyricsWindow : Window
         if (IsWallpaper || _songs is not { } songs) return;
         // The lyrics screen never takes the keyboard, so the window goes where the controls are.
         var near = IsStage ? null : this;
-        if (!songs.Spotify.CanPlay) { SongPicker.Open(songs, _media, near); return; }
+        if (!songs.Spotify.CanPlay && !(songs.FromDj?.Invoke() is not null && song.Uri is not null)) { SongPicker.Open(songs, _media, near); return; }
         try { if (await songs.PlayAsync(song.Title, song.Artist, song.Uri, song.Uri is not null, song.Cover) is { } problem && IsVisible) SongPicker.Open(songs, _media, near, problem); }
         catch (Exception ex) { Log.Write("Choosing a song", ex); }
     }
@@ -743,6 +746,8 @@ public partial class LyricsWindow : Window
         double seen = MediaSource.Now();
         // Slow frames still count in full, so the page turns in the same time on a busy PC; only a real freeze is cut short.
         AnimateCover(seen, Math.Clamp(seen - _last, 0, 0.3));
+        // Where the buttons are in two-screen mode, they stay in sight.
+        _hop.Update(_role == ScreenRole.Controls ? null : _media.Hop, _colors.Current, Unit, Math.Clamp(seen - _last, 0, 0.1));
         _last = seen;
         if (_shift == 0 || ArtOnly)
         {

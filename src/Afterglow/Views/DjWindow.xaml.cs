@@ -56,8 +56,8 @@ public partial class DjWindow : Window
     internal string Note => _note;
     internal int Frames { get; private set; }
 
-    /// <summary>The random DJ for Spotify; not there without the app around it.</summary>
-    internal SpotifyPage? Radio { get; }
+    /// <summary>Everything about Spotify; not there without the app around it.</summary>
+    internal SpotifyRoom? Room { get; }
 
     public DjWindow(DjMode dj, Settings settings, Action showLyrics, Action? skipSpotify = null, Action? setUpSpotify = null)
     {
@@ -69,15 +69,16 @@ public partial class DjWindow : Window
         foreach (var d in _decks) d.Correct += OpenBeat;
         MakeDesk();
         MakeChoices();
-        if (dj.Spotify is { } radio)
+        if (dj.Deck is not null)
         {
-            Radio = new SpotifyPage(this, radio, settings, () => _dj.Turn(true), () => skipSpotify?.Invoke(), () => setUpSpotify?.Invoke());
-            SpotifyBox.Children.Add(Radio);
-            QueueBox.Children.Add(Radio.Upcoming);
-            void Both() { ShowOther(); FillQueue(); }
-            radio.Changed += Both;
-            Closed += (_, _) => radio.Changed -= Both;
+            Room = new SpotifyRoom(this, dj, settings, () => skipSpotify?.Invoke(), () => setUpSpotify?.Invoke());
+            SpotifyRow.Children.Add(Room);
+            Choice(RoomBox, [("Spotify", true), ("My own files", false)], () => _spotify, ShowRoom, null);
+            dj.Deck.Changed += ShowOther;
+            if (dj.Spotify is { } random) random.Changed += ShowOther;
+            Closed += (_, _) => { dj.Deck.Changed -= ShowOther; if (dj.Spotify is { } r) r.Changed -= ShowOther; };
         }
+        ShowRoom(Room is not null);
         SpotifyText.Text = "Afterglow never records, downloads, mixes or changes the sound of Spotify, and sends nothing from Spotify to an AI. While Spotify plays, DJ Mode only does the pictures: when the song changes, the cover, colours, light and background glide over to the next one. The random DJ under Spotify plays songs and ready-made mashups one after another. For real mixing, add a folder with your own songs.";
         Cross.ValueChanged += (_, _) => { if (!_own) { _player.Mixer.SetCross(Cross.Value); Took(); } };
         VolumeSlider.ValueChanged += (_, _) => { if (!_own) { _player.Volume = VolumeSlider.Value / 100; _settings.Update(); } };
@@ -89,8 +90,8 @@ public partial class DjWindow : Window
         QueueList.PreviewMouseMove += OnDragMove;
         QueueList.PreviewMouseLeftButtonUp += OnDrop;
         QueueList.LostMouseCapture += (_, _) => EndDrag();
-        DragOver += (_, e) => { e.Effects = Dropped(e).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
-        Drop += (_, e) => { e.Handled = true; foreach (string f in Dropped(e)) AddFolder(f); };
+        DragOver += (_, e) => { e.Effects = Dropped(e).Count > 0 || Links(e) is not null ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        Drop += (_, e) => { e.Handled = true; if (Links(e) is { } links) Room!.Add(links); foreach (string f in Dropped(e)) AddFolder(f); };
         PreviewKeyDown += OnKey;
 
         _player.QueueChanged += FillQueue;
@@ -129,15 +130,27 @@ public partial class DjWindow : Window
         ShowState();
         _slow.Start();
         Slow();
-        FirstPage();
     }
 
-    /// <summary>Without songs of one's own, Spotify is the place to begin.</summary>
-    async void FirstPage()
+    bool _spotify;
+    /// <summary>Either everything about Spotify, or the desk for the user's own files.</summary>
+    internal void ShowRoom(bool spotify)
     {
-        await _dj.Opened;
-        if (Radio is not null && _tab == 0 && _library.Folders.Count == 0 && _library.Songs.Count == 0) Go(4);
+        _spotify = spotify;
+        SpotifyRow.Visibility = StatusText.Visibility = Visibility.Visible;
+        SpotifyRow.Visibility = spotify ? Visibility.Visible : Visibility.Collapsed;
+        StatusText.Visibility = DeckRow.Visibility = ButtonRow.Visibility = ListRow.Visibility = spotify ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var t in _ticks) t();
+        ShowOther();
     }
+
+    /// <summary>Songs that are dragged here from Spotify come as links.</summary>
+    string? Links(DragEventArgs e) => _spotify && e.Data.GetData(DataFormats.UnicodeText) is string text && SongBook.Read(text) is var found && found.Ids.Count + found.Lists > 0 ? text : null;
+
+    static SpotifyCard CardOf(object s) => ((CardLine)((FrameworkElement)s).DataContext).Song;
+    void OnCardPick(object s, MouseButtonEventArgs e) => Room!.Pick(CardOf(s));
+    void OnCardNext(object s, RoutedEventArgs e) => Room!.PlayNext(CardOf(s));
+    void OnCardGone(object s, RoutedEventArgs e) => Room!.Remove(CardOf(s));
 
     readonly Action _showLyrics;
 
@@ -188,7 +201,7 @@ public partial class DjWindow : Window
     void Frame(object? s, EventArgs e)
     {
         double now = MediaSource.Now(), dt = Math.Clamp(now - _last, 0, 0.1);
-        if (dt <= 0 || !IsVisible || WindowState == WindowState.Minimized) return;
+        if (dt <= 0 || !IsVisible || _spotify || WindowState == WindowState.Minimized) return;
         _last = now;
         Frames++;
         var m = _player.Audible;
@@ -208,6 +221,7 @@ public partial class DjWindow : Window
     void Slow()
     {
         if (!IsVisible && IsLoaded) return;
+        if (_spotify) { Room!.Tick(); return; }
         var m = _player.Audible;
         foreach (var d in _decks) d.Words(m);
         ShowState();
@@ -254,8 +268,8 @@ public partial class DjWindow : Window
     void ShowOther()
     {
         OnBox.IsChecked = _dj.On;
-        OtherBar.Visibility = _dj.Other is not null ? Visibility.Visible : Visibility.Collapsed;
-        OtherText.Text = _dj.Other is not { } who ? "" : who == "Spotify" && _dj.Spotify is { On: true } ? "The random DJ is playing on Spotify. Spotify plays the songs one after another, and the pictures glide along. Press Play here to pause it and start a set with your own songs." : $"{who} is playing. Afterglow never records, mixes or changes its sound, so DJ Mode only shows the visual transition when the song changes. Press Play here to pause {(who == "Spotify" ? "Spotify" : "it")} and start your own set.";
+        OtherBar.Visibility = _dj.Other is not null && !_spotify ? Visibility.Visible : Visibility.Collapsed;
+        OtherText.Text = _dj.Other is not { } who ? "" : who == "Spotify" && (_dj.Spotify is { On: true } || _dj.Deck is { On: true }) ? "The DJ is playing on Spotify. Press Play here to pause it and start a set with your own songs." : $"{who} is playing. Afterglow never records, mixes or changes its sound, so DJ Mode only shows the visual transition when the song changes. Press Play here to pause {(who == "Spotify" ? "Spotify" : "it")} and start your own set.";
     }
 
     void OnMode(object s, RoutedEventArgs e) => _dj.Turn(OnBox.IsChecked == true);
@@ -279,8 +293,9 @@ public partial class DjWindow : Window
             else if (e.Key == Key.Space && !BeatBox.IsKeyboardFocused) { if (!e.IsRepeat) OnTap(this, e); e.Handled = true; }
             return;
         }
+        if (_spotify && e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && (Keyboard.FocusedElement is not TextBox || Room!.WouldTake())) { Room!.Paste(); e.Handled = true; return; }
         if (e.Key != Key.Space || Keyboard.FocusedElement is TextBox or PasswordBox or ButtonBase) return;
-        _player.PlayPause();
+        if (_spotify) _dj.PlayPause(); else _player.PlayPause();
         e.Handled = true;
     }
 
@@ -295,8 +310,7 @@ public partial class DjWindow : Window
         Choice(KindBox, Enum.GetValues<TransitionKind>().Select(v => (v == TransitionKind.Auto ? "Auto (best fit)" : v.Name(), v)), () => s.Transition, v => s.Transition = v, false);
         Choice(BeatsBox, new[] { 4, 8, 16, 32 }.Select(v => (v.ToString(), v)), () => s.Beats, v => s.Beats = v, false);
         Choice(LengthBox, [("Full songs", false), ("Highlights", true)], () => s.Highlights, v => s.Highlights = v, false);
-        IEnumerable<(string, int)> tabs = [("Library", 0), ("Sets", 1), ("History", 2), ("Ask", 3)];
-        Choice(Tabs, _dj.Spotify is null ? tabs : tabs.Prepend(("Spotify", 4)), () => _tab, v => { _tab = v; ShowTab(); }, null);
+        Choice(Tabs, [("Library", 0), ("Sets", 1), ("History", 2), ("Ask", 3)], () => _tab, v => { _tab = v; ShowTab(); }, null);
         foreach (string idea in new[] { "Make it calmer", "Party songs, no slow songs", "Build up for 20 minutes, then slow down", "More like this song", "What can I say?" })
         {
             var b = new Button { Style = (Style)FindResource("GlassButton"), Content = idea, Height = 26, FontSize = 12, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 6) };
@@ -343,7 +357,7 @@ public partial class DjWindow : Window
 
     void ShowTab()
     {
-        foreach (var (page, n) in new (UIElement, int)[] { (LibraryPage, 0), (SetsPage, 1), (HistoryPage, 2), (AiPage, 3), (SpotifyBox, 4) }) page.Visibility = n == _tab ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (page, n) in new (UIElement, int)[] { (LibraryPage, 0), (SetsPage, 1), (HistoryPage, 2), (AiPage, 3) }) page.Visibility = n == _tab ? Visibility.Visible : Visibility.Collapsed;
         if (_tab == 1) FillSets();
         ShowChoices();
     }
@@ -360,22 +374,15 @@ public partial class DjWindow : Window
         if (old > 0) (QueueList.Template!.FindName("Scroll", QueueList) as ScrollViewer)!.ScrollToVerticalOffset(old);
         QueueHead.Text = _player.Queue.Count switch { 0 => "Next up", 1 => "Next up: 1 song", var n => $"Next up: {n} songs" };
         ClearButton.IsEnabled = _player.Queue.Count > 0;
-        if (Radio is not null)
-        {
-            // While the DJ plays on Spotify, its songs stand here; the user's own queue waits.
-            bool radio = _dj.Spotify!.On && !_player.Playing;
-            Radio.Upcoming.Visibility = radio ? Visibility.Visible : Visibility.Collapsed;
-            QueueList.Visibility = ClearButton.Visibility = radio ? Visibility.Collapsed : Visibility.Visible;
-            if (radio) QueueHead.Text = "Next on Spotify";
-        }
+
         HintQueue();
         ShowState();
     }
 
     void HintQueue()
     {
-        QueueHint.Visibility = _player.Queue.Count == 0 && Radio?.Upcoming.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-        QueueHint.Text = _library.Folders.Count == 0 && _library.Songs.Count == 0 ? "Songs that the DJ mixes come from your own folders (MP3, M4A, FLAC or WAV). Add one on the right, under Library." + (Radio is null ? "" : " For Spotify, use the page Spotify.")
+        QueueHint.Visibility = _player.Queue.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        QueueHint.Text = _library.Folders.Count == 0 && _library.Songs.Count == 0 ? "Songs that the DJ mixes come from your own folders (MP3, M4A, FLAC or WAV). Add one on the right, under Library." + (Room is null ? "" : " For Spotify, press Spotify at the top.")
             : _dj.Settings.Mode == PickMode.Endless ? "Press Play. The DJ takes songs from your library." : "Add songs with the + in your library, or choose Endless and let the DJ find them.";
     }
 

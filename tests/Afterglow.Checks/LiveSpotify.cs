@@ -135,7 +135,27 @@ static class LiveSpotify
         check("next song in Spotify's queue, key part", good == 5, $"{good} of 5: {string.Join(", ", next)}");
     }
 
-    public static async Task RunAsync(Action<string, bool, string> check, bool ways = false, bool changes = false)
+    /// <summary>The DJ takes over the song that is there. Leaves the queue alone, and puts the song back to where it was.</summary>
+    static async Task Queue(Action<string, bool, string> check)
+    {
+        var system = new Afterglow.Services.SystemMedia();
+        await system.StartAsync();
+        await Until(() => system.Track is not null, 4);
+        string title = await Title(); double from = Position();
+        var media = new Afterglow.Dj.MediaSwitch(system);
+        var links = new List<string>();
+        var deck = new Afterglow.Dj.SpotifyDeck(system, media, new Afterglow.Dj.SongBook(null), new Afterglow.Dj.DjSettings(), l => { links.Add(l); return false; }, null);
+        await deck.StartQueueAsync();
+        await Until(() => Playing, 4);
+        await Task.Delay(4000);
+        double now = Position();
+        check("following the queue goes on with the song that is there", deck.Mode == Afterglow.Dj.DeckMode.Queue && await Title() == title && links.Count == 0 && now > from && now < from + 12, $"from {from:0.0} to {now:0.0} s, {deck.Note}");
+        deck.Leave();
+        await _s!.TryPauseAsync(); await Until(() => !Playing, 3);
+        await _s.TryChangePlaybackPositionAsync((long)(from * TimeSpan.TicksPerSecond));
+    }
+
+    public static async Task RunAsync(Action<string, bool, string> check, bool ways = false, bool changes = false, bool queue = false)
     {
         _m = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
         _s = Player;
@@ -149,6 +169,7 @@ static class LiveSpotify
             var c = _s.GetPlaybackInfo().Controls;
             Console.WriteLine($"       was {(wasPlaying ? "playing" : "paused")}; it says it can: play {c.IsPlayEnabled || c.IsPauseEnabled}, next {c.IsNextEnabled}, jump {c.IsPlaybackPositionEnabled}");
 
+            if (queue) { if (wasPlaying) Console.WriteLine("       not tried: the user is listening"); else await Queue(check); return; }
             if (ways) { await Ways(); return; }
             if (changes) { await Changes(check); return; }
 

@@ -62,6 +62,10 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
     readonly HashSet<string> _had = [], _mine = [];
     readonly Queue<DjLanguage> _turns = [];
     List<DjPick> _next = [];
+    /// <summary>Songs of an earlier mix that are still in Spotify's queue. They play before anything else, and nobody can take them out again.</summary>
+    List<DjPick> _left = [];
+    /// <summary>One of those, which is being passed over.</summary>
+    DjPick? _passing;
     /// <summary>How many of the next songs are in Spotify's queue, which plays before the rest of its list.</summary>
     int _queued;
     int _strangers, _run;
@@ -74,10 +78,31 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
     /// <summary>What went wrong, in words for the user.</summary>
     public string? Problem { get; private set; }
     public DjPick? Current { get; private set; }
-    public IReadOnlyList<DjPick> Next => _next;
+    public IReadOnlyList<DjPick> Next => _left.Count == 0 ? _next : [.. _left.Where(Wanted), .. _next];
+    internal TimeSpan Calm { get; set; } = TimeSpan.FromSeconds(1.2);
     public event Action? Changed;
 
     IReadOnlyList<DjLanguage> Chosen => DjLanguage.All.Where(l => settings.Dj.Languages.Contains(l.Name)).ToList() is { Count: > 0 } some ? some : DjLanguage.All;
+
+    bool Wanted(DjPick p) => Chosen.Any(l => l.Name == p.Language) && settings.Dj.SpotifyMix switch { SpotifyMix.Songs => !p.Mashup, SpotifyMix.Mashups => p.Mashup, _ => true };
+
+    /// <summary>The user has chosen other languages. If the mix has songs that no longer fit, a new one takes its place, once the user is done choosing.</summary>
+    /// <returns>Whether a new mix comes.</returns>
+    public bool Rechoose()
+    {
+        _choices++;
+        _turns.Clear();
+        if (!On || Current is { } c && Wanted(c) && _next.All(Wanted)) return false;
+        _ = Later(_choices);
+        return true;
+        async Task Later(int mine)
+        {
+            await Task.Delay(Calm);
+            while (Busy) await Task.Delay(50);
+            if (mine == _choices && On) await StartAsync();
+        }
+    }
+    int _choices;
 
     /// <summary>A fresh random mix, which starts playing on Spotify.</summary>
     public async Task StartAsync()
@@ -99,9 +124,8 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
             if (problem is not null) { Problem = problem == Spotify.NoPlayer ? "Spotify does not answer. Press Play once in Spotify on this PC, then press the button here again." : problem; return; }
             if (!_listening) { _listening = true; system.TrackChanged += OnTrack; }
             foreach (var s in songs) _mine.Add(Plain(s.Song.Title));
-            // Songs of the mix before that are in the queue still come first; nobody can take them out again.
-            _queued = Math.Min(_queued, _next.Count);
-            (On, Current, _next, _strangers) = (true, songs[0], [.. _next.Take(_queued), .. songs.Skip(1)], 0);
+            KeepLeft();
+            (On, Current, _next, _strangers, _passing) = (true, songs[0], [.. songs.Skip(1)], 0, null);
         }
         finally { if (run == _run) { Busy = false; Changed?.Invoke(); } }
     }
@@ -111,9 +135,12 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
     {
         if (!On && !Busy) return;
         _run++;
+        KeepLeft();
         (On, Busy, Current, _next, _queued, Problem) = (false, false, null, [], 0, null);
         Changed?.Invoke();
     }
+
+    void KeepLeft() { _left = [.. _left, .. _next.Take(_queued)]; _queued = 0; }
 
     /// <summary>The DJ goes home and Spotify is paused.</summary>
     public void Stop()
@@ -133,6 +160,17 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
         // Different songs can have the same title. Windows often names only the first artist, Spotify all of them.
         bool Is(DjPick p) => Named(p) && Plain(p.Song.Artist) is var by && (by.Contains(artist) || artist.Contains(by));
         if (Current is { } c && Is(c)) { _strangers = 0; return; }
+        if (_passing is { } gone && Is(gone)) return;
+        if (_left.FindIndex(Is) is >= 0 and var old)
+        {
+            var song = _left[old];
+            _left = [.. _left.Skip(old + 1)];
+            _strangers = 0;
+            if (Wanted(song)) { (Current, _passing) = (song, null); Changed?.Invoke(); }
+            else { _passing = song; _ = PassAsync(song); }
+            return;
+        }
+        _passing = null;
         int at = _next.FindIndex(Is);
         if (at < 0 && Current is { } d && Named(d)) { _strangers = 0; return; }
         if (at < 0) at = _next.FindIndex(Named);
@@ -142,6 +180,17 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
         else return;
         Changed?.Invoke();
         if (_next.Count <= Low) _ = AddAsync();
+    }
+
+    /// <summary>On to the next one, because this one is not in a language that the user wants now.</summary>
+    async Task PassAsync(DjPick song)
+    {
+        int run = _run;
+        for (int go = 0; go < 3 && On && run == _run && ReferenceEquals(_passing, song); go++)
+        {
+            system.Next();
+            await Task.Delay(1500);
+        }
     }
 
     async Task AddAsync()
@@ -157,6 +206,7 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
                 if (run != _run) return;
                 if ((problem = await spotify.AddAsync(s.Song)) is not null) break;
                 _mine.Add(Plain(s.Song.Title));
+                if (run != _run) { _left = [.. _left, s]; return; }
                 _next = [.. _next.Take(_queued), s, .. _next.Skip(_queued)];
                 _queued++;
             }
@@ -186,7 +236,7 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
         for (int round = 0; round < 2 && made.Count < want / 2; round++)
         {
             // Three songs from each search, so that many artists come along.
-            var asks = Enumerable.Range(0, want / 3).Select(_ => (Language: Turn(), Mashup: settings.Dj.SpotifyMix switch { SpotifyMix.Songs => false, SpotifyMix.Mashups => true, _ => _mashupTurn = !_mashupTurn })).ToList();
+            var asks = Enumerable.Range(0, want / 3).Select(_ => (Language: Turn(), Mashup: settings.Dj.SpotifyMix switch { SpotifyMix.Songs => false, SpotifyMix.Mashups => true, _ => round == 0 && (_mashupTurn = !_mashupTurn) })).ToList();
             var found = await Task.WhenAll(asks.Select(a => Search(a.Language, a.Mashup)));
             problem = found.Select(f => f.Problem).FirstOrDefault(p => p is not null);
             for (int row = 0; row < 10 && made.Count < want; row++)
@@ -201,15 +251,17 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
     async Task<(List<DjPick> Songs, string? Problem)> Search(DjLanguage language, bool mashup)
     {
         string singer = language.Singers[_dice.Next(language.Singers.Length)], words = language.Words[_dice.Next(language.Words.Length)];
-        string ask = mashup ? words : $"artist:\"{singer}\"";
+        bool english = mashup && language.Name == "English";
+        string ask = english ? Tongue.EnglishMashup(_dice) : mashup ? words : $"artist:\"{singer}\"";
         int from = _dice.Next(mashup ? 5 : 6) * 10;
         for (int go = 0; ; go++)
         {
             var (all, problem) = await spotify.FindAsync(ask, from);
             if (problem is not null) return ([], problem);
             var fit = all.Where(s => s.Uri is not null && (mashup ? IsMix().IsMatch(s.Title) : !IsMix().IsMatch(s.Title) && !IsOdd().IsMatch(s.Title))).ToList();
-            // Names in other letters can't be compared, so then all of them count.
-            if (!mashup && fit.Where(s => Plain(s.Artist).Contains(Plain(singer))).ToList() is { Count: > 0 } own) fit = own;
+            // Spotify also finds artists with a similar name. One in other letters can't be compared, so that counts.
+            if (!mashup) fit = fit.Where(s => Tongue.By(s, singer)).ToList() is { Count: > 0 } own ? own : [.. fit.Where(s => Tongue.OtherLetters(s.Artist))];
+            fit = [.. fit.Where(s => Tongue.Fits(s, language, mashup))];
             fit = [.. fit.Where(s => !_had.Contains(Key(new(s, language.Name, mashup))))];
             if (fit.Count > 0)
             {
@@ -218,7 +270,7 @@ public sealed partial class SpotifyDj(Spotify spotify, MediaSource system, Setti
                 return ([.. picks.Select(s => new DjPick(s, language.Name, mashup))], null);
             }
             if (go == 2 || go == 1 && !mashup) return ([], null);
-            (ask, from) = go == 0 ? (ask, 0) : ($"{language.Name} mashup", 0);
+            (ask, from) = go == 0 ? (ask, 0) : (english ? Tongue.EnglishMashup(_dice) : $"{language.Name} mashup", 0);
         }
     }
 

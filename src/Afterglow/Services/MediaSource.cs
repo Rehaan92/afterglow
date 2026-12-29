@@ -28,6 +28,8 @@ public abstract class MediaSource
     protected void RaiseBlend() => BlendStarted?.Invoke();
     /// <summary>The song that is on its way while the one before still counts.</summary>
     public virtual Track? Coming => null;
+    /// <summary>The DJ is changing the song on Spotify, or has just done so.</summary>
+    public virtual Dj.Hop? Hop => null;
     /// <summary>What comes next, if that is known.</summary>
     public virtual UpNext? Next_ => null;
     /// <summary>The lyrics leave room for a card with the next song.</summary>
@@ -77,6 +79,8 @@ public abstract class MediaSource
     public abstract Task StartAsync();
     /// <summary>Presses Play in a player that Windows knows, whichever one is shown. False when it isn't there.</summary>
     public virtual Task<bool> PlayAsync(string app) => Task.FromResult(false);
+    /// <summary>Presses Pause there. False when it isn't there.</summary>
+    public virtual Task<bool> PauseAsync(string app) => Task.FromResult(false);
     public abstract void PlayPause();
     public abstract void Next();
     public abstract void Previous();

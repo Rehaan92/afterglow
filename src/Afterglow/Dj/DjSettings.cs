@@ -20,8 +20,22 @@ public sealed class DjSettings
     public List<string> Languages { get; set; } = [];
     public SpotifyMix SpotifyMix { get; set; } = SpotifyMix.Both;
 
+    // ---- the DJ for Spotify ----
+
+    /// <summary>The set that was played last.</summary>
+    public string SpotifySet { get; set; } = "";
+    /// <summary>How long a key part is, in seconds. 0 plays whole songs.</summary>
+    public int KeySeconds { get; set; } = 45;
+    /// <summary>What the songs should be like. None goes by the time of day.</summary>
+    public Vibe SpotifyMood { get; set; }
+    public HopKind Hop { get; set; } = HopKind.Auto;
+
     internal void Clamp()
     {
+        SpotifySet ??= "";
+        KeySeconds = KeySeconds <= 0 ? 0 : KeySeconds < 38 ? 30 : KeySeconds < 60 ? 45 : 75;
+        if (SpotifyMood != Vibe.None && !SpotifyBrain.All.Contains(SpotifyMood)) SpotifyMood = Vibe.None;
+        if (!Enum.IsDefined(Hop)) Hop = HopKind.Auto;
         Beats = Beats <= 5 ? 4 : Beats <= 11 ? 8 : Beats <= 23 ? 16 : 32;
         Adventure = Math.Clamp(Adventure, 0, 1);
         Volume = Math.Clamp(Volume, 0, 1);

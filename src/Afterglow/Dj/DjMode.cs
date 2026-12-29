@@ -22,6 +22,10 @@ public sealed class DjMode(Settings settings, MediaSwitch media, MediaSource sys
     public SmartAi Ai { get; internal set; } = new(folder);
     /// <summary>The random DJ for Spotify.</summary>
     public SpotifyDj? Spotify { get; internal set; }
+    /// <summary>The DJ for Spotify that works with links and Windows' media controls only.</summary>
+    public SpotifyDeck? Deck { get; internal set; }
+    /// <summary>For whatever plays now, also in the middle of a change.</summary>
+    public void PlayPause() => media.PlayPause();
     /// <summary>The library has been read.</summary>
     public Task Opened { get; private set; } = Task.CompletedTask;
     /// <summary>The player that is heard instead of the DJ, or null.</summary>
@@ -35,7 +39,7 @@ public sealed class DjMode(Settings settings, MediaSwitch media, MediaSource sys
         if (on == On) return;
         On = media.Mode = on;
         if (on && _player is null) Build();
-        if (!on) { _player!.Pause(); Spotify?.Leave(); }
+        if (!on) { _player!.Pause(); Spotify?.Leave(); Deck?.Leave(); }
         Choose();
         Changed?.Invoke();
     }
@@ -46,6 +50,7 @@ public sealed class DjMode(Settings settings, MediaSwitch media, MediaSource sys
         _player = new DjPlayer(_library, settings.Dj, output(), folder) { Free = () => !system.IsPlaying, MakeRoom = QuietAsync };
         _player.Speak = Voice.SayAsync;
         _media = new DjMedia(_player);
+        _player.StateChanged += () => { if (_player.Playing) Deck?.Leave(); };
         _player.StateChanged += Choose;
         _player.CurrentChanged += Choose;
         _player.Note += t => Note?.Invoke(t);

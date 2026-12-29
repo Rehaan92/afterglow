@@ -3,6 +3,13 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
+**New in 1.9: Spotify DJ Mode** (Ctrl+Alt+J, then **Spotify**)
+- **Follow my Spotify queue**: the song that plays goes on, then the DJ takes your own queue song by song, plays the best part of each and moves on with a transition. It changes nothing in your queue
+- **My sets**: copy songs in Spotify, paste them into Afterglow and give the set a name, such as Party. The DJ picks the order from your stars, moods and skips, from what played lately and from the time of day
+- Choose how much of each song plays (30, 45 or 75 seconds, or all of it), a mood, and one of six transitions
+- Both work without connecting Spotify. Everything stays on your PC, and Spotify's sound is never recorded, mixed or changed. Between two songs of a set it is quiet for about three seconds
+- **Random mix** (the DJ of 1.8): choosing only English now leaves out songs and mashups in other languages, and changing the languages starts a new mix by itself
+
 **New in 1.8: a random DJ on Spotify**
 - In DJ Mode, choose **Spotify**, pick your languages (26 to choose from) and press **Start the DJ**. It plays random songs and ready-made mashups, one after another, and never runs out
 - Songs, mashups or both. **New mix** starts over with other songs

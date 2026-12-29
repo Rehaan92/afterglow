@@ -28,6 +28,8 @@ sealed class SpotifyPage : DockPanel
     internal Dictionary<string, ToggleButton> Languages { get; } = [];
     internal Dictionary<SpotifyMix, RadioButton> Mixes { get; } = [];
     internal string Said => _say.Text;
+    internal string Plays => _plays.Text;
+    readonly TextBlock _plays;
     internal int Rows => _next.Children.Count;
 
     /// <param name="begin">Before the music starts.</param>
@@ -50,7 +52,7 @@ sealed class SpotifyPage : DockPanel
             Children =
             {
                 Text("Head", "Random DJ on Spotify"),
-                Text("Small", "Random songs and ready-made mashups in your languages, one after another.", 6),
+                Text("Small", "Random songs and ready-made mashups in your languages, one after another. This starts a new list in Spotify in place of your queue. To keep your queue, use Follow my Spotify queue.", 6),
                 new WrapPanel { Margin = new Thickness(0, 10, 0, 0), Children = { Start, Skip, Stop } }, _say,
             },
         };
@@ -65,11 +67,14 @@ sealed class SpotifyPage : DockPanel
             _ticks.Add(() => b.IsChecked = _settings.Dj.SpotifyMix == value);
             mix.Children.Add(b);
         }
+        _plays = Text("Small", "", 0);
+        _plays.Margin = new Thickness(0, 0, 0, 6);
+        _ticks.Add(() => _plays.Text = _settings.Dj.Languages switch { { Count: 0 } => "It plays songs in all languages.", { Count: 1 } l => $"It plays only {l[0]} songs.", var l => $"It plays {string.Join(", ", l.Take(l.Count - 1))} and {l[^1]} songs. Click one again to leave it out." });
         var chips = new WrapPanel();
         chips.Children.Add(Chip("All languages", () => _settings.Dj.Languages.Count == 0, _ => _settings.Dj.Languages.Clear()));
         foreach (var l in DjLanguage.All)
             chips.Children.Add(Chip(l.Name, () => _settings.Dj.Languages.Contains(l.Name), on => { _settings.Dj.Languages.Remove(l.Name); if (on) _settings.Dj.Languages.Add(l.Name); }));
-        Upcoming = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Visibility = Visibility.Collapsed, Content = _next };
+        Upcoming = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = _next };
         Children.Add(new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false,
@@ -78,8 +83,8 @@ sealed class SpotifyPage : DockPanel
                 Margin = new Thickness(2, 0, 10, 0),
                 Children =
                 {
-                    Text("Part", "What it plays", 0), mix, Text("Part", "Languages"), chips,
-                    Text("Small", "Spotify lets no app mix or change its songs, so the DJ plays mashups that others have made and Spotify has. Blending two songs on the beat works with music files of your own, under Library.", 16),
+                    Text("Part", "What it plays", 0), mix, Text("Part", "Languages"), _plays, chips,
+                    Text("Small", "This mix searches Spotify through its web service, so it needs a free connection. My sets and My Spotify queue work without one. Spotify lets no app mix its songs, so the mashups are ones that others have made.", 16),
                 },
             },
         });
@@ -116,7 +121,8 @@ sealed class SpotifyPage : DockPanel
         what();
         _settings.Update();
         Show();
-        if (_dj.On) _say.Text = "Press New mix to hear that now.";
+        if (_dj.Rechoose()) _say.Text = "A new mix with your choice comes in a moment\u2026";
+        else if (_dj.On) _say.Text = "The new songs have it too. Press New mix to hear it at once.";
     }
 
     void Show()

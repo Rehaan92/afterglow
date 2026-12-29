@@ -34,6 +34,7 @@ static class RadioChecks
     {
         public List<string> Queue = [], List = [], Asked = [], Log = []; public string Now = ""; public byte[] Picture = [];
         public bool Active = true, Empty, Offline, Slow; public string Devices = "[]", Strange = "";
+        static readonly string[] English = DjLanguage.All.First(l => l.Name == "English").Singers;
         readonly Dictionary<string, (string Title, string Artist)> _known = [];
         public event Action<string, string>? Playing;
         public (string Title, string Artist) Of(string uri) => _known[uri];
@@ -67,10 +68,10 @@ static class RadioChecks
                         {
                             if (i >= 60) break;
                             string by = a.Groups[1].Value;
-                            made.Add(i % 10 == 3 ? Make($"Tune {i / 2}", "Some Cover Band") : i % 10 == 5 ? Make($"Tune {i} (Karaoke Version)", by) : i % 10 == 7 ? Make($"Tune {i - 1} - Remastered", by) : Make($"Tune {i}", by));
+                            made.Add(i % 10 == 3 ? Make($"Tune {i / 2}", "Some Cover Band") : i % 10 == 5 ? Make($"Tune {i} (Karaoke Version)", by) : i % 10 == 7 ? Make($"Tune {i - 1} - Remastered", by) : i % 10 == 9 && English.Contains(by) ? Make($"Tune {i}", by + ", Arijit Singh") : Make($"Tune {i}", by));
                         }
                         // Marathi has no mashups at all, and the others have few.
-                        else if (i < 30 && !q["q"].Contains("marathi", StringComparison.OrdinalIgnoreCase)) made.Add(i % 3 == 0 ? Make($"Hits {i}", "Various") : Make($"{q["q"]} {i} (Mashup)", "DJ Teststreet"));
+                        else if (i < 30 && !q["q"].Contains("marathi", StringComparison.OrdinalIgnoreCase)) made.Add(i % 3 == 0 ? Make($"Hits {i}", "Various") : i % 3 == 1 && English.Any(q["q"].Contains) ? Make($"{q["q"]} x Bollywood {i}", "DJ Teststreet") : Make($"{q["q"]} {i} (Mashup)", "DJ Teststreet"));
                     }
                     string One(string uri) => $"{{\"name\":{JsonSerializer.Serialize(Of(uri).Title)},\"uri\":\"{uri}\",\"artists\":[{{\"name\":{JsonSerializer.Serialize(Of(uri).Artist)}}}],\"album\":{{\"images\":[{{\"url\":\"https://i.scdn.co/image/x\",\"width\":300}}]}}}}";
                     lock (_known) return Json($"{{\"tracks\":{{\"items\":[{string.Join(",", made.Select(One))}]}}}}");
@@ -145,9 +146,42 @@ static class RadioChecks
         (s.Dj.Languages, s.Dj.SpotifyMix) = (["Tamil", "Spanish", "English"], SpotifyMix.Mashups);
         int queued = web.Queue.Count;
         await dj.StartAsync();
-        var fresh = dj.Next.Skip(queued).Prepend(dj.Current!).ToList();
+        var fresh = dj.Next.Prepend(dj.Current!).ToList();
         check("Mashups plays finished mashups only", dj.On && fresh.Count >= 10 && fresh.All(p => p.Mashup && p.Song.Title.Contains("Mashup")), $"{fresh.Count}: {string.Join(", ", fresh.Take(3).Select(p => p.Song.Title))}");
-        check("in a new mix, songs that Spotify still has in its queue are shown where they play", Titles().SequenceEqual(web.Coming), $"{queued} were in the queue");
+        check("songs of the old mix that Spotify still has in its queue are not shown", queued > 2 && Titles().SequenceEqual(web.List), $"{queued} were in the queue");
+        var first = dj.Next[0];
+        web.Forward();
+        check("and passed over when they come", dj.On && await Until(() => dj.Current == first) && web.Queue.Count == 0 && web.Now == first.Song.Uri, $"{dj.Current?.Song.Title}, {web.Queue.Count} left");
+
+        // ---- only English ----
+        dj.Calm = TimeSpan.FromMilliseconds(80);
+        (s.Dj.Languages, s.Dj.SpotifyMix) = (["Hindi"], SpotifyMix.Both);
+        await dj.StartAsync();
+        for (int i = 0; i < 22; i++) { web.Forward(); await Task.Delay(5); }
+        await Until(() => web.Queue.Count >= 8);
+        int hindi = web.Queue.Count;
+        s.Dj.Languages = ["Hindi", "English"];
+        check("one more language does not break off the mix", !dj.Rechoose(), "");
+        s.Dj.Languages = ["English"];
+        bool told = dj.Rechoose(); dj.Rechoose();
+        check("choosing only English during a Hindi mix starts a new one by itself", told && await Until(() => !dj.Busy && dj.Current?.Language == "English"), dj.Current?.Reason ?? "");
+        var played = new List<DjPick>();
+        for (int i = 0; i < 60; i++) { web.Forward(); await Until(() => dj.Current?.Song.Uri == web.Now, 1); await Task.Delay(3); played.Add(dj.Current!); }
+        check("then 60 songs, all of them English", hindi >= 8 && dj.On && played.All(p => p.Language == "English" && !p.Song.Artist.Contains("Arijit") && !p.Song.Title.Contains("Bollywood")) && played.Any(p => p.Mashup) && played.Any(p => !p.Mashup), $"{hindi} Hindi ones were waiting; {played.Count(p => p.Mashup)} mashups; {played.FirstOrDefault(p => p.Song.Title.Contains("Bollywood"))?.Song.Title}");
+        s.Dj.Languages = ["Hindi"];
+        await dj.StartAsync();
+        for (int i = 0; i < 22; i++) { web.Forward(); await Task.Delay(5); }
+        await Until(() => web.Queue.Count >= 8);
+        dj.Stop(); s.Dj.Languages = ["English"];
+        await dj.StartAsync();
+        web.Forward();
+        check("the same after Stop, when the old songs are still in Spotify's queue", await Until(() => dj.On && dj.Current?.Song.Uri == web.Now && dj.Current.Language == "English" && web.Queue.Count == 0), $"{dj.Current?.Reason}, {web.Queue.Count} left");
+        var en = DjLanguage.All.First(l => l.Name == "English"); var hi = DjLanguage.All.First(l => l.Name == "Hindi");
+        bool Fit(string title, string artist, DjLanguage l, bool mashup = true) => Tongue.Fits(new Spotify.Song(title, artist, null), l, mashup);
+        check("English mashups are told from others", Fit("Dua Lipa & The Weeknd Mashup", "Carneyval", en) && Fit("Ed Sheeran Mashup", "Someone", en) && !Fit("Love Mashup 2024", "DJ Someone", en) && !Fit("Ed Sheeran x Arijit Singh Mashup", "Someone", en)
+            && !Fit("Tum Hi Ho / Shape of You (Mashup)", "Ed Sheeran", en) && !Fit("Hindi English Mashup", "Dua Lipa", en) && !Fit("Dua Lipa \u092E\u0948\u0936\u0905\u092A", "Someone", en) && !Fit("Coldplay x BTS Mashup", "BTS", en), "");
+        check("and songs too", Fit("Yellow", "Coldplay", en, false) && !Fit("Sapphire (feat. Arijit Singh)", "Ed Sheeran", en, false) && Fit("Hindi Mashup", "DJ", hi) && Fit("Love Mashup", "DJ", hi) && !Fit("Punjabi Mashup", "DJ", hi), "");
+        s.Dj.Languages = ["Tamil", "Spanish", "English"];
         s.Dj.SpotifyMix = SpotifyMix.Both; web.Queue.Clear(); dj.Leave();
         await dj.StartAsync();
         all = [.. dj.Next.Prepend(dj.Current!)];
@@ -220,26 +254,27 @@ static class RadioChecks
         // ---- the window ----
         s.Dj.Languages = [];
         var media = new MediaSwitch(player);
-        using var mode = new DjMode(s, media, player, null, () => new SilentOutput(), null) { Spotify = dj };
+        using var mode = new DjMode(s, media, player, null, () => new SilentOutput(), null) { Spotify = dj, Deck = new SpotifyDeck(player, media, new SongBook(null), s.Dj, _ => false, null) };
         mode.Turn(true);
         int skips = 0, setups = 0;
         var desk = new DjWindow(mode, s, () => { }, () => { skips++; web.Forward(); }, () => setups++);
         desk.Place(s);
         desk.Show();
-        await Until(() => desk.SpotifyBox.Visibility == Visibility.Visible, 2);
-        var page = desk.Radio!;
+        desk.Room!.Go(2);
+        var page = desk.Room.Radio!;
         void Click(ButtonBase b) { if (b is ToggleButton t) t.IsChecked = b is RadioButton || t.IsChecked != true; b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
         void Shot(string name) { if (pictures is null) return; desk.UpdateLayout(); Views.Save((FrameworkElement)VisualTreeHelper.GetParent(desk.Root), Path.Combine(pictures, name + ".png"), 1, Color.FromRgb(0x13, 0x12, 0x19)); }
-        check("without songs of one's own, the window begins with Spotify", desk.SpotifyBox.Visibility == Visibility.Visible && page.Start.IsVisible && page.Start.Content is "Start the DJ" && page.Languages["All languages"].IsChecked == true, $"{page.Start.Content}");
+        check("the random mix has its own page", page.Start.IsVisible && page.Start.Content is "Start the DJ" && page.Languages["All languages"].IsChecked == true, $"{page.Start.Content}");
         await Task.Delay(200); Shot("radio-1-before");
         Click(page.Languages["Hindi"]); Click(page.Languages["Punjabi"]); Click(page.Mixes[SpotifyMix.Mashups]);
+        check("the page says in words what plays", page.Plays.Contains("Hindi and Punjabi songs"), page.Plays);
         check("languages and mashups can be chosen", s.Dj.Languages.SequenceEqual(["Hindi", "Punjabi"]) && s.Dj.SpotifyMix == SpotifyMix.Mashups && page.Languages["All languages"].IsChecked == false && page.Languages["Hindi"].IsChecked == true, string.Join(", ", s.Dj.Languages));
         Click(page.Mixes[SpotifyMix.Both]);
         Click(page.Start);
         await Until(() => dj.On && !dj.Busy);
         await Task.Delay(300);
-        check("Start the DJ plays, and shows what plays and what comes", dj.On && page.Said.StartsWith("Now: " + dj.Current!.Song.Title) && page.Rows == 20 && page.Upcoming.IsVisible && !desk.QueueHint.IsVisible && desk.QueueHead.Text == "Next on Spotify" && page.Skip.IsVisible && page.Stop.IsVisible && page.Start.Content is "New mix", page.Said);
-        check("the bar says who plays", desk.OtherText.Text.StartsWith("The random DJ"), desk.OtherText.Text);
+        check("Start the DJ plays, and shows what plays and what comes", dj.On && page.Said.StartsWith("Now: " + dj.Current!.Song.Title) && page.Rows == 20 && page.Upcoming.IsVisible && page.Skip.IsVisible && page.Stop.IsVisible && page.Start.Content is "New mix", page.Said);
+        check("the desk for own files says who plays", desk.OtherText.Text.StartsWith("The DJ is playing on Spotify"), desk.OtherText.Text);
         Shot("radio-2-playing");
         string was = web.Now;
         Click(page.Skip);
@@ -247,7 +282,7 @@ static class RadioChecks
         Click(page.Languages["All languages"]);
         check("All languages takes the choice back", s.Dj.Languages.Count == 0 && page.Languages["Hindi"].IsChecked == false && page.Languages["All languages"].IsChecked == true, "");
         Click(page.Stop);
-        check("Stop ends it", !dj.On && !page.Skip.IsVisible && page.Rows == 0 && desk.QueueHint.IsVisible && desk.QueueList.IsVisible && page.Start.Content is "Start the DJ", $"{page.Rows}");
+        check("Stop ends it", !dj.On && !page.Skip.IsVisible && page.Rows == 0 && page.Start.Content is "Start the DJ", $"{page.Rows}");
         await dj.StartAsync();
         mode.Turn(false);
         check("switching DJ Mode off ends it too, and the music goes on", !dj.On && player.IsPlaying, "");

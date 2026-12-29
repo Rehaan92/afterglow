@@ -76,6 +76,8 @@ static partial class DjChecks
 
         app.ToggleDj();
         var desk = app.DjWindow!;
+        check("it begins with Spotify", desk.SpotifyRow.IsVisible && app.Dj.Deck is { On: false }, "");
+        desk.ShowRoom(false);
         await Task.Delay(500);
         check("Ctrl+Alt+J opens the DJ's desk", desk.IsVisible && app.Dj.On, "");
         check("it explains what happens while another player plays", desk.OtherBar.Visibility == Visibility.Visible && desk.OtherText.Text.Contains("never records"), desk.OtherText.Text);

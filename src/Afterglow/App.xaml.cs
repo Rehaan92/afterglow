@@ -90,6 +90,16 @@ public partial class App : Application
         _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
         _dj.Spotify = new SpotifyDj(_songs.Spotify, _system, _settings);
         _songs.Spotify.Wake = WakeSpotify;
+        var book = new SongBook(demo ? null : System.IO.Path.Combine(Log.DataFolder, "dj"));
+        _dj.Deck = new SpotifyDeck(_system, _media, book, _settings.Dj, link => !demo && SpotifyLink.Open(link), async (t, d, stop) => (await _lyricsService.GetAsync(t, d, stop)).Lrc);
+        _songs.FromDj = () => _dj.Deck is { On: true } deck ? [.. deck.Next.Where(p => p.Song.Known).Select(p => new SongItem("", p.Song.Title, p.Song.Artist, book.CoverOf(p.Song), p.Song.Uri))] : null;
+        _songs.ToDj = uri =>
+        {
+            if (_dj.Deck is not { Mode: DeckMode.Set } deck || uri is null || book.In(deck.Set).FirstOrDefault(c => c.Uri == uri) is not { } song) return false;
+            deck.PlayNow(song);
+            return true;
+        };
+        _dj.Deck.Changed += OnDeck;
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _view.OpenChanged += OnView;
         (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
@@ -267,9 +277,19 @@ public partial class App : Application
 
     void MixNow()
     {
-        if (_dj is { On: true, Spotify.On: true, Other: "Spotify" }) SkipSpotify();
+        if (_dj.Deck is { On: true } deck) deck.Skip();
+        else if (_dj is { On: true, Spotify.On: true, Other: "Spotify" }) SkipSpotify();
         else if (_dj.On) _dj.Player!.MixNow();
         else ToggleDj();
+    }
+
+    bool _deckOn;
+    void OnDeck()
+    {
+        _songs.DjChanged();
+        bool on = _dj.Deck!.On;
+        if (_deckOn && !on && _dj.Deck.Note is { } note && _djWindow is not { IsVisible: true, WindowState: not WindowState.Minimized }) _tray.Notify(note);
+        _deckOn = on;
     }
 
     /// <summary>Presses Play in Spotify through Windows, or opens it.</summary>

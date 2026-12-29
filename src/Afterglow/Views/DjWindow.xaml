@@ -74,6 +74,21 @@
                     </StackPanel>
                 </DockPanel>
             </DataTemplate>
+            <DataTemplate x:Key="CardRow">
+                <DockPanel Height="42" Background="Transparent" Cursor="Hand" ToolTip="Click to give it stars, a mood or an energy" MouseLeftButtonUp="OnCardPick">
+                    <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="5" Background="#2E2C38">
+                        <Border CornerRadius="5"><Border.Background><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" /></Border.Background></Border>
+                    </Border>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Style="{StaticResource Tiny}" Content="&#xE74A;" ToolTip="Play this song next" AutomationProperties.Name="Play next" Click="OnCardNext" />
+                        <Button Style="{StaticResource Tiny}" Content="&#xE711;" ToolTip="Take it out of this set" AutomationProperties.Name="Remove" Click="OnCardGone" />
+                    </StackPanel>
+                    <StackPanel Margin="10,0,6,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Info}" FontSize="12" Foreground="#B4FFFFFF" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DockPanel>
+            </DataTemplate>
             <DataTemplate x:Key="SongRow_">
                 <DockPanel Height="44">
                     <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="5" Background="#2E2C38">
@@ -101,6 +116,7 @@
                 <CheckBox x:Name="OnBox" Style="{StaticResource Switch}" IsChecked="True" ToolTip="Ctrl+Alt+J" AutomationProperties.Name="DJ Mode" Click="OnMode" />
             </StackPanel>
             <TextBlock Text="AI DJ" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" />
+            <UniformGrid x:Name="RoomBox" Rows="1" Width="220" Margin="20,2,0,0" VerticalAlignment="Center" />
             <TextBlock x:Name="StatusText" Margin="18,3,12,0" FontSize="13.5" Foreground="#C8FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
         </DockPanel>
 
@@ -108,7 +124,9 @@
             <TextBlock x:Name="OtherText" TextWrapping="Wrap" FontSize="13" />
         </Border>
 
-        <Grid Grid.Row="2">
+        <Grid x:Name="SpotifyRow" Grid.Row="2" Grid.RowSpan="3" Visibility="Collapsed" />
+
+        <Grid x:Name="DeckRow" Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="304" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <ContentControl x:Name="DeckA" Focusable="False" />
             <Border Grid.Column="1" Style="{StaticResource Card}" Margin="12,0" Padding="12,10">
@@ -126,7 +144,7 @@
             <ContentControl x:Name="DeckB" Grid.Column="2" Focusable="False" />
         </Grid>
 
-        <DockPanel Grid.Row="3" Margin="0,12">
+        <DockPanel x:Name="ButtonRow" Grid.Row="3" Margin="0,12">
             <Button x:Name="AiButton" DockPanel.Dock="Right" Style="{StaticResource Do}" Margin="0" Content="AI On" ToolTip="Gives the controls back to the DJ" Click="OnAi" />
             <Grid DockPanel.Dock="Right" Width="130" Margin="0,0,14,0" ToolTip="Volume">
                 <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center" />
@@ -144,7 +162,7 @@
             </WrapPanel>
         </DockPanel>
 
-        <Grid Grid.Row="4">
+        <Grid x:Name="ListRow" Grid.Row="4">
             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="350" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <Border Style="{StaticResource Card}">
                 <DockPanel>
@@ -210,7 +228,6 @@
                             </DockPanel>
                             <ListBox x:Name="SongList" Style="{StaticResource Rows}" ItemTemplate="{StaticResource SongRow_}" AutomationProperties.Name="Your songs" />
                         </DockPanel>
-                        <Grid x:Name="SpotifyBox" Visibility="Collapsed" />
                         <DockPanel x:Name="SetsPage" Visibility="Collapsed">
                             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Small}" Margin="2,2,6,8" Text="Keep the queue and all choices as a set, and bring it back another day." />
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,6,8">
