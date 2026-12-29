@@ -177,8 +177,8 @@ public final class SongsWindow: NSWindow, NSTableViewDataSource, NSTableViewDele
         func add(_ head: String, _ songs: [Spotify.Song], ahead: Bool) { if !songs.isEmpty { next.append(.head(head)); next += songs.map { .song(Line(song: $0, ahead: ahead)) } } }
         if can, !asked.isEmpty { add("Found on Spotify", found, ahead: false) }
         else if can {
-            add("Up next on Spotify", player.demo == nil ? list.next : [], ahead: true)
-            let before = list.place ?? list.items.count - list.next.count
+            add("Up next on Spotify", list.coming, ahead: true)
+            let before = list.place ?? list.items.count - list.coming.count
             add("Played before", player.demo == nil ? list.items.prefix(max(0, before)).reversed() : [], ahead: false)
         }
         // The list stays as it is, with the place and the keyboard where they are, unless something in it has changed.

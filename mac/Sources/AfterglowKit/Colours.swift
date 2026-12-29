@@ -5,6 +5,7 @@ public struct RGB: Equatable {
     public init(_ r: Double, _ g: Double, _ b: Double) { self.r = r; self.g = g; self.b = b }
     public var ns: NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: 1) }
     public var cg: CGColor { ns.cgColor }
+    func tint(_ alpha: Double) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: alpha) }
     public func mixed(_ o: RGB, _ t: Double) -> RGB { RGB(r + (o.r - r) * t, g + (o.g - g) * t, b + (o.b - b) * t) }
 
     public var luminance: Double {
