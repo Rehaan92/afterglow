@@ -20,15 +20,12 @@ public sealed class SongPicker : Window
     internal static SongPicker? Current => _open;
     /// <summary>Shows the steps for connecting Spotify the first time. Set by the app.</summary>
     internal static Action? SetUp { get; set; }
-    /// <summary>While the DJ plays, its own window has the songs. Returns true if that one has been shown.</summary>
-    internal static Func<bool>? Instead { get; set; }
     /// <summary>How long the typing has to pause before Spotify is asked. Spotify counts every search.</summary>
     internal static TimeSpan Patience { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <param name="message">Something that went wrong just now, to show at once.</param>
     public static void Open(SongList songs, MediaSource media, Window? near, string? message = null)
     {
-        if (Instead?.Invoke() == true) return;
         if (_open is null)
         {
             _open = new SongPicker(songs, media);

@@ -81,7 +81,7 @@ struct SettingsPane: View {
                     }))
                     Button("Edit the emoji list") { Self.editEmojis() }.padding(.vertical, 4).help("Opens emojis.json. Restart Afterglow to use your changes.")
                     head("Shortcuts")
-                    Note("Control-Option-L opens the lyrics, C the cover page, S chooses a song, G switches the edge light, D the lyrics over the desktop, M swaps two screens, J opens the Spotify DJ, N goes to the next song.")
+                    Note("Control-Option-L opens the lyrics, C the cover page, S chooses a song, G switches the edge light, D the lyrics over the desktop, M swaps two screens.")
                 }
             }.padding(.horizontal, 24).padding(.bottom, 24)
         }

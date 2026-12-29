@@ -3,33 +3,9 @@ Download **Afterglow.exe** below and double-click it. It is free, needs 64-bit W
 If Windows says it "protected your PC", choose **More info**, then **Run anyway**. That appears because the file isn't signed by a registered publisher.
 
 
-**New in 1.9: Spotify DJ Mode** (Ctrl+Alt+J, then **Spotify**)
-- **Follow my Spotify queue**: the song that plays goes on, then the DJ takes your own queue song by song, plays the best part of each and moves on with a transition. It changes nothing in your queue
-- **My sets**: copy songs in Spotify, paste them into Afterglow and give the set a name, such as Party. The DJ picks the order from your stars, moods and skips, from what played lately and from the time of day
-- Choose how much of each song plays (30, 45 or 75 seconds, or all of it), a mood, and one of six transitions
-- Both work without connecting Spotify. Everything stays on your PC, and Spotify's sound is never recorded, mixed or changed. Between two songs of a set it is quiet for about three seconds
-- **Random mix** (the DJ of 1.8): choosing only English now leaves out songs and mashups in other languages, and changing the languages starts a new mix by itself
-
-**New in 1.8: a random DJ on Spotify**
-- In DJ Mode, choose **Spotify**, pick your languages (26 to choose from) and press **Start the DJ**. It plays random songs and ready-made mashups, one after another, and never runs out
-- Songs, mashups or both. **New mix** starts over with other songs
-- Needs Spotify Premium, connected once in Afterglow, and the Spotify app on your PC
-- If Spotify is closed or has been quiet for a while, Afterglow opens it or wakes it up, also when you choose a song yourself
-- Spotify lets no app mix or change its songs, so the mashups are ones that Spotify already has
-
-**New in 1.7: tell the DJ what you want**
-- Type it under **Ask** in DJ Mode: "make it calmer", "no sad songs", "only 90s rock", "build up for 20 minutes, then slow down"
-- Free, without a key or an account, and nothing leaves your PC. Typing mistakes are fine
-- What still counts is shown below, and **Forget** ends it
-- Claude with your own key is still there for freer sentences, if you want it
-
-**New in 1.6: AI DJ Mode** (Ctrl+Alt+J)
-- Add folders with your own songs (MP3, M4A, FLAC or WAV) and Afterglow mixes them like a DJ: it measures speed, key and energy, picks the order and blends one song into the next on the beat
-- Eight transitions, moods and energy plans, or Endless, which keeps the music going from your library
-- Two decks with waveforms. Take the crossfader or a control at any time, and press **AI On** to give it back. **Preview** plays only the transition
-- Lyrics, cover, colours, edge light and background change over with the beat, and with Space backgrounds you fly from planet to planet
-- Optional: a Windows voice that says the next title
-- Spotify is never recorded, mixed or changed. While it plays, DJ Mode shows only the visual transition when the song changes
+**New in 1.10**
+- DJ Mode has been removed, with everything that belonged to it. Afterglow is about the lyrics, the light and the space backgrounds again
+- If Spotify is closed or has been quiet for a while, Afterglow opens it or wakes it up when you choose a song
 - The full-screen view runs more smoothly with the edge light on
 - Security software that checks "Start with Windows" no longer holds up the start of the app
 

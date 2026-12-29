@@ -16,27 +16,8 @@ public abstract class MediaSource
     public Track? Track { get; private set; }
     public Artwork? Art { get; private set; }
     public bool IsPlaying => Clock.Playing;
-    public virtual double Position => Clock.Position;
+    public double Position => Clock.Position;
     public double Duration => Clock.Duration;
-
-    // ---- while one song turns into the next ----
-
-    /// <summary>0 to 1 while the pictures of one song turn into those of the next, otherwise null. Can be read from any thread.</summary>
-    public virtual double? Blend => null;
-    /// <summary>That begins now. The new cover follows at once, the new title when the new song takes over.</summary>
-    public event Action? BlendStarted;
-    protected void RaiseBlend() => BlendStarted?.Invoke();
-    /// <summary>The song that is on its way while the one before still counts.</summary>
-    public virtual Track? Coming => null;
-    /// <summary>The DJ is changing the song on Spotify, or has just done so.</summary>
-    public virtual Dj.Hop? Hop => null;
-    /// <summary>What comes next, if that is known.</summary>
-    public virtual UpNext? Next_ => null;
-    /// <summary>The lyrics leave room for a card with the next song.</summary>
-    public virtual bool KeepsCard => false;
-    /// <summary>Afterglow plays this itself.</summary>
-    public virtual bool OwnPlayer => false;
-    internal void JumpTo(double seconds) => SeekTo(seconds);
 
     public event Action? TrackChanged;
     public event Action? ArtChanged;
@@ -79,8 +60,6 @@ public abstract class MediaSource
     public abstract Task StartAsync();
     /// <summary>Presses Play in a player that Windows knows, whichever one is shown. False when it isn't there.</summary>
     public virtual Task<bool> PlayAsync(string app) => Task.FromResult(false);
-    /// <summary>Presses Pause there. False when it isn't there.</summary>
-    public virtual Task<bool> PauseAsync(string app) => Task.FromResult(false);
     public abstract void PlayPause();
     public abstract void Next();
     public abstract void Previous();
@@ -122,9 +101,6 @@ public abstract class MediaSource
         DurationChanged?.Invoke();
     }
 }
-
-/// <param name="In">Seconds until the change begins.</param>
-public sealed record UpNext(string Title, string Artist, BitmapSource? Cover, double In);
 
 /// <summary>Album art plus everything derived from it, computed once per song.</summary>
 public sealed record Artwork(BitmapSource Image, BitmapSource Blurred, ColorPair Colors);

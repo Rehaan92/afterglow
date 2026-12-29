@@ -158,14 +158,6 @@ public struct Choices: Codable, Equatable {
     public var screens: [String: ScreenRole] = [:]
     /// The light and the visualizer follow the sound of the Mac.
     public var listen = false
-    /// The Spotify DJ: how many seconds of each song, 0 for all of it.
-    var djSeconds = 45
-    /// One of the vibes, or 0 for what suits the time of day.
-    var djMood = 0
-    var djHop = HopKind.auto
-    /// The languages of the random mix; none means all.
-    var djLanguages: [String] = []
-    var djMix = MixKind.both
 
     public init() {}
 }

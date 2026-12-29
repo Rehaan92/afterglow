@@ -190,20 +190,12 @@ public sealed class SongList
         Build();
     }
 
-    /// <summary>While the Spotify DJ plays, it says what comes next, and Spotify itself is not asked. Null means that it doesn't play.</summary>
-    public Func<IReadOnlyList<SongItem>?>? FromDj { get; set; }
-    /// <summary>The DJ takes a song that was chosen. False when it isn't one of its own.</summary>
-    public Func<string?, bool>? ToDj { get; set; }
-    /// <summary>The DJ has started, stopped or chosen something else.</summary>
-    public void DjChanged() { if (FromDj?.Invoke() is not null) _queue = []; if (Wanted != _ask.IsEnabled) Watch(); Build(); }
-
-    bool Wanted => (_settings.Orbit || _choosing) && Spotify.Connected && FromDj?.Invoke() is null;
+    bool Wanted => (_settings.Orbit || _choosing) && Spotify.Connected;
     void Watch() { _ask.IsEnabled = Wanted; if (Wanted) Ask(0); }
 
     void OnTrack()
     {
-        // The DJ keeps a history of its own.
-        if (_media.Track is not { } t || _media.OwnPlayer) return;
+        if (_media.Track is not { } t) return;
         if (_undo is { } undo && !_media.Guessing)
         {
             _undo = null;
@@ -237,14 +229,13 @@ public sealed class SongList
         if (!_media.Guessing) _undo = null;
     }
 
-    // While the DJ changes the song, the cover is already the next one's.
-    void OnArt() { if (!_media.OwnPlayer && _media.Coming is null && _media.Track is { } t && _media.Art is { } art) History.Painted(t, art.Image); }
+    void OnArt() { if (_media.Track is { } t && _media.Art is { } art) History.Painted(t, art.Image); }
 
     static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
     async void Ask(int delay)
     {
-        if (!Wanted || _asking || _media.OwnPlayer) return;
+        if (!Wanted || _asking) return;
         _asking = true;
         try
         {
@@ -269,7 +260,6 @@ public sealed class SongList
     {
         // A second click while Spotify is still busy would skip too far.
         if (_starting) return null;
-        if (ToDj?.Invoke(uri) == true) { Picking?.Invoke(); Picked?.Invoke(); return null; }
         (_starting, _chosen) = (true, DateTime.UtcNow);
         try
         {
@@ -287,7 +277,7 @@ public sealed class SongList
         Picking?.Invoke();
         if (!forward) { _media.Previous(); return; }
         // What comes next is only known while Spotify's queue is.
-        var next = Wanted && !_media.OwnPlayer && _media.Track is { } t && _queueOf?.Key == t.Key ? _queue.FirstOrDefault() : null;
+        var next = Wanted && _media.Track is { } t && _queueOf?.Key == t.Key ? _queue.FirstOrDefault() : null;
         _media.Next();
         if (next is not null) Guess(next.Title, next.Artist, next.Cover);
     }
@@ -301,7 +291,7 @@ public sealed class SongList
         // The current song gets its name first, so that it keeps it when the same song is in the queue again.
         var now = played.Count > 0 && _media.Track is not null ? new[] { played[0] } : [];
         var current = now.Select(e => new SongItem(Id(e.Title, e.Artist), e.Title, e.Artist, History.CoverOf(e))).ToList();
-        Next = FromDj?.Invoke() is { } dj ? [.. dj.Select(q => q with { Id = Id(q.Title, q.Artist) })] : next.Select(q => new SongItem(Id(q.Title, q.Artist), q.Title, q.Artist, q.Cover, q.Uri)).ToList();
+        Next = next.Select(q => new SongItem(Id(q.Title, q.Artist), q.Title, q.Artist, q.Cover, q.Uri)).ToList();
         var ahead = Next.Take(_whole ? 20 : 6).ToList();
         var before = played.Skip(now.Length).Take(_whole ? 40 : 8).Select(e => new SongItem(Id(e.Title, e.Artist), e.Title, e.Artist, History.CoverOf(e))).Reverse().ToList();
         Items = [.. before, .. current, .. ahead];

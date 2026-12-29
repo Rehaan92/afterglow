@@ -12,14 +12,13 @@ public final class LyricsWindow: NSWindow {
     let words: LyricsView, role: ViewRole, display: NSScreen
     private let bar = NSStackView(), play: NSButton = RoundButton(), loud = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     private var page: NSButton!, swap: NSButton!, texts: [NSView] = [], jumps: [NSView] = [], volume: [NSView] = []
-    private var hide: Timer?, panel: NSView?, hop: HopView?
+    private var hide: Timer?, panel: NSView?
     private let list: SongList, root: NSView
     let wheel: MoonWheel
     private var over = false, barLeft: NSLayoutConstraint?, barRight: NSLayoutConstraint?, barMiddle: NSLayoutConstraint?
     /// Opens the window for choosing a song, with something that went wrong if there is any.
     public var wantsSongs: (String?) -> Void = { _ in }
     public var wantsSettings: () -> Void = {}
-    var wantsDj: () -> Void = {}
     public var closed: () -> Void = {}
     /// The view that the preview in the Edit panel copies.
     var stage: () -> LyricsView? = { nil }
@@ -40,12 +39,6 @@ public final class LyricsWindow: NSWindow {
         words.frame = root.bounds
         words.autoresizingMask = [.width, .height]
         root.addSubview(words)
-        if !behind {
-            let h = HopView(frame: root.bounds)
-            root.addSubview(h)
-            hop = h
-            Deck.shared.scenes.append { [weak self] in if let self, !self.over { self.hop?.show($0) } }
-        }
         if role != .cover, role != .albumArt { root.addSubview(wheel) }
         if behind {
             ignoresMouseEvents = true
@@ -119,12 +112,12 @@ public final class LyricsWindow: NSWindow {
         loud.target = self; loud.action = #selector(volumeMoved); loud.refusesFirstResponder = true; loud.toolTip = "Volume of the music app"; loud.appearance = NSAppearance(named: .darkAqua)
         loud.widthAnchor.constraint(equalToConstant: 96).isActive = true
         page = label("Lyrics", "Cover or lyrics", #selector(turnPage)); swap = label("Swap", "The controls and the lyrics change places", #selector(swapScreens))
-        let dj = label("DJ", "Spotify DJ (J)", #selector(openDj)), songs = label("Songs", "Choose a song on Spotify (S)", #selector(openSongs)), edit = label("Edit", "Change how everything looks (E)", #selector(openEdit)), leave = label("Close", "Close (Esc)", #selector(self.leave))
+        let songs = label("Songs", "Choose a song on Spotify (S)", #selector(openSongs)), edit = label("Edit", "Change how everything looks (E)", #selector(openEdit)), leave = label("Close", "Close (Esc)", #selector(self.leave))
         jumps = [back, ahead]; volume = [speaker, loud]
-        var items: [NSView] = [back, button("backward.fill", "Previous song", 44, #selector(previousSong)), button("play.fill", "Play or pause", 56, #selector(playPause), play), next, ahead, speaker, loud, page, swap, songs, dj, edit, gear, leave]
+        var items: [NSView] = [back, button("backward.fill", "Previous song", 44, #selector(previousSong)), button("play.fill", "Play or pause", 56, #selector(playPause), play), next, ahead, speaker, loud, page, swap, songs, edit, gear, leave]
         // The other screens only show something. The controls are on one of them.
         if role != .lyrics, role != .controls { items = [leave] }
-        texts = [page, swap, songs, dj, edit, gear, leave]
+        texts = [page, swap, songs, edit, gear, leave]
         items.forEach(bar.addArrangedSubview)
         bar.spacing = 10
         if items.count > 1 { bar.setCustomSpacing(28, after: ahead); bar.setCustomSpacing(28, after: loud); bar.setCustomSpacing(6, after: speaker) }
@@ -151,9 +144,9 @@ public final class LyricsWindow: NSWindow {
         for t in texts { t.isHidden = !shut }
         page.isHidden = !shut || role != .lyrics
         swap.isHidden = !shut || !two
-        for v in volume { v.isHidden = Player.shared.volume == nil && Player.shared.demo == nil || room < (shut ? 920 : 430) }
-        for j in jumps { j.isHidden = room < (shut ? 800 : 300) }
-        words.bar = role == .lyrics || role == .controls ? CGRect(x: frame.width / 2 - 460, y: frame.height - 124, width: 920, height: 80) : .zero
+        for v in volume { v.isHidden = Player.shared.volume == nil && Player.shared.demo == nil || room < (shut ? 860 : 430) }
+        for j in jumps { j.isHidden = room < (shut ? 740 : 300) }
+        words.bar = role == .lyrics || role == .controls ? CGRect(x: frame.width / 2 - 430, y: frame.height - 124, width: 860, height: 80) : .zero
     }
 
     private func refreshBar() {
@@ -175,7 +168,6 @@ public final class LyricsWindow: NSWindow {
     @objc private func swapScreens() { Settings.shared.choices.swapped.toggle() }
     @objc private func openSettings() { wantsSettings() }
     @objc private func openSongs() { wantsSongs(nil) }
-    @objc private func openDj() { wantsDj() }
     @objc private func openEdit() { edit(panel == nil) }
     @objc func leave() { close() }
 
@@ -257,7 +249,6 @@ public final class LyricsWindow: NSWindow {
         case 36, 76: wheel.choose()
         case 1: openSongs()
         case 14: openEdit()
-        case 38: openDj()
         default: super.keyDown(with: event)
         }
     }

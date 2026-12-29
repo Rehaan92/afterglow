@@ -172,6 +172,15 @@ static class SongChecks
             Set("Glass Harbour", []); web.Active = false; web.Devices = $"[{Device("tv", "Living room", "TV")},{Device("phone", "Phone", "Smartphone")}]";
             said = await spotify.PlayAsync(S("Lighthouse"), false);
             check("never on a TV or a phone somewhere else", said == Spotify.NoPlayer && web.Now == "Glass Harbour", said ?? "");
+            int woken = 0;
+            web.Active = false; web.Devices = "[]";
+            spotify.Wake = () => { woken++; return Task.FromResult(false); };
+            said = await spotify.PlayAsync(new("Lighthouse", "Mira Vale", null, Server.Uri("Lighthouse")), false);
+            check("without Spotify on this PC it says what to do", said == Spotify.NoPlayer && woken == 1, said ?? "");
+            spotify.Wake = () => { woken++; async void Later() { await Task.Delay(40); web.Active = true; } Later(); return Task.FromResult(true); };
+            said = await spotify.PlayAsync(new("Lighthouse", "Mira Vale", null, Server.Uri("Lighthouse")), false);
+            check("Spotify that is open but asleep is woken up, and then the song plays", said is null && woken == 2 && web.Now == "Lighthouse", said ?? web.Now);
+            spotify.Wake = null;
 
             // ---- when it does not work ----
             async Task<string?> Failing(string? body, HttpStatusCode code) { Set("Glass Harbour", queue); (web.Refuse, web.With) = (body, code); var s = await spotify.PlayAsync(S("Lighthouse"), false); web.Refuse = null; return s; }

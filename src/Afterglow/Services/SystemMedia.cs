@@ -81,16 +81,6 @@ public sealed class SystemMedia : MediaSource
         catch (Exception ex) { Log.Write("Pressing Play", ex); return false; }
     }
 
-    public override async Task<bool> PauseAsync(string app)
-    {
-        try
-        {
-            var player = _manager?.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId.Contains(app, StringComparison.OrdinalIgnoreCase));
-            return player is not null && (StatusOf(player) != Status.Playing || await player.TryPauseAsync());
-        }
-        catch (Exception ex) { Log.Write("Pressing Pause", ex); return false; }
-    }
-
     void OnManager(Manager sender, object args) => _ui.BeginInvoke(Refresh);
     void OnProperties(Session s, MediaPropertiesChangedEventArgs e) => _ui.BeginInvoke(Refresh);
     void OnPlayback(Session s, PlaybackInfoChangedEventArgs e) => _ui.BeginInvoke(Refresh);

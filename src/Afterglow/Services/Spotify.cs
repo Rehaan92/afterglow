@@ -19,11 +19,7 @@ namespace Afterglow.Services;
 public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Action<string>? browse = null)
 {
     /// <param name="Uri">Spotify's own name for the song.</param>
-    public sealed record Song(string Title, string Artist, BitmapSource? Cover, string? Uri = null)
-    {
-        /// <summary>Where the cover is, for a song that was read without it.</summary>
-        public string? Picture { get; init; }
-    }
+    public sealed record Song(string Title, string Artist, BitmapSource? Cover, string? Uri = null);
     public sealed record Answer(Song? Playing, IReadOnlyList<Song> Next);
     sealed class Keys { public string ClientId { get; set; } = ""; public string Access { get; set; } = ""; public string Refresh { get; set; } = ""; public DateTime Until { get; set; } /* What the user allowed; empty in keys from before songs could be chosen. */ public string Scope { get; set; } = ""; }
 
@@ -194,31 +190,6 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
         }, p => ([], p));
     }
 
-    /// <summary>Ten songs that fit the words, from any place in the results. The covers are left out: see PaintAsync.</summary>
-    public Task<(IReadOnlyList<Song> Songs, string? Problem)> FindAsync(string words, int from) => Try<(IReadOnlyList<Song>, string?)>(async () =>
-    {
-        using var reply = await Send(HttpMethod.Get, "search?" + Form(("q", words), ("type", "track"), ("limit", "10"), ("offset", from.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-        if (await Trouble(reply) is { } problem) return ([], problem);
-        using var json = JsonDocument.Parse(await reply!.Content.ReadAsStringAsync());
-        return (json.RootElement.TryGetProperty("tracks", out var t) && t.TryGetProperty("items", out var items) ? await Songs(items, 10, false) : [], null);
-    }, p => ([], p));
-
-    public async Task<BitmapSource?> PaintAsync(Song song) => song.Cover ?? (song.Picture is { } url ? await Cover(url) : null);
-
-    /// <summary>Plays these songs one after another, instead of what plays now. Returns what went wrong in words for the user, or null.</summary>
-    public Task<string?> PlayAllAsync(IReadOnlyList<Song> songs) => Try(async () =>
-    {
-        if (!CanPlay) return Again;
-        string[] uris = [.. songs.Select(s => s.Uri).Where(CanAsk).OfType<string>()];
-        if (uris.Length == 0) return "Spotify found no songs.";
-        string? problem = await Do(HttpMethod.Put, "me/player/play", new { uris });
-        return problem == NoPlayer ? await Start(uris) : problem;
-    }, p => p);
-
-    /// <summary>Puts a song behind the ones that were added before.</summary>
-    public Task<string?> AddAsync(Song song) => Try(async () =>
-        !CanPlay ? Again : !CanAsk(song.Uri) ? "Spotify can't play that." : await Do(HttpMethod.Post, "me/player/queue?uri=" + Uri.EscapeDataString(song.Uri!)), p => p);
-
     /// <summary>Plays a song now, and lets what was going to come next follow it. Returns what went wrong in words for the user, or null.</summary>
     /// <param name="ahead">It was chosen from the songs to come, so Spotify goes forward to it.</param>
     public Task<string?> PlayAsync(Song song, bool ahead) => Try(async () =>
@@ -369,12 +340,13 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
     {
         if (Text(e, "name") is not { Length: > 0 } title) return null;
         string artist = e.TryGetProperty("artists", out var artists) && artists.ValueKind == JsonValueKind.Array ? string.Join(", ", artists.EnumerateArray().Select(a => Text(a, "name")).OfType<string>()) : e.TryGetProperty("show", out var show) ? Text(show, "name") ?? "" : "";
+        if (!cover) return new Song(title, artist, null, Text(e, "uri"));
         var owner = e.TryGetProperty("album", out var album) ? album : e;
         string? url = null;
         // The smallest picture that is still sharp enough
         if (owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty("images", out var images) && images.ValueKind == JsonValueKind.Array)
             url = images.EnumerateArray().Select(i => (Url: Text(i, "url"), Width: i.TryGetProperty("width", out var w) && w.ValueKind == JsonValueKind.Number ? w.GetInt32() : 300)).Where(i => i.Url is not null).OrderBy(i => i.Width < 100 ? 10000 - i.Width : i.Width).Select(i => i.Url).FirstOrDefault();
-        return new Song(title, artist, url is null || !cover ? null : await Cover(url), Text(e, "uri")) { Picture = url };
+        return new Song(title, artist, url is null ? null : await Cover(url), Text(e, "uri"));
     }
 
     async Task<BitmapSource?> Cover(string url)
