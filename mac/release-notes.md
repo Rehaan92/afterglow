@@ -2,6 +2,12 @@
 
 It follows the **Spotify** and **Apple Music** apps, lights the edges of your screen in the colours of the cover, and shows big lyrics in time with the song.
 
+**New in 2.4.1**
+
+- When the lyrics service does not answer, it is asked again after a moment, instead of waiting for 12 seconds
+- The lyrics of the next three songs are looked up early, and those of songs that have played stay ready
+- What comes next stays known when Spotify is a moment behind
+
 **New in 2.4.0**
 
 - **Window or full screen, with its own button.** The lyrics now open in a normal window that you can move and resize. The **Full screen** button at the top right fills the screen, and **Exit full screen** brings the window back. You can also press F, or Control-Option-F from any app. Afterglow remembers which one you used last, so a click elsewhere no longer makes it fill the screen

@@ -123,7 +123,7 @@ public final class Player {
         preparing?.cancel()
         preparing = Task { @MainActor in
             // The song that plays now goes first.
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: 500_000_000)
             for (song, length) in songs where length > 0 && finder.saved(song, duration: length) == nil {
                 if Task.isCancelled { return }
                 _ = try? await finder.find(song, duration: length)
@@ -241,6 +241,7 @@ public final class Player {
             // The look can change with every song.
             if let first = lastSong, first != next { newLook() }
             lastSong = next
+            missed = 0
             flow.newSong()
             space.newSong()
         }
@@ -248,6 +249,9 @@ public final class Player {
         lookup += 1
         if next != nil { findLyrics() }
     }
+
+    /// How often the lyrics service could not be reached for this song.
+    private var missed = 0
 
     private func findLyrics(atOnce: Bool = false) {
         guard var song = track else { return }
@@ -268,12 +272,15 @@ public final class Player {
                 // People skip through songs; only look up the one they stay on.
                 if wait > 0 { try await Task.sleep(nanoseconds: wait) }
                 guard id == lookup else { return }
-                finish(id, try await finder.find(wanted, duration: length))
+                finish(id, try await finder.find(wanted, duration: length) { [weak self] lrc in
+                    if let self, id == self.lookup, self.lyrics == .searching { self.finish(id, lrc) }
+                })
             } catch {
                 guard id == lookup else { return }
                 lyrics = .offline
                 changed()
-                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                missed += 1
+                try? await Task.sleep(nanoseconds: missed <= 3 ? 4_000_000_000 : 20_000_000_000)
                 if id == lookup { findLyrics() }
             }
         }
@@ -281,6 +288,8 @@ public final class Player {
 
     private func finish(_ id: Int, _ lrc: String?) {
         if id != lookup { return }
+        // They are on the screen already.
+        if lyrics == .found, lrc != nil, lrc == raw { return }
         raw = lrc
         make()
         lyrics = timeline == nil ? .none : .found

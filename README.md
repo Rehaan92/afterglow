@@ -7,7 +7,7 @@ screen that moves with the bass, a full-screen album cover that opens into the l
 
 For Android phones (Android 8 or later) there is a simpler version: [download Afterglow.apk](https://github.com/Rehaan92/afterglow/releases/download/android-v1.0.1/Afterglow.apk), then see [Android](#android).
 
-For Macs (macOS 13 or later): [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v2.4.0/Afterglow-Mac.zip), then see [Mac](#mac).
+For Macs (macOS 13 or later): [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v2.4.1/Afterglow-Mac.zip), then see [Mac](#mac).
 
 ![The lyrics view, with the current word highlighted](docs/lyrics.png)
 
