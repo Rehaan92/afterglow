@@ -18,6 +18,33 @@ public final class LyricsFinder {
     private let send: (URL) async throws -> (Data, Int)
     /// Seconds to wait for other versions when an exact match is there already.
     var patience = 3.0
+    /// The service sometimes lets a question hang. After this many seconds it is asked once more, and the first answer counts.
+    var hanging = 2.5
+    /// Seconds that the exact match and the other versions wait for each other before one of them is shown alone.
+    var glance = 0.7
+
+    /// What was found since the app started, newest last, so that a song that comes next or again has its words at once.
+    private var there: [(song: Track, duration: Double, lrc: String)] = []
+    private let lock = NSLock()
+
+    /// Words that are here already. The music app may write the artist or the album differently than Spotify's list did.
+    func ready(_ t: Track, duration: Double) -> String? {
+        let title = Self.simple(t.title), by = Self.names(t.artist)
+        if title.isEmpty || duration <= 0 { return nil }
+        lock.lock(); defer { lock.unlock() }
+        return there.last { one in
+            let names = Self.names(one.song.artist)
+            return abs(one.duration - duration) < 1.5 && Self.simple(one.song.title) == title && (by.isEmpty && names.isEmpty || !by.isDisjoint(with: names))
+        }?.lrc
+    }
+    private func keep(_ t: Track, _ duration: Double, _ lrc: String) {
+        if lrc.isEmpty || duration <= 0 { return }
+        lock.lock(); defer { lock.unlock() }
+        there.removeAll { $0.song.key == t.key && abs($0.duration - duration) < 1.5 }
+        there.append((t, duration, lrc))
+        if there.count > 40 { there.removeFirst() }
+    }
+    private static func names(_ artist: String) -> Set<String> { Set((artist.components(separatedBy: CharacterSet(charactersIn: ",;&")) + [cleanArtist(artist)]).map(simple).filter { !$0.isEmpty }) }
 
     public convenience init(folder: URL) {
         let c = URLSessionConfiguration.ephemeral
@@ -41,18 +68,20 @@ public final class LyricsFinder {
     }
 
     /// Lyrics that are on this Mac already, or nil when they have to be looked up. Empty when the song has none.
-    func saved(_ t: Track, duration: Double) -> String? { Self.kept(files(t, duration).file) }
+    func saved(_ t: Track, duration: Double) -> String? { ready(t, duration: duration) ?? Self.kept(files(t, duration).file) }
 
     /// Nil when there are no timed lyrics. Throws when the service can't be reached, so the caller can try again.
-    public func find(_ t: Track, duration: Double) async throws -> String? {
+    /// - early: gets words that are very likely right while the service is still busy with the other versions.
+    public func find(_ t: Track, duration: Double, early: (@MainActor (String) -> Void)? = nil) async throws -> String? {
         let (file, first) = files(t, duration)
-        if let text = Self.kept(file) { return text.isEmpty ? nil : text }
+        if let text = saved(t, duration: duration) { keep(t, duration, text); return text.isEmpty ? nil : text }
         let hit = Self.kept(first)
         // Lyrics saved by an older version may be a spelled-out or translated version, so those are looked up once more.
         if let hit, hit.isEmpty || !SongLanguage.isLatin(SongLanguage.of(hit)) { return hit.isEmpty ? nil : hit }
         do {
-            var (lrc, sure) = try await fetch(t, duration)
+            var (lrc, sure) = try await fetch(t, duration, early)
             lrc = lrc ?? hit
+            if sure, let lrc { keep(t, duration, lrc) }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? (lrc ?? "").write(to: sure ? file : first, atomically: true, encoding: .utf8)
             if sure, hit != nil { try? FileManager.default.removeItem(at: first) }
@@ -71,20 +100,38 @@ public final class LyricsFinder {
     }
 
     /// The lyrics, and whether the other versions could be compared.
-    private func fetch(_ t: Track, _ duration: Double) async throws -> (lrc: String?, sure: Bool) {
+    private func fetch(_ t: Track, _ duration: Double, _ early: (@MainActor (String) -> Void)?) async throws -> (lrc: String?, sure: Bool) {
         let title = Self.cleanTitle(t.title), artist = Self.cleanArtist(t.artist)
         var versions: [SongLanguage.Version] = [], sure = true
 
         // Both at once: the exact match on title, artist, album and duration, and all versions with this title.
         let search = Task { try await self.search(["track_name": title, "artist_name": artist]) }
+        let match = Task { try await self.exact(t, duration) }
+        // When the other versions are there first, they do not wait long for the exact one.
+        let enough = Task { [glance] in
+            let found = try await search.value
+            if Self.fitting(found, title, t.artist, duration).isEmpty { return }
+            try await Task.sleep(nanoseconds: UInt64(glance * 1e9))
+            match.cancel()
+        }
         do {
-            if let lrc = try await exact(t, duration) { versions.append(.init(lrc: lrc, away: 0, exact: true)) }
-        } catch { search.cancel(); throw error }
+            if let lrc = try await match.value { versions.append(.init(lrc: lrc, away: 0, exact: true)) }
+        } catch {
+            guard !Task.isCancelled, let found = try? await search.value, !Self.fitting(found, title, t.artist, duration).isEmpty else { search.cancel(); enough.cancel(); throw error }
+            sure = false
+        }
+        enough.cancel()
         if versions.isEmpty { versions = Self.fitting(try await search.value, title, t.artist, duration) }
         else {
+            let exact = versions[0].lrc
+            let show = Task { [glance] in
+                try await Task.sleep(nanoseconds: UInt64(glance * 1e9))
+                if let early, SongLanguage.of(exact) != SongLanguage.spelled { await early(exact) }
+            }
             let bell = Task { [patience] in try await Task.sleep(nanoseconds: UInt64(patience * 1e9)); search.cancel() }
             do { versions += Self.fitting(try await search.value, title, t.artist, duration) } catch { sure = false }
             bell.cancel()
+            show.cancel()
         }
 
         // Only spelled in Latin letters? A search gives twenty answers at most, so look closer for the song's own letters.
@@ -127,11 +174,32 @@ public final class LyricsFinder {
         // Encoded by hand, because URLComponents leaves "+" alone and servers read that as a space.
         let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         let q = query.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: safe) ?? "")" }.joined(separator: "&")
-        let (data, status) = try await send(URL(string: "https://lrclib.net/api/\(path)?\(q)")!)
+        let (data, status) = try await ask(URL(string: "https://lrclib.net/api/\(path)?\(q)")!)
         switch status {
         case 200: return data
         case 400, 404: return nil
         default: throw URLError(.badServerResponse)
+        }
+    }
+
+    /// Asks a second time when the first answer does not come, and takes whichever is there first.
+    private func ask(_ url: URL) async throws -> (Data, Int) {
+        let send = self.send, hanging = self.hanging, begun = Date()
+        return try await withThrowingTaskGroup(of: (Data, Int).self) { group in
+            group.addTask { try await send(url) }
+            group.addTask { try await Task.sleep(nanoseconds: UInt64(hanging * 1e9)); return try await send(url) }
+            defer { group.cancelAll() }
+            var failed: Error?
+            while let answer = try await group.nextResult() {
+                switch answer {
+                case .success(let good): return good
+                case .failure(let error):
+                    // One that failed says nothing as long as the other can still answer.
+                    if failed != nil || Date().timeIntervalSince(begun) < hanging { throw error }
+                    failed = error
+                }
+            }
+            throw failed ?? URLError(.timedOut)
         }
     }
 

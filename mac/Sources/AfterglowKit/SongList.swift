@@ -77,7 +77,7 @@ public final class SongList {
                 if player.demo == nil { remember(t) }
             }
             build()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.look() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.look() }
         }
         if !pictured, player.demo == nil, let t = last, let art = player.art, !played.isEmpty, Self.key(played[0].title, played[0].artist) == t.key {
             pictured = true
@@ -98,9 +98,9 @@ public final class SongList {
         if !player.guessing { undo = nil }
     }
 
-    /// The lyrics of the next two songs are looked up early.
+    /// The lyrics of the next three songs are looked up early.
     private func prepare() {
-        player.prepare(next.prefix(2).map { song in
+        player.prepare(next.prefix(3).map { song in
             let known = played.first { p in Spotify.same(p.title, song.title) && !p.artist.isEmpty && song.artist.localizedCaseInsensitiveContains(p.artist) }
             return (Track(title: song.title, artist: known?.artist ?? song.artist.components(separatedBy: ", ")[0], album: song.album), song.length)
         })
@@ -158,6 +158,9 @@ public final class SongList {
     }
     private static let demoArt = Demo.tracks.indices.map(Demo.art)
 
+    /// How often Spotify's servers have named a song from before, one after the other.
+    private var behind = 0
+
     /// Asks Spotify what comes next.
     private func look() {
         guard viewers > 0, !asking, spotify.connected, player.demo == nil else { return }
@@ -170,6 +173,13 @@ public final class SongList {
             if player.guessing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.look() }; return }
             // Another app may be the one that is heard; then Spotify's queue says nothing about what comes next.
             let ours = player.track.map { t -> Bool in answer.playing.map { Spotify.same($0.title, t.title) } ?? false } ?? false
+            // Spotify's servers can be a moment behind the Spotify app on this Mac. Then what is known stays, and they are asked again.
+            if !ours, behind < 4, player.followsSpotify, let old = answer.playing, played.dropFirst().prefix(6).contains(where: { Spotify.same($0.title, old.title) }) {
+                behind += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.look() }
+                return
+            }
+            behind = 0
             let list = ours ? answer.next : []
             nextOf = player.track?.key
             if list != next { next = list; build() }
