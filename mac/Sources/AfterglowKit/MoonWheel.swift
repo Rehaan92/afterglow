@@ -129,8 +129,9 @@ final class MoonWheel: NSView {
     /// Songs from the top to the bottom, for the checks.
     var shown: [(title: String, angle: Double, seen: Double)] { rows.values.filter { $0.toSeen > 0.01 }.sorted { $0.to > $1.to }.map { ($0.song.title, $0.to, $0.toSeen) } }
 
-    init(screen: CGSize) {
-        unit = min(screen.height, screen.width / 1.6) / 1080
+    /// `least`: how small it may get in a small window.
+    init(screen: CGSize, least: CGFloat = 0) {
+        unit = max(least, min(screen.height, screen.width / 1.6) / 1080)
         let side = Self.reach * unit
         super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
         layer = all

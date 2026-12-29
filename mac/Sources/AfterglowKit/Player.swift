@@ -31,7 +31,8 @@ public final class Player {
     public private(set) var asking = false
     public let clock = PlaybackClock(now: Player.now)
     public var watchers: [() -> Void] = []
-    public var lyricsTime: Double { clock.position + offset }
+    /// A song that was chosen but has not begun yet waits at its beginning.
+    public var lyricsTime: Double { (guessing ? 0 : clock.position) + offset + settings.choices.timing }
 
     /// The person has just changed the song here, so its lyrics are shown as soon as they are known, without the cover first.
     public var chose: Bool { flow.chose }
@@ -66,12 +67,13 @@ public final class Player {
     public func start() {
         for app in MusicApp.all {
             // The apps announce every change themselves; the pause lets an app that is quitting finish.
-            DistributedNotificationCenter.default().addObserver(forName: app.changed, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self?.check() }
+            DistributedNotificationCenter.default().addObserver(forName: app.changed, object: nil, queue: .main) { [weak self] n in
+                let goes = ["Playing", "Paused"].contains(n.userInfo?["Player State"] as? String ?? "")
+                DispatchQueue.main.asyncAfter(deadline: .now() + (goes ? 0.02 : 0.25)) { self?.check() }
             }
         }
-        let t = Timer(timeInterval: 2.5, repeats: true) { [weak self] _ in self?.check() }        // corrects the song clock and notices new apps
-        t.tolerance = 0.5
+        let t = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in self?.check() }        // corrects the song clock and notices new apps
+        t.tolerance = 0.2
         RunLoop.main.add(t, forMode: .common)
         timer = t
         settings.watchers.append { [weak self] in self?.settingsChanged() }
@@ -98,14 +100,38 @@ public final class Player {
     /// Shows a song that was just asked for, without waiting for the music app.
     /// - cover: a small one will do; the app's own replaces it.
     /// - passing: titles that the app goes through on its way there.
-    func expect(_ song: Track, cover: CGImage?, passing: [String] = []) {
+    /// - album, length: when they are known, the lyrics are there at once too.
+    func expect(_ song: Track, cover: CGImage?, passing: [String] = [], album: String = "", length: Double = 0) {
         // Without a music app there is nothing that could confirm it.
         guard let now = track, demo == nil, held || current != nil, song.key != now.key else { return }
         guess.start(song, current: now, passing: passing)
-        show(song, 0)
+        guessAlbum = album
+        show(song, length)
         if let cover { setArt(cover) }
         changed()
     }
+    private var guessAlbum = ""
+
+    /// Spotify is what is heard, so it can be told directly.
+    var followsSpotify: Bool { demo == nil && !held && !guessing && current?.id == MusicApp.all[0].id }
+    /// One song forward, without showing anything yet.
+    func forward() { current?.tell("next track") }
+
+    /// Looks up the lyrics of songs that come next, so that they are there when the song is.
+    func prepare(_ songs: [(song: Track, length: Double)]) {
+        if held || demo != nil { return }
+        preparing?.cancel()
+        preparing = Task { @MainActor in
+            // The song that plays now goes first.
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            for (song, length) in songs where length > 0 && finder.saved(song, duration: length) == nil {
+                if Task.isCancelled { return }
+                _ = try? await finder.find(song, duration: length)
+            }
+        }
+    }
+    private var preparing: Task<Void, Never>?
+
     /// It will not come after all.
     func unexpect() { if guessing { guess.stop(); check() } }
 
@@ -131,10 +157,11 @@ public final class Player {
         case .right:
             // It has been shown for a moment, but it begins only now, and now its length is known too.
             if song.key != track?.key { offset = saved.double(forKey: "offset " + song.key) }
+            let there = lyrics == .found && abs(clock.duration - length) <= 1.5
             track = song; lastSong = song
             clock.duration = length
             clock.reset(at)
-            findLyrics(atOnce: true)
+            if !there { findLyrics(atOnce: true) }
         case .none, .wrong: show(song, length)
         }
         return true
@@ -160,8 +187,10 @@ public final class Player {
         current = app
         let was = (track, clock.playing, guessing)
         clock.setPlaying(s.playing)
-        if !hear(s.track, s.duration, s.position) { if was.1 != clock.playing { changed() }; return }
-        clock.report(s.position)
+        if !hear(s.track, s.duration, s.current) { if was.1 != clock.playing { changed() }; return }
+        clock.report(s.current)
+        // Right after a song begins or goes on, music apps may still name an old position, so they are asked again soon.
+        if s.playing, was.0 != track || !was.1 { look() }
         // What has just been set takes a moment to arrive.
         if Player.now() - volumeSet > 2 { volume = s.volume }
         if was.0 != track || was.2 { loadArt(app, s.artLink) }
@@ -195,8 +224,8 @@ public final class Player {
         let known = clock.duration
         clock.duration = duration
         if next == track {
-            // Some songs get their length a moment after the title; it decides which lyrics fit.
-            if next != nil, duration > 0, known <= 0, lyrics != .found { findLyrics() }
+            // Some songs get their right length a moment after the title; it decides which lyrics fit.
+            if next != nil, duration > 0, abs(duration - known) > 1.5 { findLyrics() }
             return
         }
         track = next
@@ -221,19 +250,25 @@ public final class Player {
     }
 
     private func findLyrics(atOnce: Bool = false) {
-        guard let song = track else { return }
+        guard var song = track else { return }
+        if guessing { song.album = guessAlbum }
         lookup += 1
         let id = lookup, length = clock.duration
         if let demo { finish(id, demo == 0 ? Demo.lyrics : nil); return }
         lyrics = .searching
         // Which lyrics fit is only known with the length of the song, and that comes with the song.
-        if held || guessing { return }
+        if held || guessing && length <= 0 { return }
+        if let there = finder.saved(song, duration: length) {
+            DispatchQueue.main.async { [self] in finish(id, there.isEmpty ? nil : there) }
+            return
+        }
+        let wait: UInt64 = atOnce ? 0 : guessing || chose ? 120_000_000 : 400_000_000, wanted = song
         Task { @MainActor in
             do {
                 // People skip through songs; only look up the one they stay on.
-                if !atOnce { try await Task.sleep(nanoseconds: 400_000_000) }
+                if wait > 0 { try await Task.sleep(nanoseconds: wait) }
                 guard id == lookup else { return }
-                finish(id, try await finder.find(song, duration: length))
+                finish(id, try await finder.find(wanted, duration: length))
             } catch {
                 guard id == lookup else { return }
                 lyrics = .offline
@@ -317,7 +352,8 @@ public final class Player {
             // Going back can lead to the song before, which would look like old news.
             if by < 0 { guess.stop() }
             act(by > 0 ? "next track" : "previous track")
-            if by > 0, current?.id == MusicApp.all[0].id { wentOn(); if guessing { look() } }
+            if by > 0, current?.id == MusicApp.all[0].id { wentOn() }
+            look()
         }
     }
 
@@ -337,7 +373,7 @@ public final class Player {
 
     private func act(_ command: String) {
         current?.tell(command)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.check() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in self?.check() }
     }
 
     public func shiftLyrics(_ by: Double) {

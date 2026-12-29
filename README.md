@@ -7,7 +7,7 @@ screen that moves with the bass, a full-screen album cover that opens into the l
 
 For Android phones (Android 8 or later) there is a simpler version: [download Afterglow.apk](https://github.com/Rehaan92/afterglow/releases/download/android-v1.0.1/Afterglow.apk), then see [Android](#android).
 
-For Macs (macOS 13 or later): [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v2.3.0/Afterglow-Mac.zip), then see [Mac](#mac).
+For Macs (macOS 13 or later): [download Afterglow-Mac.zip](https://github.com/Rehaan92/afterglow/releases/download/mac-v2.4.0/Afterglow-Mac.zip), then see [Mac](#mac).
 
 ![The lyrics view, with the current word highlighted](docs/lyrics.png)
 
@@ -119,8 +119,9 @@ Spotify and Apple Music apps, but not music in a browser, because macOS does not
 
 <img src="docs/mac.png" alt="Lyrics on a Mac over the Earth, with the light around the screen and the songs around a small moon" width="420">
 
-Afterglow lives in the menu bar. Hold Control and Option and press L for the lyrics, C for the cover page, S to choose a song, G for the
-edge light, D for the lyrics over the desktop, or M to swap two screens. Over the lyrics, E opens the Edit panel and Esc closes the lyrics.
+Afterglow lives in the menu bar. Hold Control and Option and press L for the lyrics, F for full screen, C for the cover page, S to choose
+a song, G for the edge light, D for the lyrics over the desktop, or M to swap two screens. Over the lyrics, E opens the Edit panel and Esc closes the
+full-screen lyrics. The lyrics open in a window; the **Full screen** button at its top right fills the screen, and Afterglow remembers your choice.
 
 **The light moves with the bass** on macOS 14.4 or later, if you say yes when Afterglow asks. Your Mac then asks for permission too. The
 sound is only measured, never recorded. Without it, the light breathes gently by itself. You can change this in Settings at any time.

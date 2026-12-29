@@ -19,7 +19,8 @@ namespace Afterglow.Services;
 public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Action<string>? browse = null)
 {
     /// <param name="Uri">Spotify's own name for the song.</param>
-    public sealed record Song(string Title, string Artist, BitmapSource? Cover, string? Uri = null);
+    /// <param name="Length">In seconds; 0 when it is not known.</param>
+    public sealed record Song(string Title, string Artist, BitmapSource? Cover, string? Uri = null, string Album = "", double Length = 0);
     public sealed record Answer(Song? Playing, IReadOnlyList<Song> Next);
     sealed class Keys { public string ClientId { get; set; } = ""; public string Access { get; set; } = ""; public string Refresh { get; set; } = ""; public DateTime Until { get; set; } /* What the user allowed; empty in keys from before songs could be chosen. */ public string Scope { get; set; } = ""; }
 
@@ -192,7 +193,8 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
 
     /// <summary>Plays a song now, and lets what was going to come next follow it. Returns what went wrong in words for the user, or null.</summary>
     /// <param name="ahead">It was chosen from the songs to come, so Spotify goes forward to it.</param>
-    public Task<string?> PlayAsync(Song song, bool ahead) => Try(async () =>
+    /// <param name="known">The songs to come, when they are known already. That saves a question.</param>
+    public Task<string?> PlayAsync(Song song, bool ahead, IReadOnlyList<Song>? known = null) => Try(async () =>
     {
         if (!CanPlay) return Again;
         if (song.Uri is null)
@@ -203,7 +205,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
             if (songs.FirstOrDefault(s => Alike(s, song)) is not { } match) return $"Spotify has no song \u201C{song.Title}\u201D by {(song.Artist.Length > 0 ? song.Artist : "this artist")}.";
             (song, ahead) = (match, false);
         }
-        var before = await Coming();
+        var before = known ?? await Coming();
         int at = Place(before, song);
         if (ahead && at >= 0 || at == 0) return await Forward(at + 1);
         // Files on the user's PC and the like can be skipped to, but not asked for.
@@ -220,7 +222,7 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
             now = await Coming();
             place = Place(now, song);
             // Spotify may not have noticed yet.
-            if (at >= 0 && place >= at) place = -1;
+            if (at >= 0 && place >= at || known is not null && place > 0 && place >= known.Count) place = -1;
         }
         if (place == 0) return await Forward(1);
         // Songs that the user has queued come first. They stay queued, and the chosen song is started directly.
@@ -342,11 +344,12 @@ public sealed class Spotify(string? folder, HttpMessageHandler? net = null, Acti
         string artist = e.TryGetProperty("artists", out var artists) && artists.ValueKind == JsonValueKind.Array ? string.Join(", ", artists.EnumerateArray().Select(a => Text(a, "name")).OfType<string>()) : e.TryGetProperty("show", out var show) ? Text(show, "name") ?? "" : "";
         if (!cover) return new Song(title, artist, null, Text(e, "uri"));
         var owner = e.TryGetProperty("album", out var album) ? album : e;
+        double length = e.TryGetProperty("duration_ms", out var ms) && ms.ValueKind == JsonValueKind.Number ? ms.GetDouble() / 1000 : 0;
         string? url = null;
         // The smallest picture that is still sharp enough
         if (owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty("images", out var images) && images.ValueKind == JsonValueKind.Array)
             url = images.EnumerateArray().Select(i => (Url: Text(i, "url"), Width: i.TryGetProperty("width", out var w) && w.ValueKind == JsonValueKind.Number ? w.GetInt32() : 300)).Where(i => i.Url is not null).OrderBy(i => i.Width < 100 ? 10000 - i.Width : i.Width).Select(i => i.Url).FirstOrDefault();
-        return new Song(title, artist, url is null ? null : await Cover(url), Text(e, "uri"));
+        return new Song(title, artist, url is null ? null : await Cover(url), Text(e, "uri"), Text(album, "name") ?? "", length);
     }
 
     async Task<BitmapSource?> Cover(string url)

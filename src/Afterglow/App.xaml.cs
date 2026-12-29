@@ -82,6 +82,7 @@ public partial class App : Application
         _songs = new SongList(_media, _settings, new SongHistory(demo ? null : System.IO.Path.Combine(Log.DataFolder, "history")), new Spotify(demo ? null : Log.DataFolder));
         _view = new ScreenSet(_media, _settings, _colors, ShowSettings, _pulse, _history, _songs, _glow);
         _songs.Spotify.Wake = WakeSpotify;
+        _songs.Told += PrepareNext;
         _view.OpenChanged += OnView;
         (SpacePicker.Showing, SpacePicker.Reveal) = (() => _view.Page == Page.Lyrics || _wallpaper.IsOpen, () => _view.AskLyrics());
         SongPicker.SetUp = _view.ShowSongSetup;
@@ -167,6 +168,9 @@ public partial class App : Application
         var t = _media.Track;
         _tray.SetSong(t is null ? null : t.Artist.Length > 0 ? $"{t.Title}, {t.Artist}" : t.Title);
         _glow.Refresh();
+        // A song that was shown early has come, perhaps with another way to write its artist.
+        if (_guessed is { } guess && !_media.Guessing && t is not null && string.Equals(guess, t.Title, StringComparison.OrdinalIgnoreCase)) _songKey = t.Key;
+        _guessed = _media.Guessing ? t?.Title : null;
         // The same song again only means that a detail, such as the album, arrived late.
         if (t is not null && t.Key != _songKey)
         {
@@ -178,8 +182,26 @@ public partial class App : Application
         if (t is null || t.Key != _songKey) SetLyrics(null, t is null ? LyricsState.None : LyricsState.Looking);
         if (t is not null) _songKey = t.Key;
         // Players report the new length a moment after the new title, and LRCLIB matches on it.
-        LookUp(900);
+        LookUp(_media.Guessing ? 100 : 500);
     }
+
+    string? _guessed;
+
+    /// <summary>Looks up the lyrics of the next two songs, so that they are there when the song is.</summary>
+    async void PrepareNext()
+    {
+        _early?.Cancel();
+        var stop = _early = new CancellationTokenSource();
+        try
+        {
+            // The song that plays now goes first.
+            await Task.Delay(1500, stop.Token);
+            foreach (var (song, length) in _songs.Soon) await _lyricsService.GetAsync(song, length, stop.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Log.Write("Lyrics", ex); }
+    }
+    CancellationTokenSource? _early;
 
     /// <summary>Presses Play in Spotify through Windows, or opens it.</summary>
     async Task<bool> WakeSpotify()
@@ -234,8 +256,10 @@ public partial class App : Application
     {
         _lookup?.Cancel();
         _lookupOffline = false;
-        // A song that has not started yet has no length to look for.
-        if (_media.Track is not { } track || _media.Guessing) return;
+        // A song that has not started yet has no length to look for, unless Spotify has told it.
+        bool early = _media.Guessing;
+        if (_media.Track is not { } track || early && _media.Expected.Length <= 0) return;
+        if (early) track = track with { Album = _media.Expected.Album };
         if (_media is DemoMedia)
         {
             // The second demo song has no lyrics on purpose, to show the cover page staying up.
@@ -247,10 +271,12 @@ public partial class App : Application
         try
         {
             await Task.Delay(delayMs, cancel.Token);
-            double duration = _media.Duration;
+            double duration = early ? _media.Expected.Length : _media.Duration;
             var result = await _lyricsService.GetAsync(track, duration, cancel.Token);
             if (cancel.IsCancellationRequested) return;
             _lookupOffline = result.Outcome == LyricsService.Outcome.Offline;
+            // They are on the screen already.
+            if (_lyricsState == LyricsState.Found && result.Lrc is not null && result.Lrc == _made.Lrc && Math.Abs(duration - _made.Duration) < 1.5) return;
             var found = Make(result.Lrc, duration);
             SetLyrics(found, found is not null ? LyricsState.Found : _lookupOffline ? LyricsState.Offline : LyricsState.None);
         }

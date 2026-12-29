@@ -13,7 +13,8 @@ sent over an encrypted connection and contains:
 - the song's title, artist and album
 - the song's length
 
-It contains no name, account, or device identifier. Like any website, LRCLIB can see the internet address (IP address) that the
+On Windows and the Mac, with Spotify connected, Afterglow also asks for the next two songs in the queue, so that their lyrics are there in time.
+A request contains no name, account, or device identifier. Like any website, LRCLIB can see the internet address (IP address) that the
 request comes from. LRCLIB is run by other people, not by the maker of Afterglow, and what it keeps is up to them.
 
 On a Mac, when you listen in the Spotify app, Afterglow also downloads the album cover from the address that Spotify gives for it.

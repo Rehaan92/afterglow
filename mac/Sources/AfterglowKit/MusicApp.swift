@@ -2,7 +2,13 @@ import AppKit
 
 /// Spotify or Apple Music, asked through AppleScript: the way both offer to other apps. macOS asks the person first.
 final class MusicApp {
-    struct State { var playing: Bool, track: Track, duration: Double, position: Double, artLink: String, volume: Double? = nil }
+    struct State {
+        var playing: Bool, track: Track, duration: Double, position: Double, artLink: String, volume: Double? = nil
+        /// When the position was true.
+        var at = Player.now()
+        /// The position by now. Other questions may have been asked since.
+        var current: Double { playing ? position + max(0, Player.now() - at) : position }
+    }
 
     let name: String, id: String, changed: Notification.Name
     private let readSource: String, artSource: String?
@@ -15,12 +21,21 @@ final class MusicApp {
 
     private init(name: String, id: String, changed: String, length: String, link: String, art: String?) {
         self.name = name; self.id = id; self.changed = Notification.Name(changed)
+        // The position is asked last, so that it is not old already when the answer arrives.
         readSource = """
         with timeout of 2 seconds
             tell application id "\(id)"
                 if player state is stopped then return {"stopped"}
                 set t to current track
-                return {player state as text, name of t, artist of t, album of t, \(length), player position, \(link), sound volume}
+                set theState to player state as text
+                set theName to name of t
+                set theArtist to artist of t
+                set theAlbum to album of t
+                set theLength to \(length)
+                set theLink to \(link)
+                set theVolume to sound volume
+                set thePlace to player position
+                return {theState, theName, theArtist, theAlbum, theLength, thePlace, theLink, theVolume}
             end tell
         end timeout
         """
