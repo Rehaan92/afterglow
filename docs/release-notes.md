@@ -5,6 +5,7 @@ If Windows says it "protected your PC", choose **More info**, then **Run anyway*
 
 **New in 1.11**
 - Songs change faster. With Spotify connected, a song that comes next starts at once, without asking Spotify's servers first
+- A small rounding error could stop the lyrics view from opening or make it stand still. That is fixed, and one picture that fails can no longer hold up the rest
 - The lyrics of the next three songs are looked up early, so they are there when the song is
 - Lyrics no longer hang when one of the addresses of the lyrics service is dead
 - When the lyrics service does not answer, it is asked again after a moment instead of after 12 seconds

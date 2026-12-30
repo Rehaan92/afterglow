@@ -71,6 +71,16 @@ static class TwoChecks
         var f = new Rect(100, 200, 1000, 600);
         bool inside = true;
         for (double x = 0; x <= 1200; x += 60) for (double y = 0; y <= 900; y += 60) { var r = StageLayout.Around(f, x, y, 480, 200); inside &= r.X >= f.X - 1e-6 && r.Right <= f.Right + 1e-6 && r.Y >= f.Y - 1e-6 && r.Bottom <= f.Bottom + 1e-6 && r.Width >= 480 && r.Height >= 200; }
+        // On 29 December 2026 rounding put the limits the wrong way round by a hair, for one size of the window, and the app stopped answering.
+        string wrong = "";
+        for (int i = 0; i < 400_000 && wrong == ""; i++)
+        {
+            double fw = 100 + i % 3001 * 1.0 / 1.7, fh = 100 + i % 1999 * 1.0 / 1.3, fx = i % 997 / 17.0, fy = i % 1009 / 13.0;
+            var space = new Rect(fx, fy, fw, fh);
+            try { var r = StageLayout.Around(space, fx + fw * (i % 101) / 100, fy + fh * (i % 103) / 102, fw * (0.4 + i % 7 / 10.0), fh * (0.24 + i % 9 / 10.0)); if (r.X < fx - 1e-6 || r.Right > fx + fw + 1e-6 || r.Y < fy - 1e-6 || r.Bottom > fy + fh + 1e-6) wrong = $"{space}: {r}"; }
+            catch (ArgumentException ex) { wrong = $"{space}: {ex.Message}"; }
+        }
+        check("the lyrics find their place at every size of the window", wrong == "", wrong);
         check("wherever the lyrics are dragged, their space stays on the screen", inside && StageLayout.Around(f, 600, 500, 1, 1) == f, "");
     }
 

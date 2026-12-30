@@ -17,10 +17,13 @@ static class Watchdog
     public static void Start(Dispatcher ui)
     {
         _beat = Stopwatch.GetTimestamp();
+        ui.Hooks.OperationStarted += (_, e) => _work = e.Operation;
+        ui.Hooks.OperationCompleted += (_, _) => _work = null;
         new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => Interlocked.Exchange(ref _beat, Stopwatch.GetTimestamp()), ui).Start();
         new Thread(() =>
         {
             bool told = false;
+            long since = 0;
             var last = Stopwatch.GetTimestamp();
             while (!ui.HasShutdownStarted)
             {
@@ -30,9 +33,23 @@ static class Watchdog
                 last = Stopwatch.GetTimestamp();
                 if (slept) Interlocked.Exchange(ref _beat, last);
                 double gap = Stopwatch.GetElapsedTime(Interlocked.Read(ref _beat)).TotalMilliseconds;
-                if (gap > Limit && !told) { told = true; Log.Write($"The app does not answer. Last: {Doing}. Memory: {Environment.WorkingSet >> 20} MB"); }
-                else if (gap < Limit && told) { told = false; Log.Write("The app answers again."); }
+                if (gap > Limit && !told) { (told, since) = (true, Interlocked.Read(ref _beat)); Log.Write($"The app does not answer. Last: {Doing}. Now: {Work()}. Memory: {Environment.WorkingSet >> 20} MB"); }
+                else if (gap < Limit && told) { told = false; Log.Write($"The app answers again, after {Stopwatch.GetElapsedTime(since).TotalSeconds:0} s."); }
             }
         }) { IsBackground = true, Name = "Watchdog" }.Start();
+    }
+
+    static volatile DispatcherOperation? _work;
+
+    /// <summary>What the main thread is busy with, as far as it can be told.</summary>
+    static string Work()
+    {
+        try
+        {
+            if (_work is not { } w) return "nothing of its own";
+            var what = typeof(DispatcherOperation).GetField("_method", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(w) as Delegate;
+            return $"{what?.Method.DeclaringType?.FullName}.{what?.Method.Name}, {w.Priority}";
+        }
+        catch { return "unknown"; }
     }
 }

@@ -62,7 +62,7 @@ sealed class SoundRing : Canvas
     public static Rect Where(Settings s, double w, double h, Point home)
     {
         double r = Math.Min(Reach(s, Radius(s, w, h)), Math.Min(w, h) / 2);
-        double x = Math.Clamp(w * (s.RingX ?? home.X), r, w - r), y = Math.Clamp(h * (s.RingY ?? home.Y), r, h - r);
+        double x = StageLayout.Within(w * (s.RingX ?? home.X), r, w - r), y = StageLayout.Within(h * (s.RingY ?? home.Y), r, h - r);
         return new Rect(x - r, y - r, r * 2, r * 2);
     }
 

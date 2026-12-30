@@ -48,6 +48,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        Afterglow.Views.LyricsWindow.Survive = false;      // an error must be seen here
         switch (args.FirstOrDefault())
         {
             case "media": Run(MediaRoundTrip); break;

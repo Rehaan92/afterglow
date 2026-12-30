@@ -160,7 +160,7 @@ sealed class FisheyeScene : LyricScene
     double Lens(int current)
     {
         double w = current >= _from && _nodes.TryGetValue(current, out var n) ? n.Art.Width : _size * 2.4;
-        return Math.Clamp(w * 0.56, _size * 0.75, _l.Width * 0.5);
+        return StageLayout.Within(w * 0.56, _size * 0.75, _l.Width * 0.5);
     }
 
     void Show(Sheet sheet, Node node, double alpha, Pose pose, double p, int index, double stretch, double z)
