@@ -58,7 +58,7 @@ The Store page and the Start menu show `Afterglow Lyrics`.
 | Question | Answer |
 | --- | --- |
 | Category | Music |
-| Does it access, collect or send personal information? | Yes. The title, artist, album and length of the song go to a lyrics service. If someone connects Spotify, the app also reads their queue from Spotify, and sends it the words of a search and the song they choose. |
+| Does it access, collect or send personal information? | Yes. The title, artist, album and length of the song go to a lyrics service, and with Spotify connected also those of the next few songs. If someone connects Spotify, the app also reads their queue from Spotify, and sends it the words of a search and the song they choose. |
 | Privacy policy | `https://github.com/Rehaan92/afterglow/blob/main/PRIVACY.md` |
 | Website | `https://github.com/Rehaan92/afterglow` |
 | Support | `https://github.com/Rehaan92/afterglow/issues` |
@@ -89,6 +89,7 @@ SPACE BEHIND THE WORDS
 • The whole solar system, or the view from beside a planet
 • A starry sky, shooting stars, the Milky Way and a nebula
 • Or your own photos and the album cover
+• Match the song: Afterglow picks the space picture that suits each song
 
 LIGHT AROUND YOUR SCREEN
 • Colours from the album cover, or your own
@@ -109,7 +110,7 @@ MORE
 GOOD TO KNOW
 • Afterglow does not play or contain music. It follows music apps and websites that show the current song in Windows.
 • Lyrics come from LRCLIB, a free community database. Not every song has lyrics there, and word timing is estimated from the timing of each line.
-• No account and no ads. To find lyrics, the title, artist, album and length of the song are sent to lrclib.net. Connecting Spotify, to choose songs and see which come next, is optional and needs Spotify Premium.
+• No account and no ads. To find lyrics, the title, artist, album and length of the song are sent to lrclib.net, and with Spotify connected also those of the next few songs. Connecting Spotify, to choose songs and see which come next, is optional and needs Spotify Premium.
 • Beat Flash makes the edge light flash. You can make it softer or switch it off.
 • Afterglow is open source.
 ```
@@ -146,23 +147,27 @@ Lyrics come from lrclib.net and exist for most well-known songs. Connecting Spot
 Choose **Submit for certification**. Microsoft tests it and sends you an email. If they refuse something, send me their message without
 your personal details, and I'll fix it.
 
-## 5. Send an update: 1.4.2
+## 5. Send an update: 1.11.2
 
-Wait until the first submission is approved. While it is in certification, Partner Center takes no update, and cancelling would start the
-wait again.
+Version 1.3.2 has been in the Store since 31 December 2026: https://apps.microsoft.com/detail/9N2J63G7BL5W
 
-1. In Partner Center open **Afterglow Lyrics** and choose **Start update** (or **Update**). Everything from the last time is filled in.
+1. In Partner Center open **Afterglow Lyric** and choose **Start update** (or **Update**). Everything from the last time is filled in.
 2. **Packages:** upload the new `Afterglow.msix`, then remove the old 1.3.2 package. Leave only **Windows 10/11 Desktop** ticked.
-3. **Store listing > English (United States):** paste the text below into **What's new in this version**, and in the description add the
-   two lines about songs from the box in part 3.
+3. **Store listing > English (United States):** replace the whole **Description** with the one from part 3, and paste the text below into
+   **What's new in this version**.
 4. **Submit for certification**. Until it is approved, everyone keeps the old version.
 
 What's new in this version:
 
 ```text
 • Change the song without leaving Afterglow: choose Songs, then search, or click a song that comes next or that you have played (needs Spotify Premium)
+• Match the song: Afterglow picks the space background that suits each song. Switch it on where you choose a space picture
+• Lyrics in the language the song is sung in, whenever they can be found
+• Songs change faster, and the lyrics of the next songs are found early if you connected Spotify
 • The songs around the moon turn like a wheel: scroll over the lyrics, then click a song to play it
 • A song that you choose or skip to goes straight to its lyrics
+• Afterglow starts faster, runs more smoothly and uses less memory for the planets
+• Fixed: an error that could stop the lyrics from opening
 • If you connected Spotify before, choose Songs and Connect once more the first time
 ```
 
